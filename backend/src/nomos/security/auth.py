@@ -5,7 +5,7 @@ from functools import lru_cache
 from hashlib import sha256
 import os
 import secrets
-from uuid import UUID, uuid4
+from uuid import uuid4
 
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError, VerificationError

@@ -228,7 +228,6 @@ def _openai_claims(question: str, evidence: list[Candidate]) -> list[dict[str, A
         ],
         text={"format": {"type": "json_schema", "name": "nomos_claims", "strict": True, "schema": schema}},
     )
-    import json
     result = json.loads(response.output_text)
     return _resolve_quote_choices(result.get("claims", []), evidence)
 

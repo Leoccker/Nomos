@@ -2,7 +2,7 @@
 
 import re
 
-from nomos.retrieval.answer import literal_options, verified_claims
+from nomos.retrieval.answer import literal_options
 from nomos.retrieval.models import Candidate
 from nomos.retrieval.query import _terms
 
@@ -79,27 +79,6 @@ def best_legal_clause(query: str, candidates: list[Candidate]) -> Candidate | No
     ranked = sorted(candidates, key=lambda item: (_related_count(terms, _terms(item.text)), item.score),
                     reverse=True)
     return ranked[0] if ranked and _related_count(terms, _terms(ranked[0].text)) >= 2 else None
-
-
-def extractive_case_claims(documents: list[Candidate]) -> list[dict[str, str]]:
-    ordered = sorted(documents[:5], key=lambda source: source.label)
-    selected: list[dict[str, str]] = []
-    pool: list[dict[str, str]] = []
-    for source in ordered:
-        options = literal_options(source)
-        if options:
-            selected.append({"evidence_id": source.id, "quote": options[0]})
-            pool.extend({"evidence_id": source.id, "quote": quote} for quote in options[1:])
-    while pool and len(selected) < 5:
-        already = _terms(" ".join(item["quote"] for item in selected))
-        def score(item: dict[str, str]) -> tuple[int, int]:
-            quote = item["quote"].casefold()
-            outcome = bool(re.search(r"\b(não|recus\w*|neg\w*|indefer\w*|decis\w*)\b", quote))
-            return (int(outcome) * 8 + len(_terms(quote) - already), len(quote))
-        chosen = max(pool, key=score)
-        selected.append(chosen)
-        pool.remove(chosen)
-    return verified_claims(selected, documents)
 
 
 def legal_case_overlap(documents: list[Candidate], legislation: list[Candidate]) -> bool:
