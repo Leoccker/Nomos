@@ -1,6 +1,12 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Workspace } from './workspace'
+import { SkipLink, useTitle } from './a11y'
+import '@fontsource-variable/literata'
+import '@fontsource/ibm-plex-sans/400.css'
+import '@fontsource/ibm-plex-sans/600.css'
+import '@fontsource/ibm-plex-sans/700.css'
+import '@fontsource/ibm-plex-mono/400.css'
 import './style.css'
 import './workspace.css'
 
@@ -37,6 +43,9 @@ async function loadArticles(norm: Norm, signal: AbortSignal): Promise<Article[]>
   }
 }
 
+// Incisos, parágrafos e alíneas ganham recuo pendente.
+const hangs = (line: string) => /^(§|Parágrafo único|[IVXLC]+\s*[-–—]|[a-z]\))/.test(line)
+
 function sectionName(article: Article): string {
   const parts = article.heading_path.split(' › ')
   const title = parts.filter(part => /^TÍTULO\b/i.test(part)).at(-1)
@@ -45,21 +54,25 @@ function sectionName(article: Article): string {
     || (article.norm === 'adct' ? 'Disposições transitórias' : 'Disposições gerais')
 }
 
-function Corpus({ onWorkspace, onLogout }: { onWorkspace: () => void; onLogout: () => void }) {
-  const [norm, setNorm] = useState<Norm>('cf')
+const goArticle = (norm: Norm, ref: string) => { location.hash = `/lei/${norm}/${encodeURIComponent(ref)}` }
+
+function Corpus({ norm, selectedRef, onWorkspace, onLogout }: { norm: Norm; selectedRef: string; onWorkspace: () => void; onLogout: () => void }) {
   const [articles, setArticles] = useState<Article[]>([])
   const [results, setResults] = useState<Article[] | null>(null)
   const [detail, setDetail] = useState<Detail | null>(null)
-  const [selectedRef, setSelectedRef] = useState('1')
   const [query, setQuery] = useState('')
   const [search, setSearch] = useState('')
   const [loadingList, setLoadingList] = useState(true)
   const [loadingDetail, setLoadingDetail] = useState(true)
   const [searching, setSearching] = useState(false)
   const [error, setError] = useState('')
+  const [validation, setValidation] = useState('')
+  const [retry, setRetry] = useState(0)
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [outlineOpen, setOutlineOpen] = useState(false)
   const readerRef = useRef<HTMLElement>(null)
+  useTitle(detail ? `Art. ${detail.article_ref} · ${detail.norm.toUpperCase()} · Nomos` : `${normLabel[norm]} · Nomos`)
+  useEffect(() => { readerRef.current?.scrollTo({ top: 0 }) }, [norm, selectedRef])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -71,7 +84,7 @@ function Corpus({ onWorkspace, onLogout }: { onWorkspace: () => void; onLogout: 
       .catch((cause: Error) => { if (cause.name !== 'AbortError') setError(cause.message) })
       .finally(() => { if (!controller.signal.aborted) setLoadingList(false) })
     return () => controller.abort()
-  }, [norm])
+  }, [norm, retry])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -82,7 +95,7 @@ function Corpus({ onWorkspace, onLogout }: { onWorkspace: () => void; onLogout: 
       .catch((cause: Error) => { if (cause.name !== 'AbortError' && !cause.message.includes('404')) setError(cause.message) })
       .finally(() => { if (!controller.signal.aborted) setLoadingDetail(false) })
     return () => controller.abort()
-  }, [norm, selectedRef])
+  }, [norm, selectedRef, retry])
 
   useEffect(() => {
     if (!search) { setResults(null); return }
@@ -94,34 +107,36 @@ function Corpus({ onWorkspace, onLogout }: { onWorkspace: () => void; onLogout: 
       .catch((cause: Error) => { if (cause.name !== 'AbortError') setError(cause.message) })
       .finally(() => { if (!controller.signal.aborted) setSearching(false) })
     return () => controller.abort()
-  }, [norm, search])
+  }, [norm, search, retry])
 
   function chooseNorm(next: Norm) {
-    setNorm(next)
-    setSelectedRef('1')
+    goArticle(next, '1')
     setQuery('')
     setSearch('')
     setResults(null)
+    setValidation('')
     setDrawerOpen(false)
     setOutlineOpen(false)
-    readerRef.current?.scrollTo({ top: 0 })
   }
 
   function openArticle(article: Article) {
-    setSelectedRef(article.article_ref)
+    goArticle(norm, article.article_ref)
     setOutlineOpen(false)
     setDrawerOpen(false)
-    readerRef.current?.scrollTo({ top: 0 })
   }
 
   function submitSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const next = query.trim()
-    if (next.length === 1) { setError('Digite pelo menos dois caracteres para buscar.'); return }
+    if (next.length === 1) { setValidation('Digite pelo menos dois caracteres para buscar.'); return }
+    setValidation('')
     setError('')
     setSearch(next)
   }
 
+  const position = articles.findIndex(article => article.article_ref === selectedRef)
+  const previous = position > 0 ? articles[position - 1] : undefined
+  const next = position >= 0 ? articles[position + 1] : undefined
   const visible = results ?? articles
   const groups = visible.reduce<{ label: string; items: Article[] }[]>((acc, article) => {
     const label = results ? 'Resultados da busca' : sectionName(article)
@@ -159,6 +174,7 @@ function Corpus({ onWorkspace, onLogout }: { onWorkspace: () => void; onLogout: 
   </>
 
   return <div className="app-shell">
+    <SkipLink />
     {drawerOpen && <button className="drawer-backdrop" aria-label="Fechar navegação" onClick={() => setDrawerOpen(false)} />}
     <aside className={`sidebar ${drawerOpen ? 'is-open' : ''}`} aria-label="Navegação principal">
       <div className="brand-block">
@@ -167,25 +183,25 @@ function Corpus({ onWorkspace, onLogout }: { onWorkspace: () => void; onLogout: 
         <button className="sidebar-close" onClick={() => setDrawerOpen(false)} aria-label="Fechar menu">×</button>
       </div>
       <div className="side-section-label">BIBLIOTECA JURÍDICA</div>
-      <button className="side-link" onClick={onWorkspace}><span className="side-icon">⌂</span><span className="side-text">Meus casos</span></button>
-      <button className={`side-link ${norm === 'cf' ? 'active' : ''}`} onClick={() => chooseNorm('cf')}>
-        <span className="side-icon">§</span><span className="side-text">Constituição Federal</span>
+      <button className="side-link" onClick={onWorkspace}><span className="side-icon" aria-hidden="true">⌂</span><span className="side-text">Meus casos</span></button>
+      <button className={`side-link ${norm === 'cf' ? 'active' : ''}`} aria-current={norm === 'cf' ? 'page' : undefined} onClick={() => chooseNorm('cf')}>
+        <span className="side-icon" aria-hidden="true">§</span><span className="side-text">Constituição Federal</span>
       </button>
-      <button className={`side-link ${norm === 'adct' ? 'active' : ''}`} onClick={() => chooseNorm('adct')}>
-        <span className="side-icon">⌁</span><span className="side-text">ADCT</span>
+      <button className={`side-link ${norm === 'adct' ? 'active' : ''}`} aria-current={norm === 'adct' ? 'page' : undefined} onClick={() => chooseNorm('adct')}>
+        <span className="side-icon" aria-hidden="true">⌁</span><span className="side-text">ADCT</span>
       </button>
       <div className="sidebar-spacer" />
-      <div className="sidebar-foot"><span className="sidebar-foot-icon">⚖</span><span>Corpus público<br /><small>Texto consolidado do Planalto</small></span><button onClick={onLogout} className="logout-link">Sair</button></div>
+      <div className="sidebar-foot"><span className="sidebar-foot-icon" aria-hidden="true">⚖</span><span>Corpus público<br /><small>Texto consolidado do Planalto</small></span><button onClick={onLogout} className="logout-link">Sair</button></div>
     </aside>
 
     <div className="mobile-bar">
-      <button className="menu-toggle" onClick={() => setDrawerOpen(true)} aria-label="Abrir navegação">☰</button>
+      <button className="menu-toggle" onClick={() => setDrawerOpen(true)} aria-label="Abrir navegação"><span aria-hidden="true">☰</span></button>
       <span className="mobile-logo">N</span>
       <span className="mobile-title">Nomos <small>{normLabel[norm]}</small></span>
       <button className="mobile-outline" onClick={() => setOutlineOpen(true)}>Artigos</button>
     </div>
 
-    <main className="main-pane">
+    <main className="main-pane" id="main" tabIndex={-1}>
       <header className="workspace-header">
         <div className="breadcrumbs"><span>Biblioteca jurídica</span><span className="crumb-divider">/</span><strong>{normLabel[norm]}</strong></div>
         <div className="workspace-title-row">
@@ -194,9 +210,9 @@ function Corpus({ onWorkspace, onLogout }: { onWorkspace: () => void; onLogout: 
             <h1>{norm === 'cf' ? 'Constituição Federal' : 'Disposições Transitórias'}</h1>
             <p>Texto integral, navegação por artigo e busca no corpus oficial.</p>
           </div>
-          <span className="scope-badge">◇&nbsp; CF/1988 + ADCT</span>
+          <span className="scope-badge"><span aria-hidden="true">◇</span>&nbsp; CF/1988 + ADCT</span>
         </div>
-        <div className="header-tabs" role="tablist" aria-label="Seção atual"><span role="tab" aria-selected="true">Legislação</span></div>
+        <div className="header-tabs"><span>Legislação</span></div>
       </header>
 
       <div className="law-layout">
@@ -211,64 +227,70 @@ function Corpus({ onWorkspace, onLogout }: { onWorkspace: () => void; onLogout: 
             <h2>Texto integral <span>— navegação por título / capítulo / artigo</span></h2>
             <form className="law-search" onSubmit={submitSearch} role="search">
               <label htmlFor="law-query">Buscar no texto integral de {norm === 'cf' ? 'CF/1988' : 'ADCT'}</label>
-              <div className="search-field"><span aria-hidden="true">⌕</span><input id="law-query" value={query} onChange={event => setQuery(event.target.value)} placeholder="Ex.: dignidade da pessoa humana" /><button type="submit">Buscar</button></div>
+              <div className="search-field"><span aria-hidden="true">⌕</span><input id="law-query" value={query} onChange={event => setQuery(event.target.value)} placeholder="Ex.: dignidade da pessoa humana" aria-invalid={Boolean(validation)} aria-describedby={validation ? 'law-query-error' : undefined} /><button type="submit">Buscar</button></div>
+              {validation && <p id="law-query-error" className="field-error" role="alert">{validation}</p>}
+              <p className="result-count" role="status">{results && !searching ? <>{results.length} {results.length === 1 ? 'resultado' : 'resultados'}{' '}<button type="button" className="result-open" onClick={() => setOutlineOpen(true)}>Ver lista</button></> : ''}</p>
               <p>Busca textual em {normLabel[norm]}. Artigos revogados não aparecem nos resultados.</p>
             </form>
           </div>
-          {error && <div className="error-card" role="alert"><strong>Não foi possível carregar a consulta.</strong><p>{error}</p><button onClick={() => window.location.reload()}>Tentar novamente</button></div>}
-          <div className="reader-content" aria-live="polite">
+          {error && <div className="error-card" role="alert"><strong>Não foi possível carregar a consulta.</strong><p>{error}</p><button onClick={() => { setError(''); setRetry(count => count + 1) }}>Tentar novamente</button></div>}
+          <p className="visually-hidden" role="status">{detail && !loadingDetail ? `Art. ${detail.article_ref} carregado` : ''}</p>
+          <div className="reader-content">
             {loadingDetail ? <div className="reader-skeleton" aria-label="Carregando artigo"><i /><i /><i /><i /><i /></div>
               : detail ? <>
                 <div className="article-location">{detail.heading_path}</div>
                 <div className="document-card">
                   <div className="document-heading"><h3>Art. {detail.article_ref}</h3><span className={`status-pill ${detail.source_status === 'revogado' ? 'revoked' : ''}`}>{detail.source_status === 'revogado' ? 'Revogado' : 'Texto consolidado'}</span></div>
-                  <div className="legal-text">{detail.text}</div>
+                  <div className="legal-text">{detail.text.split('\n').filter(line => line.trim()).map((line, index) => <p key={index} className={hangs(line) ? 'hang' : undefined}>{line}</p>)}</div>
                   <div className="document-bottom"><span>Fonte: Planalto</span><span>Versão #{detail.source_version_id}</span></div>
                 </div>
-                <details className="mobile-source-details"><summary>Origem e identificação deste artigo</summary>
+                <nav className="article-nav" aria-label="Artigo anterior e seguinte">
+                  {previous ? <button onClick={() => goArticle(norm, previous.article_ref)}>‹ Art. {previous.article_ref}</button> : <span />}
+                  {next ? <button onClick={() => goArticle(norm, next.article_ref)}>Art. {next.article_ref} ›</button> : <span />}
+                </nav>
+                <details className="source-details"><summary>Origem e identificação deste artigo</summary>
+                  <p>Referência: {detail.norm === 'cf' ? 'CF/1988' : 'ADCT'}, Art. {detail.article_ref} · versão #{detail.source_version_id}</p>
                   <p>URN: <code>{detail.urn}</code></p>
                   <p>SHA-256 do conteúdo: <code>{detail.content_sha256}</code></p>
                   <p>SHA-256 da fonte: <code>{detail.source_sha256}</code></p>
                   <a href={detail.source_url} target="_blank" rel="noreferrer">Abrir texto no Planalto ↗</a>
                 </details>
-                <div className="temporal-note">A vigência em uma data específica e redações históricas ainda não foram verificadas nesta versão do corpus.</div>
+                <div className="temporal-note">“Texto consolidado” descreve o arquivo consultado; não confirma a vigência do artigo em uma data específica nem traz redações históricas.</div>
               </> : <div className="empty-card"><span>§</span><h3>Selecione um artigo</h3><p>Use o índice para navegar pelo texto da Constituição e do ADCT.</p></div>}
           </div>
         </section>
       </div>
     </main>
 
-    <aside className="source-pane" aria-label="Origem do artigo">
-      <div className="source-pane-header"><span className="source-icon">⌕</span><div><h2>Fonte consultada</h2><p>Metadados do texto legal</p></div></div>
-      <div className="source-pane-body">
-        <div className="source-card"><span className="source-card-label">CORPUS DISPONÍVEL</span><strong>Constituição Federal<br />e ADCT</strong><p>Texto compartilhado de consulta, obtido do Planalto.</p></div>
-        {detail && <div className="source-details">
-          <h3>Artigo selecionado</h3>
-          <div><span>Referência</span><strong>{detail.norm === 'cf' ? 'CF/1988' : 'ADCT'}, Art. {detail.article_ref}</strong></div>
-          <div><span>Situação na fonte</span><strong>{detail.source_status === 'revogado' ? 'Revogado' : 'Texto consolidado'}</strong></div>
-          <div><span>Versão registrada</span><strong>#{detail.source_version_id}</strong></div>
-          <div><span>URN</span><code>{detail.urn}</code></div>
-          <div><span>SHA-256 do conteúdo</span><code>{detail.content_sha256}</code></div>
-          <div><span>SHA-256 da fonte</span><code>{detail.source_sha256}</code></div>
-          <a href={detail.source_url} target="_blank" rel="noreferrer">Abrir texto no Planalto ↗</a>
-        </div>}
-        <div className="source-caution"><span>ℹ</span><p>O indicador “texto consolidado” descreve o arquivo consultado. Ele não confirma a vigência jurídica do artigo em uma data específica.</p></div>
-      </div>
-    </aside>
   </div>
+}
+
+const dec = (value = '') => { try { return decodeURIComponent(value) } catch { return value } }
+
+function useHash() {
+  const [hash, setHash] = useState(location.hash)
+  useEffect(() => {
+    const update = () => setHash(location.hash)
+    window.addEventListener('hashchange', update)
+    return () => window.removeEventListener('hashchange', update)
+  }, [])
+  return hash
 }
 
 function App() {
   const [token, setToken] = useState(() => sessionStorage.getItem('nomos_token') || '')
-  const [page, setPage] = useState<'workspace' | 'corpus'>('workspace')
+  const lastCase = useRef('')
+  const [, route, first, second] = useHash().split('/').map(dec)
+  if (route === 'casos' && first) lastCase.current = first
   function login(value: string) { sessionStorage.setItem('nomos_token', value); setToken(value) }
   function logout() {
     if (token) fetch('/api/v1/auth/logout', { method: 'POST', headers: { Authorization: `Bearer ${token}` } }).catch(() => undefined)
-    sessionStorage.removeItem('nomos_token'); setToken(''); setPage('workspace')
+    sessionStorage.removeItem('nomos_token'); setToken(''); location.hash = ''
   }
   if (!token) return <Login onLogin={login} />
-  return page === 'corpus' ? <Corpus onWorkspace={() => setPage('workspace')} onLogout={logout} />
-    : <Workspace token={token} onCorpus={() => setPage('corpus')} onLogout={logout} />
+  return route === 'lei'
+    ? <Corpus norm={first === 'adct' ? 'adct' : 'cf'} selectedRef={second || '1'} onWorkspace={() => { location.hash = `/casos/${lastCase.current}` }} onLogout={logout} />
+    : <Workspace token={token} caseId={route === 'casos' && first ? first : null} onSelectCase={id => { location.hash = `/casos/${id}` }} onCorpus={() => goArticle('cf', '1')} onLogout={logout} />
 }
 
 function Login({ onLogin }: { onLogin: (token: string) => void }) {
@@ -276,6 +298,7 @@ function Login({ onLogin }: { onLogin: (token: string) => void }) {
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  useTitle('Entrar · Nomos')
   async function submit(event: FormEvent) {
     event.preventDefault(); setBusy(true); setError('')
     try {
