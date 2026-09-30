@@ -9,10 +9,7 @@ from sqlalchemy import create_engine, text
 from nomos.ingestion.constitution import ADCT_URN, CF_URN
 from nomos.retrieval.chunking import CHUNKER_VERSION, split_text
 from nomos.retrieval.embedding_client import embed
-
-
-def _vector(value: list[float]) -> str:
-    return "[" + ",".join(f"{item:.8g}" for item in value) + "]"
+from nomos.retrieval.hybrid import _vector
 
 
 def main() -> None:

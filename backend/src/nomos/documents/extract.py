@@ -37,8 +37,7 @@ def _quality(value: str) -> float:
     if not cleaned:
         return 0.0
     visible = sum(character.isalnum() for character in cleaned)
-    score = 100 * visible / max(len(cleaned), 1)
-    return round(min(score, 100.0), 2)
+    return round(100 * visible / len(cleaned), 2)
 
 
 def _page(number: int, value: str, method: str) -> Page:
