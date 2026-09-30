@@ -1,0 +1,95 @@
+# Nomos — MVP em desenvolvimento
+
+O corpus público do MVP é **somente a Constituição Federal de 1988 com o ADCT**. A API oferece contas, casos isolados, ingestão de documentos, busca híbrida com pgvector, histórico e citações. A interface inclui login, casos, upload, perguntas e leitura da fonte. O CDC permanece no código como protótipo, mas não é importado nem aparece nas rotas padrão. A jurisprudência fica para o projeto completo. Veja o [roteiro do MVP](docs/mvp.md) para os portões ainda abertos e as [modificações futuras](docs/modificacoes-futuras.md) para a expansão do corpus e do chunking.
+
+## Executar
+
+Requer Docker Engine com o plugin Compose em execução. Na pasta `Projeto/`, execute:
+
+```sh
+./iniciar-mvp.sh
+```
+
+O script gera `.env` com senhas e chave aleatórias se ele não existir, inicia os serviços, importa CF/ADCT, cria o índice E5 e pede e-mail/senha da primeira conta. Se o `.env` já existir, valida e preserva seus valores; execuções seguintes reutilizam volumes e conta. Ele usa o daemon Docker. Se não estiver acessível, inicie-o com `sudo systemctl start docker`. `./iniciar-mvp.sh --email pessoa@example.org` cria uma conta específica se ela ainda não existir. Para parar sem apagar os dados, use `./iniciar-mvp.sh --stop`. Não use `docker compose down -v` a menos que queira excluir os volumes. Se preferir os comandos separados, configure o `.env` antes:
+
+```sh
+docker compose --profile semantic up -d --build
+docker compose run -T --rm ingest
+docker compose --profile semantic run -T --rm index-public
+docker compose run --rm admin create-user --email pessoa@example.org
+```
+
+Abra a interface em `http://localhost:5173`. A API fica em `http://localhost:8000`. A primeira indexação baixa o modelo local [multilingual-e5-small](https://huggingface.co/intfloat/multilingual-e5-small) e pode demorar. O serviço de embeddings usa CPU; ele é ativado pelo perfil `semantic`. O BGE-M3 foi testado como alternativa inicial, mas a indexação em CPU ficou lenta neste ambiente. A interface segue o mockup revisado `RAG Juridico.dc.html`: casos na barra lateral, documentos e leitor no centro, copiloto à direita no desktop, com painéis claros e acentos dourados. Em telas menores, a navegação abre como gaveta e o copiloto vira painel ou tela própria.
+
+Para conferir:
+
+```sh
+curl http://localhost:8000/health/ready
+curl 'http://localhost:8000/api/v1/corpus/articles/5?norm=cf'
+curl 'http://localhost:8000/api/v1/corpus/articles/5?norm=adct'
+curl 'http://localhost:8000/api/v1/corpus/search?q=dignidade%20da%20pessoa%20humana&norm=cf'
+```
+
+O Compose cria o banco, aplica as migrações e inicia API, worker OCR e frontend. `ingest` valida o arquivo oficial fixado em `backend/data/raw/`, o SHA-256 e o manifesto antes de publicar CF e ADCT em uma transação. `index-public` gera trechos e vetores em um índice sombra e só o ativa quando termina. Após reimportar o corpus ou mudar o modelo de embedding, rode `index-public` de novo. Migrações e importação usam `nomos_admin`; a API, o login e o worker usam papéis limitados e separados (`nomos_app`, `nomos_auth`, `nomos_worker`).
+
+## Visualizar o banco
+
+Use DBeaver ou pgAdmin com tipo PostgreSQL, host `127.0.0.1`, porta `5432`, banco `nomos`, usuário `nomos_admin` e a senha `NOMOS_DB_PASSWORD` do arquivo `.env`. A porta é publicada somente no próprio computador. No DBeaver, crie uma conexão PostgreSQL; no pgAdmin, registre um servidor e preencha esses dados na aba **Connection**. O usuário administrador pode alterar dados: para explorar, prefira consultas `SELECT` e o modo somente leitura do cliente.
+
+Para conferir o índice vetorial: `SELECT count(*), min(vector_dims(embedding)) FROM public_chunk;`.
+
+## Contas, casos, documentos e perguntas
+
+Crie a primeira conta pelo comando administrativo; ele solicita a senha sem colocá-la na linha de comando:
+
+```sh
+docker compose run --rm admin create-user --email pessoa@example.org
+```
+
+Entre pela interface com essa conta. O login também está em `POST /api/v1/auth/login` com `email` e `password` em JSON; use o `access_token` retornado como `Authorization: Bearer ...` nas chamadas diretas. A recuperação é operada pelo administrador com `docker compose run --rm admin issue-reset --email pessoa@example.org`; entregue o token à pessoa por um canal seguro. Ela envia `token` e `new_password` a `POST /api/v1/auth/reset-password` em até 30 minutos. O token é de uso único e todas as sessões anteriores são revogadas.
+
+`/api/v1/cases` cria e lista casos. As rotas `/{id}`, `/{id}/members` e `/{id}/auditoria` permitem alterar o caso, compartilhar com `editor` ou `viewer`, e consultar eventos sem conteúdo privado. Cada transação usa usuário e caso em contexto local do PostgreSQL, com RLS forçada; `owner` gerencia membros e exclusão. A exclusão bloqueia acesso, cancela jobs, remove os arquivos cifrados e os registros privados. A lista externa de exclusões é reaplicada pelo serviço `reconcile` antes de a API iniciar, inclusive após restaurar o banco.
+
+Faça upload com corpo binário para `POST /api/v1/cases/{id}/documents`, incluindo `X-Filename` e o `Content-Type` correspondente à extensão `.pdf`, `.docx` ou `.txt`. O limite é 20 MiB; PDFs têm no máximo 50 páginas. O retorno `202` contém `document_id`, `version_id` e `processing_status=queued`. O worker extrai texto e usa OCR local para páginas digitalizadas. Consulte `GET /api/v1/cases/{id}/documents/{document_id}` para acompanhar `ready`, `partial` ou `failed`, qualidade por página em `.../versions/{version_id}/text`, e `GET .../documents/search?q=...` para busca do caso. Uma versão sem texto útil fica `failed` e não entra no índice. Envie nova versão em `POST .../{document_id}/versions`, restaure uma versão publicada em `POST .../versions/{version_id}/restore` e repita falhas em `POST .../versions/{version_id}/retry` (até três tentativas).
+
+Na interface, crie um caso, envie documentos, espere o estado `Pronto` ou `Parcial` e escolha **Pergunta** ou **Descrever situação**. O chat consulta Constituição, ADCT e documentos do caso conforme o escopo escolhido; o envio pela interface usa SSE para mostrar progresso e libera apenas o resultado validado. `POST /api/v1/cases/{id}/chat` também retorna `answered`, `evidence_only` ou `insufficient_basis`; `GET` no mesmo caminho mostra o histórico. Cada citação contém trecho, hash, ID do chunk e da versão. Ao clicar, a interface abre a versão legal exata ou a versão do documento privado. Todos os estados permitem avaliar utilidade. O dono do caso pode abrir a auditoria sem conteúdo das perguntas. O texto consolidado não garante vigência em data específica.
+
+Casos confidenciais mostram somente evidências locais; a política de saída impede chamada ao gerador hospedado. Para casos normais, o adaptador Gemini usa `gemini-3.5-flash-lite` como modelo provisório. Em perguntas como “explique o caso”, ele descreve os fatos dos documentos, apresenta os dispositivos constitucionais recuperados e relaciona ambos em análise inicial redigida com suas próprias palavras. Cada parte aponta para trechos literais das fontes; o servidor confere a existência desses trechos e os tipos de fonte, mas essa conferência estrutural não garante que toda interpretação esteja juridicamente correta. Cada pergunta faz no máximo uma chamada, sem retentativas automáticas, com até cinco fontes e até 1.600 tokens de saída. Um teste real com dados fictícios retornou cinco partes fundamentadas; a revisão jurídica humana ainda é necessária. `NOMOS_HOSTED_EGRESS_APPROVED=true` ativa o Gemini para casos normais; após trocar a chave, rode `docker compose up -d --no-deps api` para recriar a API com o novo valor. O [ADR-003](docs/adr/003-geracao-hospedada.md) registra o tratamento de dados e o limite da validação. No plano gratuito, o [Google informa que entradas e saídas podem ser usadas para melhorar seus produtos](https://ai.google.dev/gemini-api/docs/pricing); não envie dados sensíveis de casos reais sem revisar essa condição.
+
+Os originais e o texto extraído são cifrados com AES-GCM. O índice lexical guarda texto dentro do PostgreSQL para permitir FTS: antes de usar dados reais, coloque os volumes de banco, blobs e backups em armazenamento cifrado e mantenha `NOMOS_DATA_KEY` fora de imagens e backups. Conserve o volume `deletion_ledger` fora do backup do banco e inclua sua reaplicação no procedimento de restauração. A rotação de chaves e a política de backup/retenção da implantação ainda precisam ser definidas antes de produção.
+
+Os 276 artigos da CF e 148 do ADCT incluem artigos que o Planalto marca como revogados. Esses aparecem na navegação com `source_status=revogado` e ficam fora da busca padrão. `source_status=texto_consolidado` apenas descreve o estado no HTML coletado; ainda não confirma a vigência jurídica de cada dispositivo em uma data. O arquivo original conserva redações riscadas para a futura extração histórica.
+
+## Verificação
+
+Na raiz do repositório, os testes do parser usam apenas Python:
+
+```sh
+PYTHONPATH=Projeto/backend/src python3 -m unittest discover -s Projeto/backend/tests -v
+```
+
+Para conferir também Compose, importação, API e idempotência:
+
+```sh
+cd Projeto
+./scripts/smoke.sh
+```
+
+Para conferir as etapas 2 e 3 em um projeto Compose **descartável** já iniciado, construa `admin` e execute:
+
+```sh
+docker compose build admin
+python3 scripts/smoke_stage23.py --project nome-do-projeto-compose
+```
+
+Esse ensaio cria contas e documentos de teste, cobre dois usuários, dois casos do mesmo usuário, reutilização do pool, permissões, TXT/DOCX/PDF escaneado com OCR, falha/retentativa, recuperação de senha, exclusão e reaplicação da lista de exclusões após simular uma restauração. Ele também roda na CI.
+
+Para testar as etapas 4 e 5 em um Compose descartável, use o override `docker-compose.test-embeddings.yml`. Ele substitui o modelo por vetores determinísticos **apenas para validar a integração**, sem medir qualidade de ranking. Após importar e indexar o corpus, rode `python3 scripts/smoke_stage45.py --project nome-do-projeto-compose`. O ensaio cobre busca por caso, citações, histórico, feedback, dois modos, auditoria, isolamento entre casos e zero chamadas ao gerador no modo confidencial. `npm run build` em `frontend/` confere o TypeScript. Para medir o modelo local real, use `python -m nomos.retrieval.evaluate --user-id UUID --case-id UUID` no contêiner da API, após gerar o índice E5; o script usa somente desenvolvimento e calibração, não o teste final. A primeira medição e suas limitações estão em [`docs/adr/002-embeddings-mvp.md`](docs/adr/002-embeddings-mvp.md).
+
+Para a etapa 6, `python3 scripts/smoke_stage6.py --project nomos-stage6 --disposable` executa testes destrutivos **somente em um Compose de teste isolado** com o override de embeddings determinísticos e corpus já importado/indexado. Ele verifica injeção por documento, autorização, exclusão durante extração, backup cifrado, restauração real do banco/blobs e reaplicação do ledger. A CI também executa esse ensaio no projeto `nomos-ci`. `scripts/benchmark_mvp.py` mede o primeiro evento SSE e a resposta local com o modelo E5 real; resultados e limites estão em [`docs/avaliacao-mvp.md`](docs/avaliacao-mvp.md). A fila de 24 perguntas está em `backend/data/eval/review_queue.json` e aguarda revisão humana. Somente depois crie o teste final privado e use `scripts/freeze_eval.py` para congelar as partições. **Ainda não existe resultado de teste final nem validação jurídica humana.**
+
+A verificação integrada também roda em `.github/workflows/mvp.yml`. Para encerrar os serviços e apagar o banco local do teste, use `docker compose down -v` **somente se quiser remover seus dados locais**.
+
+## Fonte
+
+Snapshot oficial do [Planalto](https://www.planalto.gov.br/ccivil_03/constituicao/constituicao.htm), coletado em 23/09/2026 e registrado em `backend/data/manifests/constitution.json`. O texto congelado permite reproduzir a importação mesmo que a página oficial mude.

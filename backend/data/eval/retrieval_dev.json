@@ -1,0 +1,18 @@
+{
+  "development": [
+    {"question": "dignidade da pessoa humana", "norm": "cf", "article_ref": "1"},
+    {"question": "São Poderes da União independentes e harmônicos entre si", "norm": "cf", "article_ref": "2"},
+    {"question": "direito à educação à saúde e ao trabalho", "norm": "cf", "article_ref": "6"},
+    {"question": "meio ambiente ecologicamente equilibrado", "norm": "cf", "article_ref": "225"},
+    {"question": "a família base da sociedade proteção do Estado", "norm": "cf", "article_ref": "226"},
+    {"question": "remanescentes das comunidades dos quilombos propriedade definitiva", "norm": "adct", "article_ref": "68"}
+  ],
+  "calibration": [
+    {"question": "liberdade de consciência e de crença exercício dos cultos religiosos", "supported": true},
+    {"question": "férias anuais remuneradas trabalhadores urbanos e rurais", "supported": true},
+    {"question": "legalidade impessoalidade moralidade publicidade eficiência administração pública", "supported": true},
+    {"question": "qual é a previsão do tempo amanhã em Recife", "supported": false},
+    {"question": "quem ganhou a copa de futebol em 1994", "supported": false},
+    {"question": "qual o preço atual de um carro elétrico", "supported": false}
+  ]
+}

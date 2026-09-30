@@ -1,0 +1,15 @@
+{
+  "norm_urn": "urn:lex:br:federal:lei:1990-09-11;8078",
+  "name": "Código de Defesa do Consumidor",
+  "source_url": "https://www.planalto.gov.br/ccivil_03/leis/l8078compilado.htm",
+  "source_file": "cdc-25db9152ae93ec1d625a902c3a1119293bb3b4a98795ec49c091c5a1822672d5.htm",
+  "source_sha256": "25db9152ae93ec1d625a902c3a1119293bb3b4a98795ec49c091c5a1822672d5",
+  "retrieved_on": "2026-09-23",
+  "encoding": "cp1252",
+  "base_article_range": [1, 119],
+  "suffixed_articles": ["42-A", "54-A", "54-B", "54-C", "54-D", "54-E", "54-F", "54-G", "104-A", "104-B", "104-C"],
+  "expected_article_count": 130,
+  "required_text": ["LEI Nº 8.078", "Art. 119."],
+  "parser_version": "cdc-p-1"
+}
+

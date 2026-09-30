@@ -1,0 +1,27 @@
+{
+  "source_url": "https://www.planalto.gov.br/ccivil_03/constituicao/constituicao.htm",
+  "source_file": "constituicao-c7ac5d4894a3f910700f5a0acd0c66c090233ca9008163d88a80da6e6b5464ff.htm",
+  "source_sha256": "c7ac5d4894a3f910700f5a0acd0c66c090233ca9008163d88a80da6e6b5464ff",
+  "retrieved_on": "2026-09-23",
+  "encoding": "cp1252",
+  "parser_version": "cf-adct-p-1",
+  "required_text": ["CONSTITUIÇÃO DA REPÚBLICA FEDERATIVA DO BRASIL", "ATO DAS DISPOSIÇÕES CONSTITUCIONAIS TRANSITÓRIAS", "Art. 250", "Art. 138"],
+  "norms": {
+    "cf": {
+      "norm_urn": "urn:lex:br:federal:constituicao:1988-10-05;1988",
+      "name": "Constituição da República Federativa do Brasil de 1988",
+      "base_article_range": [1, 250],
+      "suffixed_articles": ["29-A", "103-A", "103-B", "111-A", "130-A", "146-A", "149-A", "149-B", "149-C", "156-A", "156-B", "159-A", "163-A", "164-A", "166-A", "167-A", "167-B", "167-C", "167-D", "167-E", "167-F", "167-G", "212-A", "216-A", "219-A", "219-B"],
+      "revoked_articles": ["117", "171", "233"],
+      "expected_article_count": 276
+    },
+    "adct": {
+      "norm_urn": "urn:nomos:br:federal:adct:1988",
+      "name": "Ato das Disposições Constitucionais Transitórias",
+      "base_article_range": [1, 138],
+      "suffixed_articles": ["18-A", "54-A", "60-A", "76-A", "76-B", "92-A", "92-B", "107-A", "111-A", "116-A"],
+      "revoked_articles": ["91", "106", "107", "108", "109", "110", "111", "111-A", "112", "114"],
+      "expected_article_count": 148
+    }
+  }
+}

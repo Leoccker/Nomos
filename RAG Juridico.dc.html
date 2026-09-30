@@ -1,0 +1,1662 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet data-dc-atomics>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600;8..60,700&display=swap" rel="stylesheet">
+<style>
+  html,body{margin:0;padding:0}
+  *{box-sizing:border-box}
+  ::-webkit-scrollbar{width:9px;height:9px}
+  ::-webkit-scrollbar-thumb{background:rgba(0,0,0,.28);border-radius:5px}
+  a{color:#7d5f1f}
+  a:hover{color:#6f5319}
+  button,input,textarea,select{font-family:inherit;font-size:inherit}
+
+  /* I1 — o shell muda de forma por viewport. No port React isto vira useBreakpoint(). */
+  .shell{display:grid;overflow:hidden;position:relative}
+  .vp-desktop{grid-template-columns:284px 1fr 392px}
+  .vp-tablet{grid-template-columns:64px 1fr}
+  .vp-mobile{grid-template-columns:1fr;grid-template-rows:56px 1fr}
+  /* fallback puro-CSS: mesmo sem o JS de medicao o grid nao quebra abaixo de 1280px */
+  @media (max-width:1279px){ .vp-desktop{grid-template-columns:64px 1fr} }
+  @media (max-width:899px){ .vp-desktop,.vp-tablet{grid-template-columns:1fr;grid-template-rows:56px 1fr} }
+
+  /* I7 — alvo de clique mínimo. 32px no ponteiro, 44px no toque. */
+  .hit{min-width:32px;min-height:32px;display:inline-flex;align-items:center;justify-content:center;border:none;background:none;cursor:pointer;border-radius:8px}
+  .hit:hover{background:rgba(0,0,0,.06)}
+  .vp-mobile .hit,.vp-tablet .hit{min-width:44px;min-height:44px}
+  .on-dark .hit:hover{background:rgba(255,255,255,.12)}
+
+  /* I7 — foco sempre visível (o Radix dá isto de graça no port; aqui é manual). */
+  :focus-visible{outline:2px solid #7d5f1f;outline-offset:2px;border-radius:4px}
+  .on-dark :focus-visible{outline-color:#e0c98a}
+
+  /* I9 — skeletons de carregamento com a forma do conteúdo, não spinner. */
+  @keyframes sk{0%{opacity:.55}50%{opacity:1}100%{opacity:.55}}
+  .sk{background:#e6e1d6;border-radius:6px;animation:sk 1.4s ease-in-out infinite}
+
+  /* I2 — cursor de geração em andamento. */
+  @keyframes blink{0%,49%{opacity:1}50%,100%{opacity:0}}
+  .caret{display:inline-block;width:2px;height:14px;background:#1c2530;vertical-align:-2px;animation:blink 1s step-end infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .spin{display:inline-block;width:11px;height:11px;border:2px solid rgba(0,0,0,.18);border-top-color:#7d5f1f;border-radius:50%;animation:spin .8s linear infinite}
+</style>
+</helmet>
+
+<div style="--bg:#f5f3ee;--surface:#ffffff;--border:#d9d2c2;--navy:#152640;--navy-2:#1f3a5c;--navy-dark:#0b1728;--ink:#1c2530;--muted:#5f6672;--gold:#b8923f;--gold-text:#7d5f1f;--gold-soft:#f4e9cf;--green:#2f7a4f;--green-bg:#e7f1ea;--red:#ad4433;--red-bg:#f7e9e5;--amber:#c07f21;--amber-text:#8f5a0d;--amber-bg:#f8ecd8;--teal:#2f6f6b;--teal-bg:#e5f0ef;--maroon:#7c3548;--maroon-bg:#f4e5e9;--blue-tag:#2a5a8c;--blue-bg:#e6edf5;--dark-1:#ffffff;--dark-2:#c9d1dc;--dark-3:#a3aebd; height:100vh;width:100%;background:#e6e2d8;font-family:'IBM Plex Sans',system-ui,sans-serif;color:var(--ink);display:flex;flex-direction:column;align-items:center;overflow:hidden;" ref="{{ rootRef }}">
+
+  <!-- Moldura de revisão: só existe no mockup, para comparar os três layouts na mesma prancheta (I1). -->
+  <sc-if value="{{ showFrameLabel }}">
+    <div style="flex:none;display:flex;align-items:center;gap:10px;padding:9px 14px;font-size:12px;color:#4a5158;">
+      <span style="font-weight:700;">{{ frameLabel }}</span>
+      <span style="color:#4f5661;">— wireframe responsivo (RNF08 · I1). Troque o viewport no painel de propriedades.</span>
+    </div>
+  </sc-if>
+
+  <div class="shell {{ shellClass }}" style="width:{{ shellWidth }};max-width:100%;height:{{ shellHeight }};background:var(--bg);border:{{ shellBorder }};border-radius:{{ shellRadius }};box-shadow:{{ shellShadow }};">
+
+  <!-- ============ I1: barra superior do celular — o chat é a tela inicial ============ -->
+  <sc-if value="{{ isMobile }}">
+    <div class="on-dark" style="grid-column:1;grid-row:1;background:var(--navy-dark);display:flex;align-items:center;gap:8px;padding:0 6px;overflow:hidden;">
+      <button class="hit" onClick="{{ openDrawer }}" aria-label="Abrir casos e seções" style="color:var(--dark-1);font-size:19px;">☰</button>
+      <div style="flex:1;min-width:0;">
+        <div style="color:var(--dark-1);font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">{{ mobileBarTitle }}</div>
+        <div style="color:var(--dark-3);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">{{ mobileBarSub }}</div>
+      </div>
+      <sc-if value="{{ mobileInSection }}">
+        <button onClick="{{ goChat }}" style="flex:none;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.28);color:var(--dark-1);font-size:12.5px;font-weight:600;padding:0 12px;border-radius:20px;cursor:pointer;min-height:38px;">💬 Copiloto</button>
+      </sc-if>
+      <sc-if value="{{ mobileInChat }}">
+        <button onClick="{{ toggleHistory }}" style="flex:none;background:none;border:1px solid rgba(255,255,255,.28);color:var(--dark-2);font-size:12.5px;font-weight:600;padding:0 12px;border-radius:20px;cursor:pointer;min-height:38px;">Histórico</button>
+      </sc-if>
+    </div>
+  </sc-if>
+
+  <!-- ============ ESQUERDA: navegação de casos ============ -->
+  <sc-if value="{{ showSidebar }}">
+    <div class="on-dark" style="background:var(--navy-dark);display:flex;flex-direction:column;height:100%;overflow:hidden;{{ sidebarExtra }}">
+      <div style="padding:20px 18px 14px;display:flex;align-items:center;gap:10px;">
+        <div style="width:30px;height:30px;border-radius:7px;background:var(--gold);color:var(--navy-dark);font-weight:700;font-size:15px;display:flex;align-items:center;justify-content:center;flex:none;">N</div>
+        <div style="flex:1;min-width:0;">
+          <div style="color:var(--dark-1);font-size:15.5px;font-weight:600;letter-spacing:.2px;">Nomos</div>
+          <div style="color:var(--dark-3);font-size:12px;">Copiloto Jurídico</div>
+        </div>
+        <sc-if value="{{ showDrawerClose }}">
+          <button class="hit" onClick="{{ closeDrawer }}" style="color:var(--dark-2);font-size:16px;" aria-label="Fechar">✕</button>
+        </sc-if>
+      </div>
+
+      <button style="margin:0 18px 12px;background:var(--gold);color:var(--navy-dark);border:none;border-radius:8px;padding:11px 12px;font-size:13.5px;font-weight:700;cursor:pointer;min-height:40px;">+ Novo caso</button>
+
+      <input type="text" placeholder="Buscar caso..." style="margin:0 18px 12px;background:rgba(255,255,255,.09);border:1px solid rgba(255,255,255,.22);border-radius:8px;padding:10px 11px;color:var(--dark-1);font-size:13px;outline:none;min-height:40px;"/>
+
+      <div style="display:flex;gap:5px;flex-wrap:wrap;margin:0 18px 12px;">
+        <sc-for list="{{ caseFilters }}" as="cf" hint-placeholder-count="4">
+          <button style="background:{{ cf.bg }};color:{{ cf.fg }};font-size:12px;font-weight:600;padding:6px 9px;border-radius:20px;border:1px solid {{ cf.border }};cursor:pointer;min-height:32px;">{{ cf.label }}</button>
+        </sc-for>
+      </div>
+
+      <div style="flex:1;overflow-y:auto;padding:0 10px 12px;display:flex;flex-direction:column;gap:7px;">
+
+        <!-- I9 — estado vazio: primeiro contato do usuário com o produto. -->
+        <sc-if value="{{ isEmptyState }}">
+          <div style="margin:8px 8px 0;padding:18px 14px;border:1px dashed rgba(255,255,255,.28);border-radius:10px;text-align:center;">
+            <div style="font-size:20px;color:var(--dark-2);">📁</div>
+            <div style="color:var(--dark-1);font-size:13px;font-weight:600;margin-top:8px;">Nenhum caso ainda</div>
+            <div style="color:var(--dark-3);font-size:12px;line-height:1.5;margin-top:5px;">Crie um caso para enviar documentos e conversar com o copiloto sobre ele.</div>
+          </div>
+        </sc-if>
+
+        <!-- I9 — carregando: skeleton com a forma da lista. -->
+        <sc-if value="{{ isLoadingState }}">
+          <sc-for list="{{ skeletonRows }}" as="sk" hint-placeholder-count="3">
+            <div style="padding:12px;border-radius:10px;">
+              <div class="sk" style="height:13px;width:82%;"></div>
+              <div class="sk" style="height:10px;width:62%;margin-top:8px;"></div>
+              <div class="sk" style="height:16px;width:40%;margin-top:10px;border-radius:20px;"></div>
+            </div>
+          </sc-for>
+        </sc-if>
+
+        <sc-if value="{{ showCaseList }}">
+          <sc-for list="{{ cases }}" as="c" hint-placeholder-count="3">
+            <div style="position:relative;padding:12px;border-radius:10px;cursor:pointer;background:{{ c.rowBg }};border-left:3px solid {{ c.rowBorder }};" onClick="{{ c.select }}">
+              <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:6px;">
+                <div style="color:var(--dark-1);font-size:13.5px;font-weight:600;line-height:1.3;">{{ c.title }}</div>
+                <button class="hit" onClick="{{ c.toggleMenu }}" style="color:var(--dark-2);font-size:15px;flex:none;" aria-label="Ações do caso">⋮</button>
+              </div>
+              <div style="color:var(--dark-3);font-size:12px;margin-top:3px;">{{ c.client }} · {{ c.number }}</div>
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;gap:8px;">
+                <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;">
+                  <sc-for list="{{ c.tags }}" as="tag" hint-placeholder-count="1">
+                    <span style="font-size:12px;font-weight:600;padding:3px 9px;border-radius:20px;background:{{ tag.bg }};color:{{ tag.fg }};">{{ tag.label }}</span>
+                  </sc-for>
+                </div>
+                <span style="color:var(--dark-3);font-size:12px;white-space:nowrap;">{{ c.updated }}</span>
+              </div>
+              <sc-if value="{{ c.menuOpen }}">
+                <div style="position:absolute;right:8px;top:40px;background:#1c2d44;border:1px solid rgba(255,255,255,.2);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.45);z-index:20;overflow:hidden;min-width:150px;">
+                  <div style="padding:11px 13px;font-size:13px;color:var(--dark-1);cursor:pointer;">Renomear</div>
+                  <div style="padding:11px 13px;font-size:13px;color:#f0a091;cursor:pointer;border-top:1px solid rgba(255,255,255,.12);">Excluir</div>
+                </div>
+              </sc-if>
+            </div>
+          </sc-for>
+        </sc-if>
+      </div>
+
+      <!-- I1 — no celular/tablet as seções do caso vivem aqui dentro, não numa barra de abas -->
+      <sc-if value="{{ showDrawerSections }}">
+        <div style="flex:none;border-top:1px solid rgba(255,255,255,.14);padding:12px 10px 6px;">
+          <div style="font-size:12px;font-weight:700;color:var(--dark-3);text-transform:uppercase;letter-spacing:.5px;padding:0 8px 8px;">Neste caso</div>
+          <sc-for list="{{ drawerSections }}" as="ds" hint-placeholder-count="6">
+            <button onClick="{{ ds.go }}" style="display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:{{ ds.bg }};border:none;border-left:3px solid {{ ds.bar }};border-radius:8px;padding:0 10px;color:{{ ds.fg }};font-size:13px;font-weight:{{ ds.weight }};cursor:pointer;min-height:44px;margin-bottom:2px;">
+              <span style="font-size:14px;width:20px;flex:none;">{{ ds.icon }}</span><span>{{ ds.label }}</span>
+            </button>
+          </sc-for>
+        </div>
+      </sc-if>
+
+      <div style="position:relative;padding:12px 18px;border-top:1px solid rgba(255,255,255,.14);display:flex;align-items:center;gap:10px;">
+        <div style="width:32px;height:32px;border-radius:50%;background:var(--gold-soft);color:var(--navy-dark);font-weight:700;font-size:12px;display:flex;align-items:center;justify-content:center;flex:none;">AM</div>
+        <div style="flex:1;min-width:0;">
+          <div style="color:var(--dark-1);font-size:13px;font-weight:600;">Dra. Ana Martins</div>
+          <div style="color:var(--dark-3);font-size:12px;">OAB/SP 123.456</div>
+        </div>
+        <button class="hit" onClick="{{ toggleProfileMenu }}" style="color:var(--dark-2);font-size:16px;" aria-label="Configurações">⚙</button>
+        <sc-if value="{{ profileMenuOpen }}">
+          <div style="position:absolute;bottom:56px;right:14px;background:#1c2d44;border:1px solid rgba(255,255,255,.2);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.45);z-index:20;overflow:hidden;min-width:210px;">
+            <div style="padding:11px 14px;font-size:13px;color:var(--dark-1);cursor:pointer;">Configurações</div>
+            <div style="padding:11px 14px;font-size:13px;color:var(--dark-1);cursor:pointer;border-top:1px solid rgba(255,255,255,.12);">OAB e dados da conta</div>
+            <div onClick="{{ goAuditoria }}" style="padding:11px 14px;font-size:13px;color:var(--dark-1);cursor:pointer;border-top:1px solid rgba(255,255,255,.12);">Log de auditoria</div>
+            <div onClick="{{ toggleProfileMenu }}" style="padding:11px 14px;font-size:13px;color:#f0a091;cursor:pointer;border-top:1px solid rgba(255,255,255,.12);">Sair</div>
+          </div>
+        </sc-if>
+      </div>
+    </div>
+  </sc-if>
+
+  <!-- ============ ESQUERDA (tablet): trilho de ícones ============ -->
+  <sc-if value="{{ showRail }}">
+    <div class="on-dark" style="background:var(--navy-dark);display:flex;flex-direction:column;align-items:center;gap:6px;padding:14px 0;height:100%;">
+      <div style="width:32px;height:32px;border-radius:7px;background:var(--gold);color:var(--navy-dark);font-weight:700;font-size:15px;display:flex;align-items:center;justify-content:center;">N</div>
+      <button class="hit" onClick="{{ openDrawer }}" style="color:var(--dark-1);font-size:18px;margin-top:8px;" aria-label="Abrir lista de casos">☰</button>
+      <button class="hit" style="color:var(--dark-2);font-size:18px;" aria-label="Novo caso">＋</button>
+      <button class="hit" style="color:var(--dark-2);font-size:16px;" aria-label="Buscar">⌕</button>
+      <div style="flex:1;"></div>
+      <div style="width:32px;height:32px;border-radius:50%;background:var(--gold-soft);color:var(--navy-dark);font-weight:700;font-size:12px;display:flex;align-items:center;justify-content:center;">AM</div>
+    </div>
+  </sc-if>
+
+  <!-- ============ CENTRO ============ -->
+  <div style="display:flex;flex-direction:column;height:100%;overflow:hidden;min-width:0;{{ centerGrid }}">
+
+    <!-- I9 — erro de carregamento do caso -->
+    <sc-if value="{{ isErrorState }}">
+      <div style="flex:1;display:flex;align-items:center;justify-content:center;padding:28px;">
+        <div style="max-width:420px;text-align:center;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:28px 26px;">
+          <div style="font-size:26px;color:var(--red);">⚠</div>
+          <div style="font-size:15px;font-weight:700;margin-top:10px;">Não foi possível carregar o caso</div>
+          <p style="font-size:13px;line-height:1.6;color:var(--muted);margin:8px 0 18px;">O servidor não respondeu. Nenhum dado foi perdido — os documentos e a conversa continuam salvos.</p>
+          <button style="background:var(--navy);color:#fff;border:none;padding:11px 18px;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;min-height:44px;">Tentar novamente</button>
+        </div>
+      </div>
+    </sc-if>
+
+    <!-- I9 — nenhum caso ainda -->
+    <sc-if value="{{ isEmptyState }}">
+      <div style="flex:1;display:flex;align-items:center;justify-content:center;padding:28px;">
+        <div style="max-width:460px;text-align:center;">
+          <div style="font-size:34px;">⚖️</div>
+          <div style="font-size:19px;font-weight:700;margin-top:12px;">Comece criando um caso</div>
+          <p style="font-size:13.5px;line-height:1.65;color:var(--muted);margin:10px 0 20px;">Um caso é um espaço isolado: seus documentos, sua conversa e seu histórico ficam só nele. A Constituição, o Código Civil, o CDC, a CLT, o Código Penal e o CPC já estão disponíveis em todos os casos.</p>
+          <button style="background:var(--gold);color:var(--navy-dark);border:none;padding:12px 22px;border-radius:8px;font-size:14px;font-weight:700;cursor:pointer;min-height:44px;">+ Criar primeiro caso</button>
+          <div style="font-size:12.5px;color:var(--muted);margin-top:14px;">Ou <span style="color:var(--gold-text);font-weight:600;cursor:pointer;text-decoration:underline;">consulte a legislação</span> sem criar caso nenhum.</div>
+        </div>
+      </div>
+    </sc-if>
+
+    <!-- I9 — carregando: esqueleto com a forma da página, não spinner -->
+    <sc-if value="{{ isLoadingState }}">
+      <div style="flex:1;overflow:hidden;padding:20px 28px;display:flex;flex-direction:column;gap:16px;">
+        <div class="sk" style="height:11px;width:180px;"></div>
+        <div class="sk" style="height:24px;width:44%;"></div>
+        <div class="sk" style="height:11px;width:34%;"></div>
+        <div style="display:flex;gap:22px;margin-top:4px;">
+          <div class="sk" style="height:13px;width:88px;"></div>
+          <div class="sk" style="height:13px;width:96px;"></div>
+          <div class="sk" style="height:13px;width:92px;"></div>
+          <div class="sk" style="height:13px;width:104px;"></div>
+        </div>
+        <div class="sk" style="height:1px;width:100%;border-radius:0;"></div>
+        <sc-for list="{{ skeletonRows }}" as="sk" hint-placeholder-count="3">
+          <div style="border:1px solid var(--border);border-radius:12px;padding:16px 18px;background:var(--surface);display:flex;gap:12px;align-items:center;">
+            <div class="sk" style="width:34px;height:34px;border-radius:7px;flex:none;"></div>
+            <div style="flex:1;">
+              <div class="sk" style="height:12px;width:38%;"></div>
+              <div class="sk" style="height:10px;width:22%;margin-top:8px;"></div>
+            </div>
+            <div class="sk" style="height:30px;width:84px;border-radius:7px;"></div>
+          </div>
+        </sc-for>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{ showCaseSurface }}">
+      <div style="display:flex;flex-direction:column;height:100%;overflow:hidden;min-width:0;">
+
+      <!-- cabeçalho -->
+      <div style="padding:{{ headerPad }};flex:none;">
+        <sc-if value="{{ showBreadcrumb }}">
+        <div style="display:flex;align-items:center;gap:8px;color:var(--muted);font-size:12.5px;margin-bottom:6px;">
+          <!-- I12 — o breadcrumb reflete navegação real, não a categoria do caso -->
+          <span style="cursor:pointer;">Casos</span>
+          <span>/</span>
+          <span style="{{ crumbCaseStyle }}" onClick="{{ crumbCaseClick }}">{{ activeCase.title }}</span>
+          <sc-if value="{{ hasThirdCrumb }}">
+            <span>/</span><span style="color:var(--ink);font-weight:600;">{{ thirdCrumb }}</span>
+          </sc-if>
+        </div>
+        </sc-if>
+
+        <sc-if value="{{ showCaseHeader }}">
+          <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap;">
+            <sc-if value="{{ showCaseTitle }}">
+            <div style="display:flex;align-items:center;gap:10px;min-width:0;flex-wrap:wrap;">
+              <h1 style="font-size:{{ titleSize }};font-weight:700;margin:0;color:var(--ink);line-height:1.25;">{{ activeCase.title }}</h1>
+              <span style="background:var(--blue-bg);color:var(--blue-tag);font-size:12px;font-weight:600;padding:4px 10px;border-radius:20px;white-space:nowrap;">Em andamento</span>
+              <sc-if value="{{ isConfidential }}">
+                <span title="Nenhum conteúdo deste caso é enviado a uma LLM externa. O copiloto mostra evidências recuperadas localmente; geração de minuta fica indisponível." style="background:var(--green-bg);color:var(--green);font-size:12px;font-weight:700;padding:4px 10px;border-radius:20px;white-space:nowrap;">🔒 Modo confidencial</span>
+              </sc-if>
+            </div>
+            </sc-if>
+            <div style="display:flex;gap:10px;flex:none;position:relative;">
+              <button onClick="{{ toggleExportMenu }}" style="background:var(--surface);border:1px solid var(--border);color:var(--ink);padding:10px 14px;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;min-height:40px;">Exportar ▾</button>
+              <sc-if value="{{ exportMenuOpen }}">
+                <div style="position:absolute;top:46px;right:0;background:#fff;border:1px solid var(--border);border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.16);min-width:220px;z-index:30;overflow:hidden;">
+                  <div style="padding:12px 14px;font-size:13px;cursor:pointer;border-bottom:1px solid var(--border);">Exportar conversa (PDF)</div>
+                  <div style="padding:12px 14px;font-size:13px;cursor:pointer;border-bottom:1px solid var(--border);">Resumo do caso (DOCX)</div>
+                  <div style="padding:12px 14px;font-size:13px;cursor:pointer;">Citações em ABNT (.txt)</div>
+                </div>
+              </sc-if>
+              <button onClick="{{ openMinuta }}" style="background:{{ minutaButtonBg }};border:1px solid {{ minutaButtonBorder }};color:{{ minutaButtonFg }};padding:10px 16px;border-radius:8px;font-size:13px;font-weight:700;cursor:{{ minutaButtonCursor }};min-height:40px;">{{ minutaButtonLabel }}</button>
+            </div>
+          </div>
+          <div style="display:flex;align-items:center;gap:12px;margin-top:8px;color:var(--muted);font-size:12.5px;flex-wrap:wrap;">
+            <span>{{ activeCase.client }}</span><span>·</span><span>{{ activeCase.number }}</span>
+            <div style="display:flex;gap:5px;">
+              <sc-for list="{{ activeCase.tags }}" as="tag" hint-placeholder-count="1">
+                <span style="font-size:12px;font-weight:600;padding:3px 9px;border-radius:20px;background:{{ tag.lightBg }};color:{{ tag.lightFg }};">{{ tag.label }}</span>
+              </sc-for>
+            </div>
+            <span style="margin-left:auto;">Atualizado {{ activeCase.updated }}</span>
+          </div>
+
+          <sc-if value="{{ showTabs }}">
+          <div style="display:flex;gap:22px;margin-top:14px;border-bottom:1px solid var(--border);overflow-x:auto;">
+            <sc-for list="{{ tabs }}" as="t" hint-placeholder-count="5">
+              <button onClick="{{ t.go }}" style="background:none;border:none;border-bottom:2px solid {{ t.bar }};color:{{ t.fg }};padding:12px 2px;font-size:13.5px;font-weight:600;cursor:pointer;white-space:nowrap;min-height:44px;">{{ t.label }}</button>
+            </sc-for>
+          </div>
+          </sc-if>
+        </sc-if>
+      </div>
+
+      <!-- ---------- ABA: visão geral ---------- -->
+      <sc-if value="{{ isVisao }}">
+        <div style="flex:1;overflow-y:auto;padding:{{ bodyPad }};display:flex;flex-direction:column;gap:16px;">
+          <div style="background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:20px 22px;">
+            <div style="font-size:13.5px;font-weight:700;margin-bottom:8px;">Resumo do caso</div>
+            <p style="font-size:13.5px;line-height:1.65;color:var(--ink);margin:0;">Ação de rescisão contratual movida por Mário Silva contra Construtora Horizonte Ltda., em razão de atraso superior a 14 meses na entrega do imóvel e reajuste unilateral do saldo devedor. O contrato de compra e venda contém cláusula (8.2) que tenta afastar o direito de rescisão do comprador em caso de atraso, potencialmente incompatível com a Constituição Federal.</p>
+          </div>
+          <div style="background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:20px 22px;">
+            <div style="font-size:13.5px;font-weight:700;margin-bottom:12px;">Enquadramento legal sugerido</div>
+            <div style="display:flex;flex-direction:column;gap:12px;">
+              <sc-for list="{{ framing }}" as="f" hint-placeholder-count="2">
+                <div style="display:flex;align-items:flex-start;gap:10px;padding-bottom:12px;border-bottom:1px solid var(--border);">
+                  <span style="width:6px;height:6px;border-radius:50%;background:var(--gold);margin-top:7px;flex:none;"></span>
+                  <div style="flex:1;">
+                    <div style="font-size:13px;line-height:1.5;color:var(--ink);">{{ f.text }}</div>
+                    <div style="display:flex;gap:8px;margin-top:8px;align-items:center;flex-wrap:wrap;">
+                      <button onClick="{{ f.goTo }}" style="background:var(--gold-soft);color:var(--navy-dark);font-size:12.5px;font-weight:600;padding:6px 11px;border-radius:20px;cursor:pointer;border:1px solid #c9ab63;min-height:32px;">{{ f.citation }}</button>
+                      <span style="background:var(--green-bg);color:var(--green);font-size:12px;font-weight:600;padding:3px 9px;border-radius:20px;">Vigente</span>
+                    </div>
+                  </div>
+                </div>
+              </sc-for>
+            </div>
+          </div>
+          <!-- I11 — o card "Casos semelhantes" (RF16, fora de escopo) foi removido daqui. -->
+          <div style="display:grid;grid-template-columns:{{ statCols }};gap:14px;">
+            <sc-for list="{{ stats }}" as="st" hint-placeholder-count="3">
+              <div style="background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:16px 18px;">
+                <div style="font-size:22px;font-weight:700;">{{ st.value }}</div>
+                <div style="font-size:12.5px;color:var(--muted);">{{ st.label }}</div>
+              </div>
+            </sc-for>
+          </div>
+        </div>
+      </sc-if>
+
+      <!-- ---------- ABA: documentos (lista) ---------- -->
+      <sc-if value="{{ isDocsList }}">
+        <div style="flex:1;overflow-y:auto;padding:{{ bodyPad }};display:flex;flex-direction:column;gap:14px;">
+
+          <!-- I12 — depois do primeiro upload a dropzone vira faixa fina e devolve o topo ao conteúdo. -->
+          <sc-if value="{{ hasFiles }}">
+            <button style="display:flex;align-items:center;justify-content:center;gap:8px;width:100%;border:1px dashed var(--border);background:var(--surface);border-radius:10px;padding:12px;font-size:13px;font-weight:600;color:var(--ink);cursor:pointer;min-height:44px;">
+              ⇧ Enviar documento <span style="font-weight:400;color:var(--muted);">{{ uploadHint }}</span>
+            </button>
+          </sc-if>
+          <sc-if value="{{ hasNoFiles }}">
+            <div style="border:2px dashed var(--border);border-radius:12px;padding:34px 26px;text-align:center;background:var(--surface);">
+              <div style="font-size:22px;color:var(--muted);">⇧</div>
+              <div style="font-size:14px;font-weight:700;margin-top:8px;">Nenhum documento neste caso</div>
+              <div style="font-size:13px;color:var(--muted);margin-top:6px;line-height:1.6;max-width:420px;margin-left:auto;margin-right:auto;">Arraste arquivos aqui ou clique para enviar. Enquanto não houver documentos, o copiloto responde só com base na legislação e na jurisprudência.</div>
+              <div style="font-size:12.5px;color:var(--muted);margin-top:8px;">PDF, DOCX ou TXT · até 20MB</div>
+            </div>
+          </sc-if>
+
+          <!-- I9 — upload recusado -->
+          <sc-if value="{{ hasUploadError }}">
+            <div style="background:var(--red-bg);border:1px solid #d99a8c;border-radius:10px;padding:12px 14px;display:flex;align-items:center;gap:10px;">
+              <span style="color:var(--red);font-size:14px;">⚠</span>
+              <div style="flex:1;font-size:13px;color:var(--ink);"><strong>Contrato_v3_final.docx</strong> não foi enviado — 34 MB excede o limite de 20 MB.</div>
+              <button class="hit" onClick="{{ dismissUploadError }}" style="color:var(--muted);font-size:14px;" aria-label="Dispensar">✕</button>
+            </div>
+          </sc-if>
+
+          <sc-if value="{{ isLoadingState }}">
+            <sc-for list="{{ skeletonRows }}" as="sk" hint-placeholder-count="3">
+              <div style="background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:14px;display:flex;gap:12px;align-items:center;">
+                <div class="sk" style="width:34px;height:34px;border-radius:7px;"></div>
+                <div style="flex:1;"><div class="sk" style="height:12px;width:46%;"></div><div class="sk" style="height:10px;width:28%;margin-top:7px;"></div></div>
+              </div>
+            </sc-for>
+          </sc-if>
+
+          <div style="display:flex;flex-direction:column;gap:8px;">
+            <sc-for list="{{ files }}" as="file" hint-placeholder-count="4">
+              <div style="background:var(--surface);border:1px solid {{ file.cardBorder }};border-radius:10px;padding:12px 14px;">
+                <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                  <div style="width:34px;height:34px;border-radius:7px;background:{{ file.iconBg }};color:{{ file.iconFg }};font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;flex:none;">{{ file.ext }}</div>
+                  <div style="flex:1 1 150px;min-width:0;cursor:pointer;" onClick="{{ file.open }}">
+                    <div style="font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">{{ file.name }}</div>
+                    <div style="font-size:12px;color:var(--muted);">{{ file.size }} · {{ file.date }}</div>
+                  </div>
+                  <sc-if value="{{ file.hasConflict }}">
+                    <span style="background:var(--red-bg);color:var(--red);font-size:12px;font-weight:600;padding:4px 10px;border-radius:20px;white-space:nowrap;">{{ file.conflictLabel }}</span>
+                  </sc-if>
+                  <sc-if value="{{ showOpenBtn }}">
+                    <button onClick="{{ file.open }}" style="flex:none;background:none;border:1px solid var(--border);color:var(--ink);font-size:12.5px;font-weight:600;padding:7px 12px;border-radius:7px;cursor:pointer;white-space:nowrap;min-height:36px;">Abrir →</button>
+                  </sc-if>
+                </div>
+
+                <!-- R10 / I9 — estado da extração de texto. Sem isto, um PDF escaneado entra vazio e some do retrieval em silêncio. -->
+                <sc-if value="{{ file.showExtraction }}">
+                  <div style="margin-top:10px;padding:9px 11px;border-radius:8px;background:{{ file.extBg }};border:1px solid {{ file.extBorder }};display:flex;align-items:flex-start;gap:8px;flex-wrap:wrap;">
+                    <span style="font-size:13px;color:{{ file.extFg }};flex:none;">{{ file.extIcon }}</span>
+                    <div style="flex:1 1 190px;min-width:0;">
+                      <div style="font-size:12.5px;font-weight:700;color:{{ file.extFg }};">{{ file.extTitle }}</div>
+                      <div style="font-size:12.5px;color:var(--ink);line-height:1.5;margin-top:2px;">{{ file.extDetail }}</div>
+                    </div>
+                    <sc-if value="{{ file.extAction }}">
+                      <button style="flex:none;background:none;border:1px solid {{ file.extBorder }};color:{{ file.extFg }};font-size:12px;font-weight:600;padding:6px 11px;border-radius:7px;cursor:pointer;white-space:nowrap;min-height:32px;">{{ file.extActionLabel }}</button>
+                    </sc-if>
+                  </div>
+                </sc-if>
+
+                <sc-if value="{{ file.hasVersions }}">
+                  <div style="display:flex;align-items:center;gap:10px;margin-top:10px;padding-top:10px;border-top:1px solid var(--border);">
+                    <span style="font-size:12px;font-weight:700;color:var(--muted);background:rgba(0,0,0,.05);padding:3px 9px;border-radius:20px;">{{ file.currentVersionLabel }}</span>
+                    <button onClick="{{ file.toggleVersions }}" style="background:none;border:none;font-size:12.5px;color:var(--gold-text);cursor:pointer;font-weight:600;padding:6px 2px;min-height:32px;">Ver versões anteriores</button>
+                  </div>
+                  <sc-if value="{{ file.versionsOpen }}">
+                    <div style="margin-top:8px;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:10px 12px;display:flex;flex-direction:column;gap:7px;">
+                      <sc-for list="{{ file.versionRows }}" as="ver" hint-placeholder-count="2">
+                        <div style="display:flex;justify-content:space-between;align-items:center;font-size:12.5px;gap:10px;">
+                          <span style="color:var(--ink);font-weight:{{ ver.weight }};">{{ ver.label }} · {{ ver.date }}</span>
+                          <div style="display:flex;gap:6px;">
+                            <button onClick="{{ ver.restore }}" style="background:none;border:none;color:var(--gold-text);cursor:pointer;font-weight:600;font-size:12.5px;padding:6px 8px;min-height:32px;">Restaurar</button>
+                            <button style="background:none;border:none;color:var(--muted);cursor:pointer;font-size:12.5px;padding:6px 8px;min-height:32px;">Baixar</button>
+                          </div>
+                        </div>
+                      </sc-for>
+                    </div>
+                  </sc-if>
+                </sc-if>
+              </div>
+            </sc-for>
+          </div>
+        </div>
+      </sc-if>
+
+      <!-- ---------- I3: leitor de documento como superfície própria ---------- -->
+      <sc-if value="{{ isDocReader }}">
+        <div style="flex:1;display:flex;overflow:hidden;min-height:0;{{ readerDir }}">
+          <div style="flex:1;overflow-y:auto;padding:{{ bodyPad }};min-width:0;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px;flex-wrap:wrap;">
+              <div style="display:flex;align-items:center;gap:12px;min-width:0;">
+                <button onClick="{{ backToDocs }}" style="flex:none;background:var(--surface);border:1px solid var(--border);color:var(--ink);font-size:12.5px;font-weight:600;padding:9px 13px;border-radius:8px;cursor:pointer;min-height:40px;">← Documentos</button>
+                <div style="min-width:0;">
+                  <div style="font-size:15px;font-weight:700;">{{ openFile.name }}</div>
+                  <div style="font-size:12.5px;color:var(--muted);margin-top:2px;">{{ openFile.size }} · {{ openFile.date }} · {{ openFile.currentVersionLabel }}</div>
+                </div>
+              </div>
+              <sc-if value="{{ showAnnotationToolbar }}">
+                <div style="display:flex;align-items:center;gap:10px;background:var(--surface);border:1px solid var(--border);border-radius:22px;padding:5px 10px;">
+                  <button class="hit" onClick="{{ setAnnotGold }}" style="padding:0;" aria-label="Grifar em dourado"><span style="width:24px;height:24px;border-radius:50%;background:var(--gold);display:block;box-shadow:{{ annotRing.gold }};"></span></button>
+                  <button class="hit" onClick="{{ setAnnotGreen }}" style="padding:0;" aria-label="Grifar em verde"><span style="width:24px;height:24px;border-radius:50%;background:var(--green);display:block;box-shadow:{{ annotRing.green }};"></span></button>
+                  <button class="hit" onClick="{{ setAnnotRed }}" style="padding:0;" aria-label="Grifar em vermelho"><span style="width:24px;height:24px;border-radius:50%;background:var(--red);display:block;box-shadow:{{ annotRing.red }};"></span></button>
+                  <span style="width:1px;height:18px;background:var(--border);"></span>
+                  <span style="font-size:12px;color:var(--muted);">selecione um trecho para grifar</span>
+                </div>
+              </sc-if>
+            </div>
+
+            <!-- R10 — aviso de OCR no próprio leitor, onde a citação vai ser feita -->
+            <sc-if value="{{ openFile.showExtraction }}">
+              <div style="margin-bottom:12px;padding:10px 12px;border-radius:8px;background:{{ openFile.extBg }};border:1px solid {{ openFile.extBorder }};font-size:12.5px;color:var(--ink);line-height:1.5;">
+                <strong style="color:{{ openFile.extFg }};">{{ openFile.extTitle }}</strong> — {{ openFile.extDetail }}
+              </div>
+            </sc-if>
+
+            <!-- I10 — o leitor renderiza TEXTO EXTRAÍDO; a anotação ancora por offset de caractere. -->
+            <div style="background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:26px 28px;font-family:'Source Serif 4',serif;">
+              <p style="font-size:15px;line-height:1.85;color:var(--ink);margin:0 0 14px;"><strong>Cláusula 8.1</strong> — <span onClick="{{ clause81.onClick }}" style="cursor:pointer;background:{{ clause81.bg }};border-radius:3px;">A entrega do imóvel objeto deste contrato ocorrerá em até 24 (vinte e quatro) meses contados da assinatura, admitida tolerância de 180 (cento e oitenta) dias.</span></p>
+              <p style="font-size:15px;line-height:1.85;color:#8f3527;margin:0;background:var(--red-bg);border-left:3px solid var(--red);padding:12px 16px;border-radius:0 8px 8px 0;"><strong>Cláusula 8.2</strong> — Em caso de atraso na entrega, por qualquer motivo, o COMPRADOR renuncia, de forma irrevogável, a <span onClick="{{ clause82.onClick }}" style="cursor:pointer;background:{{ clause82.bg }};border-radius:3px;">qualquer direito de rescisão contratual ou indenização, independentemente do prazo de atraso incorrido</span>.</p>
+              <button onClick="{{ goToArt5xxii }}" style="margin-top:12px;font-family:'IBM Plex Sans',sans-serif;font-size:12.5px;color:var(--red);cursor:pointer;font-weight:600;background:none;border:none;padding:8px 0;text-align:left;min-height:36px;">⚠ Conflito com Constituição Federal, Art. 5º, XXII — direito de propriedade →</button>
+              <div style="font-family:'IBM Plex Sans',sans-serif;font-size:12px;color:var(--muted);margin-top:14px;padding-top:12px;border-top:1px solid var(--border);line-height:1.5;">Exibindo o <strong>texto extraído</strong> do documento, não o PDF original. As anotações ancoram por offset de caractere e sobrevivem à troca de versão.</div>
+            </div>
+          </div>
+
+          <!-- I3 — anotações em painel lateral, não empilhadas abaixo da dobra -->
+          <div style="{{ annotPanelStyle }}">
+            <div style="font-size:13px;font-weight:700;margin-bottom:10px;">Anotações</div>
+            <sc-if value="{{ hasAnnotations }}">
+              <div style="display:flex;flex-direction:column;gap:8px;">
+                <sc-for list="{{ annotationsList }}" as="ann" hint-placeholder-count="1">
+                  <div style="background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:12px;">
+                    <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">
+                      <span style="width:10px;height:10px;border-radius:50%;background:{{ ann.colorHex }};flex:none;"></span>
+                      <span style="font-size:12.5px;font-weight:600;color:var(--ink);">{{ ann.label }}</span>
+                      <span style="font-size:12px;color:var(--muted);margin-left:auto;">{{ ann.offsets }}</span>
+                    </div>
+                    <div style="font-size:12.5px;color:var(--muted);font-style:italic;margin-bottom:8px;line-height:1.5;">“{{ ann.snippet }}”</div>
+                    <input type="text" value="{{ ann.comment }}" onChange="{{ ann.setComment }}" placeholder="Comentário (opcional)" style="width:100%;border:1px solid var(--border);border-radius:7px;padding:9px 10px;font-size:12.5px;outline:none;min-height:38px;"/>
+                  </div>
+                </sc-for>
+              </div>
+            </sc-if>
+            <sc-if value="{{ hasNoAnnotations }}">
+              <div style="font-size:12.5px;color:var(--muted);line-height:1.6;">Nenhum trecho grifado ainda. Escolha uma cor na barra e selecione um trecho do documento.</div>
+            </sc-if>
+          </div>
+        </div>
+      </sc-if>
+
+      <!-- ---------- ABA: lei aplicável ---------- -->
+      <sc-if value="{{ isLei }}">
+        <div style="flex:1;display:flex;flex-direction:column;overflow:hidden;min-height:0;">
+          <div style="display:flex;gap:8px;padding:12px {{ sidePad }} 0;flex:none;">
+            <button onClick="{{ setSubLegislacao }}" style="border:1px solid {{ subTabBorder.legislacao }};border-radius:20px;padding:8px 16px;font-size:12.5px;font-weight:600;cursor:pointer;background:{{ subTabBg.legislacao }};color:{{ subTabFg.legislacao }};min-height:38px;">Legislação</button>
+            <button onClick="{{ setSubJurisprudencia }}" style="border:1px solid {{ subTabBorder.jurisprudencia }};border-radius:20px;padding:8px 16px;font-size:12.5px;font-weight:600;cursor:pointer;background:{{ subTabBg.jurisprudencia }};color:{{ subTabFg.jurisprudencia }};min-height:38px;">Jurisprudência</button>
+          </div>
+          <div style="flex:1;display:flex;overflow:hidden;min-height:0;">
+            <!-- I1 — no celular a árvore vira lista drill-down; aqui a coluna some -->
+            <sc-if value="{{ showLawTree }}">
+              <div style="width:236px;flex:none;border-right:1px solid var(--border);overflow-y:auto;padding:16px 12px;">
+                <sc-if value="{{ isLegislacao }}">
+                  <div style="font-size:13px;font-weight:700;">Constituição Federal</div>
+                  <div style="font-size:12px;color:var(--muted);margin-bottom:12px;">CF/1988</div>
+                  <sc-for list="{{ chapters }}" as="ch" hint-placeholder-count="2">
+                    <div style="margin-bottom:14px;">
+                      <div style="font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;margin-bottom:6px;line-height:1.4;">{{ ch.label }}</div>
+                      <sc-for list="{{ ch.articles }}" as="a" hint-placeholder-count="2">
+                        <button onClick="{{ a.goTo }}" style="display:block;width:100%;text-align:left;padding:9px 8px;border:none;border-radius:6px;font-size:12.5px;cursor:pointer;background:{{ a.navBg }};color:{{ a.navFg }};font-weight:{{ a.navWeight }};margin-bottom:2px;min-height:36px;">Art. {{ a.number }}</button>
+                      </sc-for>
+                    </div>
+                  </sc-for>
+                </sc-if>
+                <sc-if value="{{ isJurisprudencia }}">
+                  <div style="font-size:13px;font-weight:700;">Jurisprudência</div>
+                  <div style="font-size:12px;color:var(--muted);margin-bottom:12px;">STF · STJ · Súmulas</div>
+                  <sc-for list="{{ jurisprudencia }}" as="j" hint-placeholder-count="2">
+                    <button onClick="{{ j.goTo }}" style="display:block;width:100%;text-align:left;padding:9px 8px;border:none;border-radius:6px;font-size:12.5px;cursor:pointer;background:{{ j.navBg }};color:{{ j.navFg }};font-weight:{{ j.navWeight }};margin-bottom:2px;min-height:36px;">{{ j.court }} · {{ j.number }}</button>
+                  </sc-for>
+                </sc-if>
+              </div>
+            </sc-if>
+            <div ref="{{ lawScrollRef }}" style="flex:1;overflow-y:auto;padding:{{ lawPad }};font-family:'Source Serif 4',serif;min-width:0;">
+              <sc-if value="{{ isLegislacao }}">
+                <div style="font-family:'IBM Plex Sans',sans-serif;font-size:12px;color:var(--muted);margin-bottom:2px;letter-spacing:.3px;">CONSTITUIÇÃO DA REPÚBLICA FEDERATIVA DO BRASIL DE 1988</div>
+                <div style="font-family:'IBM Plex Sans',sans-serif;font-size:16px;font-weight:700;color:var(--ink);margin-bottom:14px;">Texto integral — navegação por título / capítulo / artigo</div>
+                <!-- I12 — uma única busca, com escopo declarado. Antes havia duas, sem distinção. -->
+                <div style="font-family:'IBM Plex Sans',sans-serif;margin-bottom:20px;">
+                  <input type="text" placeholder="Buscar no texto integral da CF/1988..." style="width:100%;max-width:440px;border:1px solid var(--border);border-radius:8px;padding:11px 12px;font-size:13px;outline:none;display:block;min-height:42px;"/>
+                  <div style="font-size:12px;color:var(--muted);margin-top:6px;">{{ lawSearchHint }}</div>
+                </div>
+                <sc-for list="{{ chapters }}" as="ch" hint-placeholder-count="2">
+                  <div style="margin-bottom:22px;">
+                    <div style="font-family:'IBM Plex Sans',sans-serif;font-size:12.5px;font-weight:700;color:var(--gold-text);text-transform:uppercase;letter-spacing:.5px;margin-bottom:10px;">{{ ch.label }}</div>
+                    <sc-for list="{{ ch.articles }}" as="a" hint-placeholder-count="2">
+                      <div ref="{{ a.setRef }}" style="padding:14px 16px;border-radius:8px;background:{{ a.bodyBg }};margin-bottom:4px;">
+                        <div style="display:flex;align-items:center;gap:10px;margin-bottom:6px;font-family:'IBM Plex Sans',sans-serif;flex-wrap:wrap;">
+                          <span style="font-size:14.5px;font-weight:700;color:var(--ink);">Art. {{ a.number }}</span>
+                          <span style="font-size:12px;font-weight:600;padding:3px 9px;border-radius:20px;background:{{ a.statusBg }};color:{{ a.statusFg }};">{{ a.statusLabel }}</span>
+                        </div>
+                        <p style="font-size:15px;line-height:1.8;color:var(--ink);margin:0;">{{ a.text }}</p>
+                        <sc-if value="{{ a.hasHistory }}">
+                          <div style="font-family:'IBM Plex Sans',sans-serif;font-size:12px;color:var(--muted);margin-top:8px;">{{ a.historyNote }}</div>
+                        </sc-if>
+                      </div>
+                    </sc-for>
+                  </div>
+                </sc-for>
+              </sc-if>
+              <sc-if value="{{ isJurisprudencia }}">
+                <div style="font-family:'IBM Plex Sans',sans-serif;font-size:12px;color:var(--muted);margin-bottom:2px;letter-spacing:.3px;">JURISPRUDÊNCIA RELACIONADA AO CASO</div>
+                <div style="font-family:'IBM Plex Sans',sans-serif;font-size:16px;font-weight:700;color:var(--ink);margin-bottom:16px;">Súmulas e precedentes — STF / STJ</div>
+                <sc-for list="{{ jurisprudencia }}" as="j" hint-placeholder-count="2">
+                  <div ref="{{ j.setRef }}" style="padding:14px 16px;border-radius:8px;background:{{ j.bodyBg }};margin-bottom:8px;">
+                    <div style="display:flex;align-items:center;gap:10px;margin-bottom:6px;font-family:'IBM Plex Sans',sans-serif;flex-wrap:wrap;">
+                      <span style="font-size:14.5px;font-weight:700;color:var(--ink);">{{ j.court }} — {{ j.number }}</span>
+                      <span style="font-size:12px;font-weight:600;padding:3px 9px;border-radius:20px;background:{{ j.statusBg }};color:{{ j.statusFg }};">{{ j.statusLabel }}</span>
+                    </div>
+                    <p style="font-size:15px;line-height:1.8;color:var(--ink);margin:0;">{{ j.text }}</p>
+                  </div>
+                </sc-for>
+              </sc-if>
+            </div>
+          </div>
+        </div>
+      </sc-if>
+
+      <!-- ---------- ABA: linha do tempo ---------- -->
+      <sc-if value="{{ isTimeline }}">
+        <div style="flex:1;overflow-y:auto;padding:{{ bodyPad }};display:flex;flex-direction:column;gap:10px;">
+          <sc-for list="{{ timeline }}" as="ev" hint-placeholder-count="4">
+            <div style="background:var(--surface);border:1px solid var(--border);border-left:3px solid {{ ev.barColor }};border-radius:10px;padding:14px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+              <div>
+                <div style="font-size:13px;font-weight:600;">{{ ev.title }}</div>
+                <div style="font-size:12.5px;color:var(--muted);margin-top:2px;">{{ ev.date }}</div>
+              </div>
+              <span style="font-size:12px;font-weight:600;padding:4px 11px;border-radius:20px;background:{{ ev.badgeBg }};color:{{ ev.badgeFg }};white-space:nowrap;">{{ ev.badgeLabel }}</span>
+            </div>
+          </sc-for>
+        </div>
+      </sc-if>
+
+      <!-- ---------- I6: ABA auditoria (RNF09 deixa de ser afirmação e vira tela) ---------- -->
+      <sc-if value="{{ isAuditoria }}">
+        <div style="flex:1;overflow-y:auto;padding:{{ bodyPad }};display:flex;flex-direction:column;gap:12px;">
+          <div style="background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:16px 18px;">
+            <div style="font-size:13.5px;font-weight:700;margin-bottom:6px;">Log de acesso a este caso</div>
+            <p style="font-size:12.5px;color:var(--muted);line-height:1.6;margin:0;">Registro <strong>append-only</strong>: toda leitura com escopo de caso é gravada por middleware, e a aplicação não tem permissão de UPDATE nem DELETE sobre esta tabela. Exigido pelo sigilo profissional (RNF09).</p>
+          </div>
+          <div style="background:var(--surface);border:1px solid var(--border);border-radius:12px;overflow:hidden;">
+            <div style="display:grid;grid-template-columns:{{ auditCols }};gap:10px;padding:11px 16px;background:var(--bg);border-bottom:1px solid var(--border);font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;">
+              <span>Quando</span><span>Quem</span><span>Ação</span><span>Alvo</span>
+            </div>
+            <sc-for list="{{ auditLog }}" as="al" hint-placeholder-count="5">
+              <div style="display:grid;grid-template-columns:{{ auditCols }};gap:10px;padding:12px 16px;border-bottom:1px solid var(--border);font-size:12.5px;align-items:center;">
+                <span style="color:var(--muted);white-space:nowrap;">{{ al.when }}</span>
+                <span style="color:var(--ink);">{{ al.who }}</span>
+                <span><span style="font-size:12px;font-weight:600;padding:3px 9px;border-radius:20px;background:{{ al.bg }};color:{{ al.fg }};">{{ al.action }}</span></span>
+                <span style="color:var(--ink);overflow:hidden;text-overflow:ellipsis;">{{ al.target }}</span>
+              </div>
+            </sc-for>
+          </div>
+        </div>
+      </sc-if>
+
+      <!-- ---------- I8: minuta como superfície própria, não modal ---------- -->
+      <sc-if value="{{ isMinuta }}">
+        <div style="flex:1;overflow-y:auto;padding:{{ bodyPad }};display:flex;flex-direction:column;gap:14px;">
+          <div>
+            <div style="font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;">Geração assistida</div>
+            <div style="font-size:19px;font-weight:700;margin-top:2px;">Contestação cível</div>
+          </div>
+
+          <sc-if value="{{ isConfidential }}">
+            <div style="background:var(--green-bg);border:1px solid #78a88e;border-radius:12px;padding:18px 20px;">
+              <div style="font-size:14px;font-weight:700;color:var(--green);">Geração indisponível no modo confidencial</div>
+              <p style="font-size:13px;line-height:1.65;color:var(--ink);margin:7px 0 0;">Nenhum conteúdo deste caso é enviado a uma LLM externa. Use o copiloto para localizar trechos e citações processados localmente; a contestação cível só pode ser gerada fora deste modo.</p>
+            </div>
+          </sc-if>
+
+          <sc-if value="{{ canGenerateMinuta }}">
+
+          <div style="background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:18px 20px;">
+            <div style="font-size:13px;font-weight:700;margin-bottom:10px;">1 · Tipo de peça suportado</div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <sc-for list="{{ minutaTipos }}" as="mt" hint-placeholder-count="1">
+                <button onClick="{{ mt.select }}" style="border:1px solid {{ mt.border }};background:{{ mt.bg }};color:{{ mt.fg }};border-radius:20px;padding:9px 16px;font-size:12.5px;font-weight:600;cursor:pointer;min-height:40px;">{{ mt.label }}</button>
+              </sc-for>
+            </div>
+          </div>
+
+          <div style="background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:18px 20px;">
+            <div style="font-size:13px;font-weight:700;margin-bottom:4px;">2 · O que entra na minuta</div>
+            <div style="font-size:12.5px;color:var(--muted);margin-bottom:12px;line-height:1.5;">Só o que estiver marcado é enviado para a geração. Documentos sem texto extraível não podem ser selecionados.</div>
+            <div style="display:flex;flex-direction:column;gap:8px;">
+              <sc-for list="{{ minutaSources }}" as="ms" hint-placeholder-count="4">
+                <div onClick="{{ ms.toggle }}" style="display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid {{ ms.border }};border-radius:9px;cursor:{{ ms.cursor }};background:{{ ms.bg }};opacity:{{ ms.opacity }};min-height:44px;">
+                  <span style="width:18px;height:18px;border-radius:5px;border:1.5px solid {{ ms.boxBorder }};background:{{ ms.boxBg }};color:#fff;font-size:12px;display:flex;align-items:center;justify-content:center;flex:none;">{{ ms.check }}</span>
+                  <div style="flex:1;min-width:0;">
+                    <div style="font-size:12.5px;font-weight:600;color:var(--ink);">{{ ms.label }}</div>
+                    <div style="font-size:12px;color:var(--muted);margin-top:1px;">{{ ms.note }}</div>
+                  </div>
+                  <span style="font-size:12px;font-weight:600;padding:3px 9px;border-radius:20px;background:{{ ms.kindBg }};color:{{ ms.kindFg }};white-space:nowrap;">{{ ms.kind }}</span>
+                </div>
+              </sc-for>
+            </div>
+          </div>
+
+          <div style="background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:18px 20px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;flex-wrap:wrap;">
+              <div style="font-size:13px;font-weight:700;">3 · Texto gerado <span style="font-weight:400;color:var(--muted);">— editável antes de exportar</span></div>
+              <button style="background:none;border:1px solid var(--border);color:var(--ink);padding:8px 13px;border-radius:7px;font-size:12.5px;font-weight:600;cursor:pointer;min-height:38px;">↻ Gerar novamente</button>
+            </div>
+            <div contenteditable="true" style="font-family:'Source Serif 4',serif;font-size:14px;line-height:1.8;color:var(--ink);border:1px solid var(--border);border-radius:9px;padding:20px 22px;background:var(--bg);outline:none;min-height:200px;">
+              <p style="margin:0 0 14px;"><strong>I. SÍNTESE DA DEMANDA</strong><br/>A parte autora sustenta atraso na entrega do imóvel e reajuste unilateral do saldo devedor, requerendo resolução contratual e restituição dos valores pagos...</p>
+              <p style="margin:0 0 14px;"><strong>II. PRELIMINARES PROCESSUAIS</strong><br/>[Verificar, à luz do CPC e dos documentos selecionados, as preliminares efetivamente aplicáveis ao caso.]</p>
+              <p style="margin:0 0 14px;"><strong>III. DO MÉRITO</strong><br/>A defesa deve enfrentar a alegação de desequilíbrio contratual considerando o <span onClick="{{ goToArt5xxii }}" style="font-family:'IBM Plex Sans',sans-serif;background:var(--gold-soft);color:var(--navy-dark);font-size:12px;font-weight:600;padding:2px 8px;border-radius:20px;cursor:pointer;border:1px solid #c9ab63;">CF, Art. 5º, XXII</span> e o princípio da função social da propriedade previsto no <span onClick="{{ goToArt170iii }}" style="font-family:'IBM Plex Sans',sans-serif;background:var(--gold-soft);color:var(--navy-dark);font-size:12px;font-weight:600;padding:2px 8px;border-radius:20px;cursor:pointer;border:1px solid #c9ab63;">CF, Art. 170, III</span>...</p>
+              <p style="margin:0;"><strong>IV. DOS PEDIDOS</strong><br/>Requer-se o acolhimento das preliminares comprovadas e, no mérito, a apreciação dos pedidos conforme os fatos e documentos selecionados...</p>
+            </div>
+            <div style="display:flex;align-items:center;gap:10px;margin-top:14px;flex-wrap:wrap;">
+              <span style="font-size:12px;color:var(--muted);flex:1;min-width:200px;">Revise antes de protocolar. Toda citação é rastreável ao dispositivo de origem.</span>
+              <button style="background:none;border:1px solid var(--border);color:var(--ink);padding:10px 16px;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;min-height:42px;">Copiar texto</button>
+              <button style="background:var(--gold);border:none;color:var(--navy-dark);padding:10px 16px;border-radius:8px;font-size:13px;font-weight:700;cursor:pointer;min-height:42px;">Exportar .docx</button>
+            </div>
+          </div>
+          </sc-if>
+        </div>
+      </sc-if>
+
+      </div>
+    </sc-if>
+  </div>
+
+  <!-- ============ DIREITA: copiloto ============ -->
+  <sc-if value="{{ copilotSheetOpen }}">
+    <div onClick="{{ closeCopilotSheet }}" style="position:absolute;inset:0;background:rgba(11,23,40,.45);z-index:90;"></div>
+  </sc-if>
+  <sc-if value="{{ showCopilotColumn }}">
+    <div style="{{ copilotStyle }}">
+      <div style="padding:14px 18px;border-bottom:1px solid var(--border);flex:none;position:relative;">
+        <sc-if value="{{ showCopilotHeader }}">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+          <div style="font-size:14.5px;font-weight:700;">Copiloto Jurídico</div>
+          <div style="display:flex;align-items:center;gap:2px;">
+            <button onClick="{{ toggleHistory }}" class="hit" style="font-size:12.5px;color:var(--muted);padding:0 8px;">Histórico</button>
+            <sc-if value="{{ showCopilotClose }}">
+              <button class="hit" onClick="{{ closeCopilotSheet }}" style="color:var(--muted);font-size:15px;" aria-label="Fechar copiloto">✕</button>
+            </sc-if>
+          </div>
+        </div>
+        </sc-if>
+
+        <!-- I6 — escopo explícito: o usuário vê o que o sistema pode e não pode consultar -->
+        <sc-if value="{{ showChatChrome }}">
+        <div style="margin-top:8px;padding:9px 11px;background:var(--bg);border:1px solid var(--border);border-radius:9px;">
+          <div style="font-size:12px;color:var(--muted);line-height:1.55;">
+            <sc-if value="{{ showScopeTitle }}"><strong style="color:var(--ink);">Escopo desta conversa</strong><br/></sc-if>
+            {{ scopeDocs }} · corpus comum: CF, CC, CDC, CLT, CP, CPC · jurisprudência STF/STJ
+          </div>
+          <sc-if value="{{ isConfidential }}">
+            <div style="font-size:12px;color:var(--green);line-height:1.5;margin-top:6px;font-weight:600;">🔒 Busca local: o sistema mostrará evidências, sem síntese por LLM externa.</div>
+          </sc-if>
+        </div>
+
+        <div style="display:flex;background:var(--bg);border:1px solid var(--border);border-radius:20px;padding:3px;margin-top:10px;">
+          <button onClick="{{ setModePergunta }}" style="flex:1;border:none;border-radius:18px;padding:9px 0;font-size:12.5px;font-weight:600;cursor:pointer;background:{{ modeBg.pergunta }};color:{{ modeFg.pergunta }};min-height:40px;">Pergunta</button>
+          <button onClick="{{ setModeSituacao }}" style="flex:1;border:none;border-radius:18px;padding:9px 0;font-size:12.5px;font-weight:600;cursor:pointer;background:{{ modeBg.situacao }};color:{{ modeFg.situacao }};min-height:40px;">Descrever situação</button>
+        </div>
+        </sc-if>
+
+        <sc-if value="{{ historyOpen }}">
+          <div style="position:absolute;top:44px;right:18px;background:#fff;border:1px solid var(--border);border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.16);min-width:290px;z-index:40;overflow:hidden;">
+            <sc-for list="{{ conversations }}" as="cv" hint-placeholder-count="2">
+              <div style="padding:12px 14px;border-bottom:1px solid var(--border);display:flex;flex-direction:column;gap:4px;">
+                <div style="font-size:12px;color:var(--muted);">{{ cv.date }}</div>
+                <div style="font-size:12.5px;color:var(--ink);line-height:1.5;">{{ cv.firstQuestion }}</div>
+                <button onClick="{{ cv.resume }}" style="background:none;border:none;font-size:12.5px;color:var(--gold-text);font-weight:600;cursor:pointer;align-self:flex-end;padding:6px 4px;min-height:32px;">Retomar →</button>
+              </div>
+            </sc-for>
+          </div>
+        </sc-if>
+      </div>
+
+      <div style="flex:1;overflow-y:auto;padding:16px 18px;display:flex;flex-direction:column;gap:16px;">
+        <!-- I9 — sem caso ativo não há conversa; o copiloto diz isso em vez de mostrar diálogo fantasma -->
+        <sc-if value="{{ copilotIdle }}">
+          <div style="margin:auto;text-align:center;max-width:260px;">
+            <div style="font-size:22px;">💬</div>
+            <div style="font-size:13px;font-weight:700;margin-top:8px;color:var(--ink);">{{ copilotIdleTitle }}</div>
+            <div style="font-size:12.5px;color:var(--muted);line-height:1.6;margin-top:6px;">{{ copilotIdleText }}</div>
+          </div>
+        </sc-if>
+        <sc-if value="{{ hasResumedBanner }}">
+          <div style="background:var(--gold-soft);border:1px solid #c9ab63;border-radius:10px;padding:10px 12px;display:flex;flex:none;justify-content:space-between;align-items:flex-start;gap:8px;">
+            <div style="font-size:12px;color:var(--navy-dark);line-height:1.5;">Conversa retomada de {{ resumedConversation.date }} — “{{ resumedConversation.firstQuestion }}”</div>
+            <button class="hit" onClick="{{ dismissResumed }}" style="color:var(--navy-dark);font-size:13px;" aria-label="Dispensar">✕</button>
+          </div>
+        </sc-if>
+
+        <sc-for list="{{ messages }}" as="m" hint-placeholder-count="4">
+
+          <!-- I2 — antes da resposta, o que foi consultado. Colapsável, aberto por padrão na última. -->
+          <sc-if value="{{ m.showSources }}">
+            <div style="align-self:stretch;flex:none;border:1px solid var(--border);background:var(--surface);border-radius:10px;overflow:hidden;">
+              <button onClick="{{ m.toggleSources }}" style="width:100%;display:flex;align-items:center;gap:8px;padding:9px 11px;background:none;border:none;cursor:pointer;text-align:left;min-height:40px;">
+                <span style="font-size:12px;color:var(--green);">✓</span>
+                <span style="font-size:12px;font-weight:700;color:var(--ink);flex:1;">{{ m.sourcesTitle }}</span>
+                <span style="font-size:12px;color:var(--muted);">{{ m.sourcesChevron }}</span>
+              </button>
+              <sc-if value="{{ m.sourcesOpen }}">
+                <div style="padding:2px 11px 10px;display:flex;flex-direction:column;gap:5px;">
+                  <sc-for list="{{ m.sourceRows }}" as="sr" hint-placeholder-count="3">
+                    <div style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted);">
+                      <span style="width:6px;height:6px;border-radius:50%;background:{{ sr.dot }};flex:none;"></span>
+                      <span style="flex:1;color:var(--ink);">{{ sr.label }}</span>
+                      <span>{{ sr.count }}</span>
+                    </div>
+                  </sc-for>
+                </div>
+              </sc-if>
+            </div>
+          </sc-if>
+
+          <sc-if value="{{ m.isNormal }}">
+            <div style="display:flex;flex:none;flex-direction:column;align-items:{{ m.align }};">
+              <div style="max-width:90%;background:{{ m.bubbleBg }};color:{{ m.bubbleFg }};padding:11px 14px;border-radius:{{ m.radius }};font-size:13.5px;line-height:1.6;border:{{ m.bubbleBorder }};">
+                {{ m.text }}
+                <sc-if value="{{ m.hasCitations }}">
+                  <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;">
+                    <sc-for list="{{ m.citations }}" as="cit" hint-placeholder-count="1">
+                      <!-- I4 — hover/foco revela o dispositivo; só o clique salta e troca de aba -->
+                      <button onClick="{{ cit.goTo }}" onMouseEnter="{{ cit.showPreview }}" onMouseLeave="{{ cit.hidePreview }}" onFocus="{{ cit.showPreview }}" onBlur="{{ cit.hidePreview }}" style="background:{{ cit.chipBg }};color:var(--navy-dark);font-size:12.5px;font-weight:600;padding:6px 11px;border-radius:20px;cursor:pointer;border:1px solid {{ cit.chipBorder }};min-height:32px;">{{ cit.label }}</button>
+                    </sc-for>
+                  </div>
+                  <sc-if value="{{ m.hasPreview }}">
+                    <div style="margin-top:9px;background:#fff;border:1px solid #c9ab63;border-radius:10px;padding:11px 13px;">
+                      <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap;">
+                        <span style="font-size:12.5px;font-weight:700;color:var(--ink);">{{ m.previewLabel }}</span>
+                        <span style="font-size:12px;font-weight:600;padding:2px 8px;border-radius:20px;background:{{ m.previewStatusBg }};color:{{ m.previewStatusFg }};">{{ m.previewStatusLabel }}</span>
+                      </div>
+                      <div style="font-family:'Source Serif 4',serif;font-size:13px;line-height:1.65;color:var(--ink);">{{ m.previewText }}</div>
+                      <div style="font-size:12px;color:var(--muted);margin-top:8px;">Clique no chip para abrir no texto integral →</div>
+                    </div>
+                  </sc-if>
+                </sc-if>
+              </div>
+              <!-- I5 — o feedback não depende mais de ter citação -->
+              <sc-if value="{{ m.showFeedback }}">
+                <div style="display:flex;gap:6px;align-items:center;margin-top:6px;">
+                  <span style="font-size:12px;color:var(--muted);">Útil?</span>
+                  <button onClick="{{ m.markUseful }}" style="border:1px solid {{ m.usefulBorder }};background:{{ m.usefulBg }};color:{{ m.usefulFg }};font-size:12px;padding:5px 11px;border-radius:20px;cursor:pointer;min-height:32px;">Útil</button>
+                  <button onClick="{{ m.markNotUseful }}" style="border:1px solid {{ m.notUsefulBorder }};background:{{ m.notUsefulBg }};color:{{ m.notUsefulFg }};font-size:12px;padding:5px 11px;border-radius:20px;cursor:pointer;min-height:32px;">Não útil</button>
+                </div>
+              </sc-if>
+            </div>
+          </sc-if>
+
+          <sc-if value="{{ m.isNoBasis }}">
+            <div style="align-self:flex-start;flex:none;max-width:94%;">
+              <div style="background:var(--amber-bg);border:1px solid #d9a758;border-radius:10px;padding:12px 14px;">
+                <div style="display:flex;align-items:center;gap:7px;margin-bottom:6px;">
+                  <span style="color:var(--amber-text);font-size:13px;">⚠</span>
+                  <span style="font-size:12.5px;font-weight:700;color:var(--amber-text);">Sem base suficiente</span>
+                </div>
+                <div style="font-size:13px;line-height:1.6;color:var(--ink);">{{ m.text }}</div>
+                <div style="font-size:12.5px;line-height:1.55;color:var(--muted);font-style:italic;margin-top:8px;">{{ m.suggestion }}</div>
+                <sc-if value="{{ m.hasNearest }}">
+                  <div style="margin-top:10px;padding-top:9px;border-top:1px solid #e0c08a;">
+                    <div style="font-size:12px;color:var(--muted);margin-bottom:6px;">Assuntos próximos no corpus:</div>
+                    <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                      <sc-for list="{{ m.nearest }}" as="nt" hint-placeholder-count="2">
+                        <button onClick="{{ nt.goTo }}" style="background:#fff;color:var(--ink);font-size:12px;font-weight:600;padding:5px 10px;border-radius:20px;cursor:pointer;border:1px solid var(--border);min-height:32px;">{{ nt.label }}</button>
+                      </sc-for>
+                    </div>
+                  </div>
+                </sc-if>
+              </div>
+              <!-- I5 — este é o feedback que calibra o τ: falsa abstenção só se descobre perguntando aqui. -->
+              <div style="display:flex;gap:6px;align-items:center;margin-top:6px;flex-wrap:wrap;">
+                <span style="font-size:12px;color:var(--muted);">Deveria ter respondido?</span>
+                <button onClick="{{ m.markUseful }}" style="border:1px solid {{ m.usefulBorder }};background:{{ m.usefulBg }};color:{{ m.usefulFg }};font-size:12px;padding:5px 11px;border-radius:20px;cursor:pointer;min-height:32px;">Abstenção correta</button>
+                <button onClick="{{ m.markNotUseful }}" style="border:1px solid {{ m.notUsefulBorder }};background:{{ m.notUsefulBg }};color:{{ m.notUsefulFg }};font-size:12px;padding:5px 11px;border-radius:20px;cursor:pointer;min-height:32px;">Havia base</button>
+              </div>
+            </div>
+          </sc-if>
+
+          <sc-if value="{{ m.isEvidenceOnly }}">
+            <div style="align-self:flex-start;flex:none;max-width:94%;">
+              <div style="background:var(--green-bg);border:1px solid #78a88e;border-radius:10px;padding:12px 14px;">
+                <div style="display:flex;align-items:center;gap:7px;margin-bottom:6px;">
+                  <span style="color:var(--green);font-size:13px;">🔒</span>
+                  <span style="font-size:12.5px;font-weight:700;color:var(--green);">Evidências locais</span>
+                </div>
+                <div style="font-size:13px;line-height:1.6;color:var(--ink);">{{ m.text }}</div>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;">
+                  <sc-for list="{{ m.citations }}" as="cit" hint-placeholder-count="2">
+                    <button onClick="{{ cit.goTo }}" style="background:#fff;color:var(--navy-dark);font-size:12.5px;font-weight:600;padding:6px 11px;border-radius:20px;cursor:pointer;border:1px solid #78a88e;min-height:32px;">{{ cit.label }}</button>
+                  </sc-for>
+                </div>
+              </div>
+              <div style="display:flex;gap:6px;align-items:center;margin-top:6px;">
+                <span style="font-size:12px;color:var(--muted);">Útil?</span>
+                <button onClick="{{ m.markUseful }}" style="border:1px solid {{ m.usefulBorder }};background:{{ m.usefulBg }};color:{{ m.usefulFg }};font-size:12px;padding:5px 11px;border-radius:20px;cursor:pointer;min-height:32px;">Útil</button>
+                <button onClick="{{ m.markNotUseful }}" style="border:1px solid {{ m.notUsefulBorder }};background:{{ m.notUsefulBg }};color:{{ m.notUsefulFg }};font-size:12px;padding:5px 11px;border-radius:20px;cursor:pointer;min-height:32px;">Não útil</button>
+              </div>
+            </div>
+          </sc-if>
+
+          <!-- I9 — falha do provedor no meio do stream: fecha com mensagem, não morre em silêncio -->
+          <sc-if value="{{ m.isError }}">
+            <div style="align-self:flex-start;flex:none;max-width:94%;background:var(--red-bg);border:1px solid #d99a8c;border-radius:10px;padding:12px 14px;">
+              <div style="display:flex;align-items:center;gap:7px;margin-bottom:6px;">
+                <span style="color:var(--red);font-size:13px;">⚠</span>
+                <span style="font-size:12.5px;font-weight:700;color:var(--red);">Geração interrompida</span>
+              </div>
+              <div style="font-size:13px;line-height:1.6;color:var(--ink);">{{ m.text }}</div>
+              <button style="margin-top:10px;background:#fff;border:1px solid #d99a8c;color:var(--red);font-size:12.5px;font-weight:600;padding:7px 13px;border-radius:7px;cursor:pointer;min-height:36px;">Tentar novamente</button>
+            </div>
+          </sc-if>
+        </sc-for>
+
+        <!-- I2 — recuperação em andamento: o advogado vê ONDE o sistema está procurando -->
+        <sc-if value="{{ isRetrieving }}">
+          <div style="align-self:stretch;flex:none;background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:12px 14px;">
+            <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;">
+              <span class="spin"></span>
+              <span style="font-size:12.5px;font-weight:700;color:var(--ink);">Consultando as fontes…</span>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:7px;">
+              <sc-for list="{{ retrievalSteps }}" as="rs" hint-placeholder-count="3">
+                <div style="display:flex;align-items:center;gap:8px;font-size:12.5px;color:{{ rs.fg }};">
+                  <span style="width:14px;flex:none;text-align:center;">{{ rs.icon }}</span>
+                  <span style="flex:1;">{{ rs.label }}</span>
+                  <span style="font-size:12px;color:var(--muted);">{{ rs.detail }}</span>
+                </div>
+              </sc-for>
+            </div>
+          </div>
+        </sc-if>
+
+        <!-- I2 — tokens ficam no servidor; a interface mostra validação, não texto provisório -->
+        <sc-if value="{{ isValidating }}">
+          <div style="align-self:stretch;flex:none;background:var(--surface);border:1px solid var(--border);color:var(--ink);padding:12px 14px;border-radius:10px;font-size:13px;line-height:1.6;">
+            <div style="display:flex;align-items:center;gap:8px;"><span class="spin"></span><strong>Validando afirmações e citações…</strong></div>
+            <div style="font-size:12px;color:var(--muted);margin-top:7px;">O texto será exibido quando cada afirmação estiver ligada a uma evidência recuperada.</div>
+          </div>
+        </sc-if>
+      </div>
+
+      <sc-if value="{{ showChatChrome }}">
+      <div style="border-top:1px solid var(--border);padding:12px 16px;flex:none;">
+        <textarea placeholder="{{ chatPlaceholder }}" style="width:100%;min-height:52px;max-height:120px;border:1px solid var(--border);border-radius:10px;padding:11px 12px;font-size:13px;font-family:inherit;resize:none;outline:none;box-sizing:border-box;"></textarea>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;gap:10px;">
+          <span style="font-size:12px;color:var(--muted);">{{ chatAssurance }}</span>
+          <button style="background:var(--navy);color:#fff;border:none;padding:10px 18px;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;min-height:42px;">{{ chatSubmitLabel }}</button>
+        </div>
+      </div>
+      </sc-if>
+    </div>
+  </sc-if>
+
+  <!-- ============ I1: gaveta de casos (tablet/celular) ============ -->
+  <sc-if value="{{ drawerOpen }}">
+    <div onClick="{{ closeDrawer }}" style="position:absolute;inset:0;background:rgba(11,23,40,.5);z-index:80;"></div>
+  </sc-if>
+
+  <!-- ============ I1: copiloto como sheet sobreposta (tablet) ============ -->
+  <sc-if value="{{ showCopilotFab }}">
+    <button onClick="{{ openCopilotSheet }}" style="position:absolute;right:20px;bottom:20px;z-index:70;background:var(--navy);color:#fff;border:none;border-radius:26px;padding:14px 20px;font-size:13.5px;font-weight:700;cursor:pointer;box-shadow:0 8px 24px rgba(11,23,40,.32);min-height:52px;">💬 Copiloto</button>
+  </sc-if>
+
+  </div>
+</div>
+
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;$preview&quot;:{&quot;width&quot;:1600,&quot;height&quot;:1000},&quot;viewport&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;default&quot;:&quot;auto&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;options&quot;:[&quot;auto&quot;,&quot;desktop&quot;,&quot;tablet&quot;,&quot;mobile&quot;],&quot;section&quot;:&quot;Responsivo (I1)&quot;},&quot;appState&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;default&quot;:&quot;populated&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;options&quot;:[&quot;populated&quot;,&quot;empty&quot;,&quot;loading&quot;,&quot;error&quot;],&quot;section&quot;:&quot;Estados (I9)&quot;},&quot;chatActivity&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;default&quot;:&quot;idle&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;options&quot;:[&quot;idle&quot;,&quot;retrieving&quot;,&quot;streaming&quot;],&quot;section&quot;:&quot;Estados (I9)&quot;},&quot;defaultTab&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;default&quot;:&quot;documentos&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;options&quot;:[&quot;visao&quot;,&quot;documentos&quot;,&quot;lei&quot;,&quot;timeline&quot;,&quot;auditoria&quot;,&quot;minuta&quot;],&quot;section&quot;:&quot;Comportamento&quot;},&quot;chatMode&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;default&quot;:&quot;pergunta&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;options&quot;:[&quot;pergunta&quot;,&quot;situacao&quot;],&quot;section&quot;:&quot;Comportamento&quot;},&quot;showAnnotationToolbar&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:true,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Comportamento&quot;}}">
+/* ============================================================
+   Nomos — mockup de alta fidelidade (TCC)
+   Revisão aplicada: I1..I12 + R10 do plano-implementacao.md
+   Este arquivo é referência VISUAL. O port React ainda não começou.
+   ============================================================ */
+
+const CASES_SEED = [
+  { id: 'c1', title: 'Silva vs. Construtora Horizonte', client: 'Mário Silva', number: '0012345-67.2026.8.26.0100', updated: 'há 2 horas', mainTag: 'Cível', isConfidential: false,
+    tags: [{ label: 'Cível', bg: 'rgba(120,170,225,.22)', fg: '#bcd6f0', lightBg: 'var(--blue-bg)', lightFg: 'var(--blue-tag)' },
+           { label: 'Contratos', bg: 'rgba(255,255,255,.16)', fg: '#c9d1dc', lightBg: 'rgba(0,0,0,.06)', lightFg: '#4a515c' }] },
+  { id: 'c2', title: 'Ferreira — Rescisão Indireta', client: 'Juliana Ferreira', number: '0034521-11.2026.5.02.0031', updated: 'ontem', mainTag: 'Trabalhista', isConfidential: false,
+    tags: [{ label: 'Trabalhista', bg: 'rgba(90,180,172,.22)', fg: '#a8d8d3', lightBg: 'var(--teal-bg)', lightFg: 'var(--teal)' }] },
+  { id: 'c3', title: 'Defesa — Art. 155 CP', client: 'Roberto Nunes', number: '0098712-90.2026.8.26.0002', updated: '3 dias atrás', mainTag: 'Penal', isConfidential: true,
+    tags: [{ label: 'Penal', bg: 'rgba(212,130,155,.22)', fg: '#e8b6c4', lightBg: 'var(--maroon-bg)', lightFg: 'var(--maroon)' }] },
+];
+
+const CHAPTERS_SEED = [
+  { key: 'individuais', label: 'Título II, Cap. I — Direitos Individuais e Coletivos', articles: [
+    { id: 'art5caput', number: '5º, caput', status: 'vigente', text: 'Todos são iguais perante a lei, sem distinção de qualquer natureza, garantindo-se aos brasileiros e estrangeiros residentes no País a inviolabilidade do direito à vida, à liberdade, à igualdade, à segurança e à propriedade.' },
+    { id: 'art5xxii', number: '5º, XXII', status: 'vigente', text: 'É garantido o direito de propriedade.' },
+    { id: 'art5xxxvi', number: '5º, XXXVI', status: 'vigente', text: 'A lei não prejudicará o direito adquirido, o ato jurídico perfeito e a coisa julgada.' },
+    { id: 'art5lxxviii', number: '5º, LXXVIII', status: 'alterado', text: 'A todos, no âmbito judicial e administrativo, são assegurados a razoável duração do processo e os meios que garantam a celeridade de sua tramitação.', history: 'Redação dada pela EC 45/2004 · 1 redação anterior disponível' },
+  ]},
+  { key: 'economica', label: 'Título VII — Da Ordem Econômica e Financeira', articles: [
+    { id: 'art170iii', number: '170, III', status: 'vigente', text: 'A ordem econômica, fundada na valorização do trabalho humano e na livre iniciativa, tem por fim assegurar a todos existência digna, observado o princípio da função social da propriedade.' },
+    { id: 'art170iv', number: '170, IV', status: 'vigente', text: 'A ordem econômica observará, ainda, o princípio da livre concorrência.' },
+    { id: 'art174old', number: '174, §1º', status: 'revogado', text: 'O planejamento será determinante para o setor privado, nos termos da redação anterior à reforma administrativa.', history: 'Revogado — texto exibido para consulta histórica, nunca usado como fundamento.' },
+  ]},
+];
+
+const JURISPRUDENCIA_SEED = [
+  { id: 'stf1', court: 'STF', number: 'RE 1.101.937', status: 'vigente', text: 'É compatível com a Constituição a resolução ou o reequilíbrio de contratos privados diante de onerosidade excessiva superveniente, em respeito à função social da propriedade (art. 170, III, CF).' },
+  { id: 'stj1', court: 'STJ', number: 'REsp 123.456', status: 'vigente', text: 'Cláusula que impõe renúncia prévia e irrestrita ao direito de rescisão contratual em favor de uma das partes é nula por afronta à boa-fé objetiva e ao equilíbrio contratual.' },
+  { id: 'sum381', court: 'Súmula STJ', number: 'Súmula 381', status: 'superada', text: 'Nos contratos bancários, é vedado ao julgador conhecer, de ofício, da abusividade das cláusulas. (entendimento mitigado por decisões posteriores)' },
+];
+
+const CONVERSATIONS_SEED = [
+  { id: 'conv1', date: '10/03/2026', firstQuestion: 'O que diz a lei sobre distrato de contrato de compra e venda?' },
+  { id: 'conv2', date: '05/03/2026', firstQuestion: 'Como funciona a notificação extrajudicial para inadimplência?' },
+];
+
+/* R10 — extraction_status é coluna de primeira classe. Um PDF escaneado
+   que entra vazio some do retrieval sem ninguém perceber. */
+const FILES_SEED = [
+  { id: 'f1', name: 'Contrato_Compra_Venda_Horizonte.pdf', size: '2.4 MB', date: '12/03/2026', ext: 'PDF',
+    iconBg: 'var(--red-bg)', iconFg: 'var(--red)', hasConflict: true, conflictLabel: '3 cláusulas em conflito',
+    extraction: 'text_layer', versions: [{ v: 'v2', date: '14/03/2026' }, { v: 'v1', date: '12/03/2026' }] },
+  { id: 'f2', name: 'Procuração.pdf', size: '340 KB', date: '12/03/2026', ext: 'PDF',
+    iconBg: 'var(--blue-bg)', iconFg: 'var(--blue-tag)', hasConflict: false,
+    extraction: 'text_layer', versions: [{ v: 'v1', date: '12/03/2026' }] },
+  { id: 'f3', name: 'Comprovante_Pagamento_Scan.pdf', size: '5.1 MB', date: '14/03/2026', ext: 'PDF',
+    iconBg: 'var(--amber-bg)', iconFg: 'var(--amber-text)', hasConflict: false,
+    extraction: 'ocr', versions: [{ v: 'v1', date: '14/03/2026' }] },
+  { id: 'f4', name: 'Laudo_Tecnico_Digitalizado.pdf', size: '11.8 MB', date: '15/03/2026', ext: 'PDF',
+    iconBg: 'var(--red-bg)', iconFg: 'var(--red)', hasConflict: false,
+    extraction: 'failed', versions: [{ v: 'v1', date: '15/03/2026' }] },
+];
+
+const EXTRACTION_META = {
+  text_layer: null,
+  ocr: { icon: '◐', title: 'Texto obtido por OCR', detail: 'O PDF não tinha camada de texto. Confira o trecho antes de citar — o reconhecimento pode conter erros.',
+         bg: 'var(--amber-bg)', border: '#d9a758', fg: 'var(--amber-text)', action: false },
+  failed: { icon: '⚠', title: 'Sem texto extraível', detail: 'Nem a extração direta nem o OCR produziram texto. Este documento NÃO entra nas buscas do copiloto.',
+            bg: 'var(--red-bg)', border: '#d99a8c', fg: 'var(--red)', action: true, actionLabel: 'Tentar OCR novamente' },
+};
+
+/* I6 — o audit_log da RNF09 vira tela, não só tabela. */
+const AUDIT_SEED = [
+  { when: 'Hoje, 14:32', who: 'Dra. Ana Martins', action: 'leitura', target: 'Contrato_Compra_Venda_Horizonte.pdf (v2)' },
+  { when: 'Hoje, 14:31', who: 'Dra. Ana Martins', action: 'consulta', target: 'Copiloto — "cláusula 8.2 é válida?"' },
+  { when: 'Hoje, 12:07', who: 'Dr. Paulo Reis', action: 'leitura', target: 'Resumo do caso' },
+  { when: 'Ontem, 18:44', who: 'Dra. Ana Martins', action: 'upload', target: 'Laudo_Tecnico_Digitalizado.pdf' },
+  { when: 'Ontem, 09:12', who: 'Dra. Ana Martins', action: 'exportação', target: 'Conversa (PDF)' },
+  { when: '13/03, 16:20', who: 'Dr. Paulo Reis', action: 'acesso negado', target: 'Caso Ferreira — sem permissão' },
+];
+
+const AUDIT_STYLE = {
+  'leitura':       { bg: 'var(--blue-bg)',  fg: 'var(--blue-tag)' },
+  'consulta':      { bg: 'var(--teal-bg)',  fg: 'var(--teal)' },
+  'upload':        { bg: 'var(--green-bg)', fg: 'var(--green)' },
+  'exportação':    { bg: 'var(--gold-soft)',fg: '#6d5316' },
+  'acesso negado': { bg: 'var(--red-bg)',   fg: 'var(--red)' },
+};
+
+const CLAUSE_SNIPPETS = {
+  clause81: { label: 'Cláusula 8.1', offsets: 'c. 4.812–4.978', text: 'A entrega do imóvel objeto deste contrato ocorrerá em até 24 (vinte e quatro) meses contados da assinatura, admitida tolerância de 180 (cento e oitenta) dias.' },
+  clause82: { label: 'Cláusula 8.2 (trecho)', offsets: 'c. 5.104–5.221', text: 'qualquer direito de rescisão contratual ou indenização, independentemente do prazo de atraso incorrido' },
+};
+
+const COLOR_HEX = { gold: 'var(--gold)', green: 'var(--green)', red: 'var(--red)' };
+const COLOR_BG  = { gold: 'var(--gold-soft)', green: 'var(--green-bg)', red: 'var(--red-bg)' };
+
+/* Texto dos dispositivos, para o preview de citação (I4) sem trocar de aba. */
+const PROVISION_TEXT = {};
+CHAPTERS_SEED.forEach(ch => ch.articles.forEach(a => { PROVISION_TEXT[a.id] = { text: a.text, status: a.status }; }));
+JURISPRUDENCIA_SEED.forEach(j => { PROVISION_TEXT[j.id] = { text: j.text, status: j.status }; });
+
+/* I2 — cada resposta carrega o que foi consultado para produzi-la. */
+const SOURCES_A = [
+  { label: 'Constituição Federal', count: '4 trechos', dot: 'var(--gold)' },
+  { label: 'Código de Defesa do Consumidor', count: '3 trechos', dot: 'var(--gold)' },
+  { label: 'Documentos deste caso', count: '2 trechos', dot: 'var(--teal)' },
+];
+const SOURCES_B = [
+  { label: 'Constituição Federal', count: '3 trechos', dot: 'var(--gold)' },
+  { label: 'Jurisprudência STJ', count: '2 trechos', dot: 'var(--blue-tag)' },
+  { label: 'Documentos deste caso', count: '4 trechos', dot: 'var(--teal)' },
+];
+
+const MESSAGES_PERGUNTA_SEED = [
+  { role: 'user', text: 'O comprador pode rescindir o contrato por causa do atraso extremo na entrega e no reajuste do valor?' },
+  { role: 'ai', text: 'A Constituição assegura o direito de propriedade e a função social da propriedade nos contratos, o que fundamenta a busca por reequilíbrio ou rescisão quando há desvantagem excessiva a uma das partes.',
+    sources: SOURCES_A, citations: [{ label: 'CF, Art. 5º, XXII', id: 'art5xxii', subtab: 'legislacao' }] },
+  { role: 'user', text: 'A cláusula 8.2 do contrato tenta afastar esse direito. Isso é válido?' },
+  { role: 'ai', text: 'Cláusulas que impõem renúncia prévia e irrestrita a um direito podem ser questionadas à luz do direito de propriedade e da função social da propriedade previstos na Constituição.',
+    sources: SOURCES_B, citations: [{ label: 'CF, Art. 5º, XXII', id: 'art5xxii', subtab: 'legislacao' }, { label: 'CF, Art. 170, III', id: 'art170iii', subtab: 'legislacao' }, { label: 'STJ, REsp 123.456', id: 'stj1', subtab: 'jurisprudencia' }] },
+  { role: 'user', text: 'Qual o valor exato da multa contratual aplicável nesse caso específico?' },
+  { role: 'noBasis', text: 'Não encontrei base suficiente na legislação e na jurisprudência disponíveis para responder com segurança a essa pergunta.',
+    suggestion: 'Considere reformular com mais contexto factual, ou consulte a cláusula penal do próprio contrato.',
+    nearest: [{ label: 'CC, Art. 408 — cláusula penal', id: 'art170iii' }, { label: 'CDC, Art. 52 §1º', id: 'art5xxii' }] },
+];
+
+const MESSAGES_SITUACAO_SEED = [
+  { role: 'user', text: 'Situação: meu cliente comprou um imóvel e a construtora atrasou a entrega em mais de um ano, além de reajustar o saldo devedor sem aviso prévio. O contrato tem uma cláusula que impede qualquer rescisão em caso de atraso.' },
+  { role: 'ai', text: 'Enquadramento sugerido: o atraso superior a um ano e o reajuste unilateral configuram desequilíbrio contratual que pode fundamentar a rescisão, com base no direito de propriedade e na função social da propriedade. A cláusula que impede a rescisão pode ser questionada por afrontar esses princípios.',
+    sources: SOURCES_A, citations: [{ label: 'CF, Art. 5º, XXII', id: 'art5xxii', subtab: 'legislacao' }, { label: 'CF, Art. 170, III', id: 'art170iii', subtab: 'legislacao' }] },
+  { role: 'user', text: 'Existe jurisprudência recente apoiando a rescisão nesses casos?' },
+  { role: 'error', text: 'A conexão com o provedor de geração caiu no meio da resposta. Os trechos já recuperados foram preservados — refaça a pergunta para gerar de novo.' },
+];
+
+const MESSAGES_EVIDENCE_ONLY_SEED = [
+  { role: 'user', text: 'Quais trechos do caso e da legislação tratam da tipificação descrita?' },
+  { role: 'evidence', text: 'Modo confidencial ativo. Nenhuma síntese por LLM externa foi executada. Estes são os trechos locais mais próximos da consulta; revise-os antes de concluir o enquadramento.',
+    sources: SOURCES_A,
+    citations: [
+      { label: 'CF, Art. 5º, XXII · versão citada', id: 'art5xxii', sourceType: 'legislation', subtab: 'legislacao', sourceVersionId: 'cf-art5xxii-v1' },
+      { label: 'Documento do caso · v1 · trecho citado', sourceType: 'case_document', fileId: 'f1', sourceVersionId: 'doc-f1-v1' },
+    ] },
+];
+
+const NO_PREVIEW = { hasPreview: false, previewLabel: '', previewText: '', previewStatusLabel: '', previewStatusBg: '', previewStatusFg: '' };
+
+const MINUTA_TIPOS = [
+  { id: 'contestacao', label: 'Contestação cível' },
+];
+
+class Component extends DCLogic {
+  state = {
+    autoViewport: 'desktop',   // medido de verdade pelo ResizeObserver (I1)
+    appState: this.props.appState ?? 'populated',
+    chatActivity: this.props.chatActivity ?? 'idle',
+    activeCaseId: 'c1',
+    activeTab: this.props.defaultTab ?? 'documentos',
+    openFileId: null,          // I3 — leitor como superfície própria
+    lawSubTab: 'legislacao',
+    highlightedArticleId: null,
+    focusNonce: 0,             // clicar duas vezes na mesma citação re-dispara o scroll
+    exportMenuOpen: false,
+    chatMode: this.props.chatMode ?? 'pergunta',
+    annotColor: 'gold',
+    feedback: {},
+    annotations: {},
+    fileVersionIndex: {},
+    versionsOpenFileId: null,
+    historyOpen: false,
+    resumedConversation: null,
+    profileMenuOpen: false,
+    caseMenuOpenId: null,
+    previewCitation: null,     // I4
+    closedSources: {},         // I2
+    drawerOpen: false,         // I1
+    copilotSheetOpen: false,   // I1
+    mobileView: 'chat',        // I1 — no celular o chat é a tela inicial
+    minutaTipo: 'contestacao', // I8 — único tipo coberto pelo corpus atual
+    minutaOff: {},             // I8
+    uploadErrorDismissed: false,
+  };
+
+  articleRefs = {};
+  lawScrollEl = null;
+
+  /* I1 — a forma do shell responde à largura REAL do container, não a uma prop.
+     No port React isto vira um único useBreakpoint(). */
+  rootRef = (el) => {
+    if (!el || this._ro) return;
+    const apply = (w) => {
+      const vp = w < 900 ? 'mobile' : (w < 1280 ? 'tablet' : 'desktop');
+      if (vp !== this.state.autoViewport) this.setState({ autoViewport: vp });
+    };
+    apply(el.getBoundingClientRect().width);
+    if (typeof ResizeObserver !== 'undefined') {
+      this._ro = new ResizeObserver((es) => apply(es[0].contentRect.width));
+      this._ro.observe(el);
+    }
+  };
+
+  goToLawItem(id, subtab) {
+    this.setState({
+      activeTab: 'lei', openFileId: null, lawSubTab: subtab,
+      highlightedArticleId: id, focusNonce: this.state.focusNonce + 1,
+      exportMenuOpen: false, previewCitation: null,
+      copilotSheetOpen: false, mobileView: 'lei', drawerOpen: false,
+    });
+  }
+
+  goToCitationTarget(citation) {
+    if (citation.sourceType === 'case_document') {
+      this.setState({ activeTab: 'documentos', openFileId: citation.fileId, mobileView: 'documentos', copilotSheetOpen: false, drawerOpen: false });
+      return;
+    }
+    this.goToLawItem(citation.id, citation.subtab || (citation.sourceType === 'jurisprudence' ? 'jurisprudencia' : 'legislacao'));
+  }
+
+  toggleAnnotation(snippetId, color) {
+    const cur = { ...this.state.annotations };
+    if (cur[snippetId]) delete cur[snippetId]; else cur[snippetId] = { color, comment: '' };
+    this.setState({ annotations: cur });
+  }
+
+  setAnnotationComment(snippetId, value) {
+    const cur = { ...this.state.annotations };
+    if (cur[snippetId]) cur[snippetId] = { ...cur[snippetId], comment: value };
+    this.setState({ annotations: cur });
+  }
+
+  componentDidUpdate(prevProps, prevState) {
+    const s = this.state;
+    if (s.highlightedArticleId && (s.focusNonce !== prevState.focusNonce || s.activeTab !== prevState.activeTab || s.lawSubTab !== prevState.lawSubTab)) {
+      const el = this.articleRefs[s.highlightedArticleId];
+      const container = this.lawScrollEl;
+      if (el && container) {
+        const elRect = el.getBoundingClientRect();
+        const contRect = container.getBoundingClientRect();
+        container.scrollTop += (elRect.top - contRect.top) - 90;
+      }
+    }
+  }
+
+  renderVals() {
+    const s = this.state;
+    const showToolbar = this.props.showAnnotationToolbar ?? true;
+
+    /* ---------- I1: forma do shell por viewport ---------- */
+    const vpProp = this.props.viewport ?? 'auto';
+    const isAuto = vpProp === 'auto';
+    const vp = isAuto ? s.autoViewport : vpProp;   // auto = largura real medida
+    const isDesktop = vp === 'desktop', isTablet = vp === 'tablet', isMobile = vp === 'mobile';
+    const shellClass = 'vp-' + vp;
+    // em auto o shell ocupa tudo; travado numa faixa, ganha moldura de aparelho para revisão
+    const shellWidth  = isAuto ? '100%' : (isDesktop ? '100%' : (isTablet ? '1024px' : '390px'));
+    const shellHeight = isAuto ? '100%' : (isDesktop ? '100%' : (isTablet ? '860px' : '844px'));
+    const frameLabel  = isDesktop ? 'Desktop ≥1280px' : (isTablet ? 'Tablet 900–1279px' : 'Celular <900px');
+
+    const isEmptyState   = s.appState === 'empty';
+    const isLoadingState = s.appState === 'loading';
+    const isErrorState   = s.appState === 'error';
+    const isPopulated    = s.appState === 'populated';
+
+    /* I1 — modelo do celular: o COPILOTO é a tela inicial e fica sempre no centro.
+       Casos e seções do caso moram na gaveta do ☰; abrir uma seção substitui o chat
+       e a barra superior oferece a volta imediata. */
+    const mobileChat    = isMobile && s.mobileView === 'chat' && isPopulated;
+    const mobileSection = isMobile && s.mobileView !== 'chat' && isPopulated;
+
+    const showSidebar = (isDesktop && !isMobile) || s.drawerOpen;
+    const showRail    = isTablet && !s.drawerOpen;
+    const showCopilotColumn = isDesktop || s.copilotSheetOpen || mobileChat;
+    const showCopilotFab = isTablet && !s.copilotSheetOpen;
+
+    const sidebarExtra = s.drawerOpen
+      ? 'position:absolute;left:0;top:0;bottom:0;width:min(320px,86%);z-index:90;box-shadow:0 0 40px rgba(0,0,0,.45);'
+      : '';
+
+    const copilotStyle = isDesktop
+      ? 'background:var(--surface);border-left:1px solid var(--border);display:flex;flex-direction:column;height:100%;overflow:hidden;'
+      : (mobileChat
+        ? 'grid-column:1;grid-row:2;background:var(--surface);display:flex;flex-direction:column;height:100%;overflow:hidden;min-height:0;'
+        : 'position:absolute;right:0;top:0;bottom:0;width:420px;max-width:92%;z-index:95;background:var(--surface);border-left:1px solid var(--border);display:flex;flex-direction:column;overflow:hidden;box-shadow:-8px 0 40px rgba(0,0,0,.28);');
+
+    const showCaseSurface = isPopulated && (!isMobile || mobileSection);
+    const sidePad = isMobile ? '16px' : '28px';
+    const headerPad = isMobile ? '14px 16px 0' : '20px 28px 0';
+    const bodyPad = isMobile ? '16px 16px 32px' : '20px 28px 40px';
+    const lawPad = isMobile ? '18px 16px 50px' : '24px 36px 60px';
+
+    /* ---------- casos ---------- */
+    const cases = CASES_SEED.map(c => ({
+      ...c,
+      rowBg: c.id === s.activeCaseId ? 'rgba(255,255,255,.10)' : 'transparent',
+      rowBorder: c.id === s.activeCaseId ? 'var(--gold)' : 'transparent',
+      menuOpen: s.caseMenuOpenId === c.id,
+      select: () => this.setState({ activeCaseId: c.id, drawerOpen: false, openFileId: null, mobileView: 'chat' }),
+      toggleMenu: (e) => { e.stopPropagation(); this.setState({ caseMenuOpenId: s.caseMenuOpenId === c.id ? null : c.id }); },
+    }));
+    const activeCase = cases.find(c => c.id === s.activeCaseId) || cases[0];
+
+    const caseFilters = ['Todos', 'Cível', 'Trabalhista', 'Penal'].map((label, i) => ({
+      label,
+      bg: i === 0 ? 'rgba(255,255,255,.16)' : 'transparent',
+      fg: i === 0 ? '#ffffff' : '#c9d1dc',
+      border: i === 0 ? 'rgba(255,255,255,.3)' : 'rgba(255,255,255,.2)',
+    }));
+
+    /* ---------- abas ---------- */
+    const TABS = [
+      { id: 'visao', label: 'Visão geral' },
+      { id: 'documentos', label: 'Documentos' },
+      { id: 'lei', label: 'Lei aplicável' },
+      { id: 'timeline', label: 'Linha do tempo' },
+      { id: 'auditoria', label: 'Auditoria' },
+    ];
+    // no celular a seção ativa vem da gaveta, não da barra de abas
+    const activeSection = isMobile ? (s.mobileView === 'chat' ? 'visao' : s.mobileView) : s.activeTab;
+    const tabIsDocs = activeSection === 'documentos';
+    const tabs = TABS.map(t => ({
+      label: t.label,
+      bar: activeSection === t.id ? 'var(--gold)' : 'transparent',
+      fg: activeSection === t.id ? 'var(--ink)' : 'var(--muted)',
+      go: () => this.setState({ activeTab: t.id, mobileView: t.id, openFileId: null }),
+    }));
+
+    /* ---------- arquivos + R10 ---------- */
+    const files = FILES_SEED.map(f => {
+      const hasVersions = f.versions.length > 1;
+      const curIdx = s.fileVersionIndex[f.id] ?? 0;
+      const ex = EXTRACTION_META[f.extraction];
+      return {
+        ...f,
+        hasVersions,
+        cardBorder: f.extraction === 'failed' ? '#e2bdb2' : 'var(--border)',
+        currentVersionLabel: f.versions[curIdx].v,
+        versionsOpen: s.versionsOpenFileId === f.id,
+        showExtraction: !!ex,
+        extIcon: ex ? ex.icon : '', extTitle: ex ? ex.title : '', extDetail: ex ? ex.detail : '',
+        extBg: ex ? ex.bg : '', extBorder: ex ? ex.border : '', extFg: ex ? ex.fg : '',
+        extAction: ex ? ex.action : false, extActionLabel: ex && ex.actionLabel ? ex.actionLabel : '',
+        open: () => this.setState({ activeTab: 'documentos', mobileView: 'documentos', openFileId: f.id }),
+        toggleVersions: () => this.setState({ versionsOpenFileId: s.versionsOpenFileId === f.id ? null : f.id }),
+        versionRows: f.versions.map((v, i) => ({
+          label: v.v, date: v.date, weight: i === curIdx ? '700' : '400',
+          restore: () => this.setState({ fileVersionIndex: { ...s.fileVersionIndex, [f.id]: i } }),
+        })),
+      };
+    });
+    const openFile = files.find(f => f.id === s.openFileId) || files[0];
+    const isDocReader = tabIsDocs && !!s.openFileId && isPopulated;
+    const isDocsList = tabIsDocs && !s.openFileId;
+
+    /* ---------- legislação ---------- */
+    const statusMeta = {
+      vigente:  { label: 'Vigente',  bg: 'var(--green-bg)', fg: 'var(--green)' },
+      revogado: { label: 'Revogado', bg: 'var(--red-bg)',   fg: 'var(--red)' },
+      alterado: { label: 'Alterado', bg: 'var(--amber-bg)', fg: 'var(--amber-text)' },
+      superada: { label: 'Superada', bg: 'var(--red-bg)',   fg: 'var(--red)' },
+    };
+
+    const chapters = CHAPTERS_SEED.map(ch => ({
+      label: ch.label,
+      articles: ch.articles.map(a => {
+        const meta = statusMeta[a.status];
+        const hl = a.id === s.highlightedArticleId;
+        return {
+          ...a,
+          statusLabel: meta.label, statusBg: meta.bg, statusFg: meta.fg,
+          bodyBg: hl ? 'var(--gold-soft)' : 'transparent',
+          navBg: hl ? 'var(--gold-soft)' : 'transparent',
+          navFg: hl ? 'var(--navy-dark)' : 'var(--ink)',
+          navWeight: hl ? '700' : '400',
+          hasHistory: !!a.history, historyNote: a.history || '',
+          goTo: () => this.goToLawItem(a.id, 'legislacao'),
+          setRef: (el) => { this.articleRefs[a.id] = el; },
+        };
+      }),
+    }));
+
+    const jurisprudencia = JURISPRUDENCIA_SEED.map(j => {
+      const meta = statusMeta[j.status];
+      const hl = j.id === s.highlightedArticleId;
+      return {
+        ...j,
+        statusLabel: meta.label, statusBg: meta.bg, statusFg: meta.fg,
+        bodyBg: hl ? 'var(--gold-soft)' : 'transparent',
+        navBg: hl ? 'var(--gold-soft)' : 'transparent',
+        navFg: hl ? 'var(--navy-dark)' : 'var(--ink)',
+        navWeight: hl ? '700' : '400',
+        goTo: () => this.goToLawItem(j.id, 'jurisprudencia'),
+        setRef: (el) => { this.articleRefs[j.id] = el; },
+      };
+    });
+
+    const timeline = [
+      { title: 'Protocolo da petição inicial', date: '10/03/2026', barColor: 'var(--navy)', badgeBg: 'var(--green-bg)', badgeFg: 'var(--green)', badgeLabel: 'Concluído' },
+      { title: 'Audiência de conciliação', date: '22/04/2026', barColor: 'var(--red)', badgeBg: 'var(--red-bg)', badgeFg: 'var(--red)', badgeLabel: 'Urgente · 5 dias' },
+      { title: 'Prazo para réplica', date: '30/04/2026', barColor: 'var(--amber)', badgeBg: 'var(--amber-bg)', badgeFg: 'var(--amber-text)', badgeLabel: 'Em 13 dias' },
+      { title: 'Sentença (previsão)', date: 'Ago/2026', barColor: 'var(--border)', badgeBg: 'rgba(0,0,0,.06)', badgeFg: 'var(--muted)', badgeLabel: 'Previsto' },
+    ];
+
+    const framing = [
+      { text: 'Direito de propriedade do comprador sobre o bem adquirido, assegurado constitucionalmente.', citation: 'CF, Art. 5º, XXII', goTo: () => this.goToLawItem('art5xxii', 'legislacao') },
+      { text: 'Cláusula de renúncia prévia pode violar a função social da propriedade e o equilíbrio contratual.', citation: 'CF, Art. 170, III', goTo: () => this.goToLawItem('art170iii', 'legislacao') },
+    ];
+
+    const stats = [
+      { value: '4', label: 'Documentos anexados' },
+      { value: '1', label: 'Sem texto extraível' },
+      { value: '2', label: 'Prazos em aberto' },
+    ];
+
+    /* ---------- anotações (I10) ---------- */
+    const clause81 = { bg: s.annotations.clause81 ? COLOR_BG[s.annotations.clause81.color] : 'transparent', onClick: () => this.toggleAnnotation('clause81', s.annotColor) };
+    const clause82 = { bg: s.annotations.clause82 ? COLOR_BG[s.annotations.clause82.color] : 'transparent', onClick: () => this.toggleAnnotation('clause82', s.annotColor) };
+    const annotationsList = Object.keys(s.annotations).map(id => ({
+      id, label: CLAUSE_SNIPPETS[id].label, snippet: CLAUSE_SNIPPETS[id].text, offsets: CLAUSE_SNIPPETS[id].offsets,
+      colorHex: COLOR_HEX[s.annotations[id].color], comment: s.annotations[id].comment,
+      setComment: (e) => this.setAnnotationComment(id, e.target.value),
+    }));
+
+    /* ---------- chat ---------- */
+    const activeSeed = activeCase.isConfidential
+      ? MESSAGES_EVIDENCE_ONLY_SEED
+      : (s.chatMode === 'situacao' ? MESSAGES_SITUACAO_SEED : MESSAGES_PERGUNTA_SEED);
+    // o bloco de fontes nasce aberto na resposta mais recente e fechado nas anteriores
+    const lastAiIdx = activeSeed.reduce((acc, mm, i) => (mm.sources ? i : acc), -1);
+
+    const messages = activeSeed.map((m, idx) => {
+      const fbKey = s.chatMode + '-' + idx;
+      const fb = s.feedback[fbKey];
+      const fbStyles = {
+        usefulBorder: fb === 'up' ? 'var(--green)' : 'var(--border)', usefulBg: fb === 'up' ? 'var(--green-bg)' : 'transparent', usefulFg: fb === 'up' ? 'var(--green)' : 'var(--muted)',
+        notUsefulBorder: fb === 'down' ? 'var(--red)' : 'var(--border)', notUsefulBg: fb === 'down' ? 'var(--red-bg)' : 'transparent', notUsefulFg: fb === 'down' ? 'var(--red)' : 'var(--muted)',
+        markUseful: () => this.setState({ feedback: { ...s.feedback, [fbKey]: 'up' } }),
+        markNotUseful: () => this.setState({ feedback: { ...s.feedback, [fbKey]: 'down' } }),
+      };
+
+      // I2 — bloco de fontes consultadas, aberto por padrão na resposta mais recente
+      const srcKey = s.chatMode + '-src-' + idx;
+      const srcOpen = s.closedSources[srcKey] === undefined ? idx === lastAiIdx : s.closedSources[srcKey];
+      const srcBlock = m.sources ? {
+        showSources: true,
+        sourcesOpen: srcOpen,
+        sourcesTitle: m.sources.reduce((n, x) => n + parseInt(x.count, 10), 0) + ' trechos recuperados em ' + m.sources.length + ' fontes',
+        sourcesChevron: srcOpen ? '▴' : '▾',
+        sourceRows: m.sources,
+        toggleSources: () => this.setState({ closedSources: { ...s.closedSources, [srcKey]: !srcOpen } }),
+      } : { showSources: false, sourcesOpen: false, sourcesTitle: '', sourcesChevron: '', sourceRows: [], toggleSources: () => {} };
+
+      if (m.role === 'noBasis') {
+        return {
+          isNormal: false, isNoBasis: true, isEvidenceOnly: false, isError: false,
+          ...srcBlock, ...fbStyles, ...NO_PREVIEW,
+          text: m.text, suggestion: m.suggestion,
+          hasNearest: !!m.nearest,
+          nearest: (m.nearest || []).map(n => ({ label: n.label, goTo: () => this.goToLawItem(n.id, 'legislacao') })),
+        };
+      }
+      if (m.role === 'evidence') {
+        return {
+          isNormal: false, isNoBasis: false, isEvidenceOnly: true, isError: false,
+          ...srcBlock, ...fbStyles, ...NO_PREVIEW,
+          text: m.text, suggestion: '', hasNearest: false, nearest: [],
+          citations: (m.citations || []).map(c => ({ label: c.label, goTo: () => this.goToCitationTarget(c) })),
+        };
+      }
+      if (m.role === 'error') {
+        return { isNormal: false, isNoBasis: false, isEvidenceOnly: false, isError: true, ...srcBlock, ...fbStyles, ...NO_PREVIEW, text: m.text, suggestion: '', hasNearest: false, nearest: [] };
+      }
+
+      const isUser = m.role === 'user';
+      // I4 — o preview vive no nível da mensagem, para não estourar a borda da coluna
+      let preview = null;
+      (m.citations || []).forEach((c, ci) => {
+        if (s.previewCitation === s.chatMode + '-' + idx + '-' + ci) {
+          const prov = PROVISION_TEXT[c.id] || { text: '', status: 'vigente' };
+          preview = { label: c.label, text: prov.text, meta: statusMeta[prov.status] };
+        }
+      });
+      return {
+        isNormal: true, isNoBasis: false, isEvidenceOnly: false, isError: false,
+        hasPreview: !!preview,
+        previewLabel: preview ? preview.label : '',
+        previewText: preview ? preview.text : '',
+        previewStatusLabel: preview ? preview.meta.label : '',
+        previewStatusBg: preview ? preview.meta.bg : '',
+        previewStatusFg: preview ? preview.meta.fg : '',
+        ...srcBlock, ...fbStyles,
+        align: isUser ? 'flex-end' : 'flex-start',
+        bubbleBg: isUser ? 'var(--navy)' : 'var(--surface)',
+        bubbleFg: isUser ? '#fff' : 'var(--ink)',
+        bubbleBorder: isUser ? 'none' : '1px solid var(--border)',
+        radius: isUser ? '14px 14px 4px 14px' : '14px 14px 14px 4px',
+        text: m.text,
+        hasCitations: !!m.citations,
+        // I5 — feedback em toda resposta da IA, tenha citação ou não
+        showFeedback: !isUser,
+        suggestion: '', hasNearest: false, nearest: [],
+        citations: (m.citations || []).map((c, ci) => {
+          const pid = s.chatMode + '-' + idx + '-' + ci;
+          const on = s.previewCitation === pid;
+          return {
+            label: c.label,
+            chipBg: on ? '#e9d7a8' : 'var(--gold-soft)',
+            chipBorder: on ? '#a8842d' : '#c9ab63',
+            showPreview: () => this.setState({ previewCitation: pid }),
+            hidePreview: () => this.setState({ previewCitation: null }),
+            goTo: () => this.goToCitationTarget(c),
+          };
+        }),
+      };
+    });
+
+    /* I2 — estados de atividade do chat */
+    const isRetrieving = s.chatActivity === 'retrieving';
+    const isValidating = s.chatActivity === 'streaming';
+    const retrievalSteps = [
+      { icon: '✓', label: 'Legislação — CF, CC, CDC, CLT, CP, CPC', detail: '7 trechos', fg: 'var(--ink)' },
+      { icon: '✓', label: 'Jurisprudência — STF, STJ, súmulas', detail: '2 trechos', fg: 'var(--ink)' },
+      { icon: '⋯', label: 'Documentos deste caso (3 indexados)', detail: 'buscando', fg: 'var(--muted)' },
+    ];
+
+    const conversations = CONVERSATIONS_SEED.map(cv => ({
+      ...cv, resume: () => this.setState({ resumedConversation: cv, historyOpen: false }),
+    }));
+
+    /* ---------- auditoria (I6) ---------- */
+    const auditLog = AUDIT_SEED.map(a => {
+      const st = AUDIT_STYLE[a.action] || { bg: 'rgba(0,0,0,.06)', fg: 'var(--muted)' };
+      return { ...a, bg: st.bg, fg: st.fg };
+    });
+
+    /* ---------- minuta (I8) ---------- */
+    const minutaTipos = MINUTA_TIPOS.map(t => ({
+      label: t.label,
+      select: () => this.setState({ minutaTipo: t.id }),
+      bg: s.minutaTipo === t.id ? 'var(--navy)' : 'var(--surface)',
+      fg: s.minutaTipo === t.id ? '#fff' : 'var(--ink)',
+      border: s.minutaTipo === t.id ? 'var(--navy)' : 'var(--border)',
+    }));
+
+    const MINUTA_ROWS = [
+      { id: 'm1', label: 'Contrato_Compra_Venda_Horizonte.pdf', note: 'v2 · texto extraído', kind: 'Documento', disabled: false },
+      { id: 'm2', label: 'Comprovante_Pagamento_Scan.pdf', note: 'texto obtido por OCR — confira antes de citar', kind: 'Documento', disabled: false },
+      { id: 'm3', label: 'Laudo_Tecnico_Digitalizado.pdf', note: 'sem texto extraível — não pode ser usado', kind: 'Documento', disabled: true },
+      { id: 'm4', label: 'CF, Art. 5º, XXII · CF, Art. 170, III', note: 'citações da conversa deste caso', kind: 'Citação', disabled: false },
+    ];
+    const minutaSources = MINUTA_ROWS.map(r => {
+      const on = !r.disabled && !s.minutaOff[r.id];
+      return {
+        label: r.label, note: r.note, kind: r.kind,
+        kindBg: r.kind === 'Citação' ? 'var(--gold-soft)' : 'var(--blue-bg)',
+        kindFg: r.kind === 'Citação' ? '#6d5316' : 'var(--blue-tag)',
+        check: on ? '✓' : '',
+        boxBg: on ? 'var(--navy)' : 'transparent',
+        boxBorder: on ? 'var(--navy)' : 'var(--border)',
+        border: r.disabled ? '#e2bdb2' : (on ? '#b9c2ce' : 'var(--border)'),
+        bg: r.disabled ? 'var(--red-bg)' : 'var(--surface)',
+        opacity: r.disabled ? '.72' : '1',
+        cursor: r.disabled ? 'not-allowed' : 'pointer',
+        toggle: () => { if (!r.disabled) this.setState({ minutaOff: { ...s.minutaOff, [r.id]: on } }); },
+      };
+    });
+
+    /* ---------- breadcrumb (I12) ---------- */
+    const hasThirdCrumb = isDocReader || activeSection === 'minuta';
+    const thirdCrumb = isDocReader ? openFile.name : 'Minuta';
+
+    return {
+      /* shell / responsivo */
+      rootRef: this.rootRef,
+      shellClass, shellWidth, shellHeight, frameLabel,
+      showFrameLabel: !isAuto && !isDesktop,
+      shellBorder: (isAuto || isDesktop) ? 'none' : '1px solid #c9c2b2',
+      shellRadius: (isAuto || isDesktop) ? '0' : '14px',
+      shellShadow: (isAuto || isDesktop) ? 'none' : '0 12px 40px rgba(0,0,0,.16)',
+      isMobile, isTablet, isDesktop,
+      showSidebar, showRail, showCopilotColumn, showCopilotFab,
+      sidebarExtra, copilotStyle,
+      drawerOpen: s.drawerOpen,
+      copilotSheetOpen: s.copilotSheetOpen && !isDesktop,
+      showDrawerClose: s.drawerOpen,
+      showCopilotClose: !isDesktop && !mobileChat,
+      openDrawer: () => this.setState({ drawerOpen: true }),
+      closeDrawer: () => this.setState({ drawerOpen: false }),
+      openCopilotSheet: () => this.setState({ copilotSheetOpen: true }),
+      closeCopilotSheet: () => this.setState({ copilotSheetOpen: false }),
+      /* gaveta do ☰: casos em cima, seções do caso embaixo */
+      showDrawerSections: !isDesktop && isPopulated,
+      drawerSections: [
+        { id: 'chat',       icon: '💬', label: 'Copiloto' },
+        { id: 'visao',      icon: '📋', label: 'Visão geral' },
+        { id: 'documentos', icon: '📄', label: 'Documentos' },
+        { id: 'lei',        icon: '⚖️', label: 'Lei aplicável' },
+        { id: 'timeline',   icon: '🗓', label: 'Linha do tempo' },
+        { id: 'auditoria',  icon: '🔒', label: 'Auditoria' },
+        { id: 'minuta',     icon: '✍️', label: 'Minuta' },
+      ].filter(d => !(activeCase.isConfidential && d.id === 'minuta')).map(d => {
+        const on = isMobile ? s.mobileView === d.id : (d.id !== 'chat' && activeSection === d.id);
+        return { ...d, bg: on ? 'rgba(255,255,255,.10)' : 'transparent', bar: on ? 'var(--gold)' : 'transparent',
+          fg: on ? '#ffffff' : 'var(--dark-2)', weight: on ? '700' : '500',
+          go: () => this.setState(d.id === 'chat'
+            ? { mobileView: 'chat', drawerOpen: false, openFileId: null }
+            : { mobileView: d.id, activeTab: d.id, drawerOpen: false, openFileId: null, copilotSheetOpen: false }) };
+      }),
+      showTabs: !isMobile,
+      showBreadcrumb: !isMobile || isDocReader,
+      showCaseTitle: !isMobile,
+      showCopilotHeader: !mobileChat,
+      showScopeTitle: !isMobile,
+      mobileInSection: mobileSection,
+      mobileInChat: mobileChat,
+      goChat: () => this.setState({ mobileView: 'chat' }),
+      mobileBarTitle: mobileSection ? activeCase.title : 'Copiloto Jurídico',
+      mobileBarSub: mobileSection
+        ? ({ visao: 'Visão geral', documentos: 'Documentos', lei: 'Lei aplicável', timeline: 'Linha do tempo', auditoria: 'Auditoria', minuta: 'Minuta' }[s.mobileView] || '')
+        : (isPopulated ? activeCase.title : 'Nenhum caso'),
+      showLawTree: !isMobile,
+      lawSearchHint: isMobile
+        ? 'Busca em todo o texto da CF/1988 e salta para o artigo.'
+        : 'Filtra a árvore ao lado e destaca as ocorrências no texto.',
+      showOpenBtn: !isMobile,
+      centerGrid: isMobile ? 'grid-column:1;grid-row:2;min-height:0;' : '',
+      uploadHint: isMobile ? '' : '· PDF, DOCX ou TXT · até 20MB',
+      titleSize: isMobile ? '17.5px' : '21px',
+      statCols: isMobile ? '1fr' : '1fr 1fr 1fr',
+      auditCols: isMobile ? '1fr 1fr' : '130px 150px 130px 1fr',
+      readerDir: isMobile ? 'flex-direction:column;' : '',
+      annotPanelStyle: isMobile
+        ? 'flex:none;border-top:1px solid var(--border);padding:16px;overflow-y:auto;max-height:220px;'
+        : 'width:296px;flex:none;border-left:1px solid var(--border);padding:20px 18px;overflow-y:auto;',
+      sidePad, headerPad, bodyPad, lawPad,
+
+      /* estados (I9) */
+      isEmptyState, isLoadingState, isErrorState,
+      showCaseList: isPopulated,
+      showCaseSurface,
+      showCaseHeader: !isDocReader,
+      skeletonRows: [1, 2, 3],
+      hasUploadError: !s.uploadErrorDismissed,
+      dismissUploadError: () => this.setState({ uploadErrorDismissed: true }),
+
+      /* dados */
+      cases, activeCase, caseFilters,
+      isConfidential: !!activeCase.isConfidential,
+      canGenerateMinuta: !activeCase.isConfidential,
+      tabs, framing, files, timeline, chapters, jurisprudencia, stats, auditLog,
+      openFile, hasFiles: files.length > 0, hasNoFiles: files.length === 0,
+      scopeDocs: '3 de 4 documentos indexados (1 sem texto)',
+
+      /* rotas internas */
+      isVisao: activeSection === 'visao' && !isDocReader,
+      isDocsList, isDocReader,
+      isLei: activeSection === 'lei',
+      isTimeline: activeSection === 'timeline',
+      isAuditoria: activeSection === 'auditoria',
+      isMinuta: activeSection === 'minuta',
+      isLegislacao: s.lawSubTab === 'legislacao',
+      isJurisprudencia: s.lawSubTab === 'jurisprudencia',
+      hasThirdCrumb, thirdCrumb,
+      crumbCaseStyle: hasThirdCrumb ? 'cursor:pointer;' : 'color:var(--ink);font-weight:600;',
+      crumbCaseClick: () => this.setState({ openFileId: null, activeTab: activeSection === 'minuta' ? 'visao' : s.activeTab, mobileView: isMobile && activeSection === 'minuta' ? 'visao' : s.mobileView }),
+      backToDocs: () => this.setState({ openFileId: null }),
+      goAuditoria: () => this.setState({ activeTab: 'auditoria', mobileView: 'auditoria', profileMenuOpen: false, openFileId: null, drawerOpen: false }),
+      openMinuta: () => {
+        if (!activeCase.isConfidential) this.setState({ activeTab: 'minuta', mobileView: 'minuta', openFileId: null, exportMenuOpen: false, drawerOpen: false });
+      },
+      minutaButtonLabel: activeCase.isConfidential ? 'Minuta indisponível' : 'Gerar contestação',
+      minutaButtonBg: activeCase.isConfidential ? 'var(--bg)' : 'var(--gold)',
+      minutaButtonBorder: activeCase.isConfidential ? 'var(--border)' : 'var(--gold)',
+      minutaButtonFg: activeCase.isConfidential ? 'var(--muted)' : 'var(--navy-dark)',
+      minutaButtonCursor: activeCase.isConfidential ? 'not-allowed' : 'pointer',
+      minutaTipos, minutaSources,
+
+      subTabBg: { legislacao: s.lawSubTab === 'legislacao' ? 'var(--navy)' : 'var(--surface)', jurisprudencia: s.lawSubTab === 'jurisprudencia' ? 'var(--navy)' : 'var(--surface)' },
+      subTabFg: { legislacao: s.lawSubTab === 'legislacao' ? '#fff' : 'var(--ink)', jurisprudencia: s.lawSubTab === 'jurisprudencia' ? '#fff' : 'var(--ink)' },
+      subTabBorder: { legislacao: s.lawSubTab === 'legislacao' ? 'var(--navy)' : 'var(--border)', jurisprudencia: s.lawSubTab === 'jurisprudencia' ? 'var(--navy)' : 'var(--border)' },
+      setSubLegislacao: () => this.setState({ lawSubTab: 'legislacao' }),
+      setSubJurisprudencia: () => this.setState({ lawSubTab: 'jurisprudencia' }),
+
+      exportMenuOpen: s.exportMenuOpen,
+      toggleExportMenu: () => this.setState({ exportMenuOpen: !s.exportMenuOpen }),
+
+      lawScrollRef: (el) => { this.lawScrollEl = el; },
+      showAnnotationToolbar: showToolbar,
+      annotRing: {
+        gold:  s.annotColor === 'gold'  ? '0 0 0 2px #fff, 0 0 0 4px var(--gold)'  : 'none',
+        green: s.annotColor === 'green' ? '0 0 0 2px #fff, 0 0 0 4px var(--green)' : 'none',
+        red:   s.annotColor === 'red'   ? '0 0 0 2px #fff, 0 0 0 4px var(--red)'   : 'none',
+      },
+      setAnnotGold:  () => this.setState({ annotColor: 'gold' }),
+      setAnnotGreen: () => this.setState({ annotColor: 'green' }),
+      setAnnotRed:   () => this.setState({ annotColor: 'red' }),
+      clause81, clause82,
+      hasAnnotations: annotationsList.length > 0,
+      hasNoAnnotations: annotationsList.length === 0,
+      annotationsList,
+      goToArt5xxii:  () => this.goToLawItem('art5xxii', 'legislacao'),
+      goToArt170iii: () => this.goToLawItem('art170iii', 'legislacao'),
+
+      /* chat */
+      modeBg: { pergunta: s.chatMode === 'pergunta' ? 'var(--navy)' : 'transparent', situacao: s.chatMode === 'situacao' ? 'var(--navy)' : 'transparent' },
+      modeFg: { pergunta: s.chatMode === 'pergunta' ? '#fff' : 'var(--muted)', situacao: s.chatMode === 'situacao' ? '#fff' : 'var(--muted)' },
+      setModePergunta: () => this.setState({ chatMode: 'pergunta' }),
+      setModeSituacao: () => this.setState({ chatMode: 'situacao' }),
+      chatPlaceholder: activeCase.isConfidential
+        ? 'Busque trechos nos documentos e no corpus sem geração externa...'
+        : (s.chatMode === 'pergunta' ? 'Pergunte sobre legislação, jurisprudência ou o caso...' : 'Descreva a situação ou os fatos para obter o enquadramento legal...'),
+      chatAssurance: activeCase.isConfidential ? 'Busca local · nenhuma geração externa' : 'Texto exibido somente após validar afirmações e citações',
+      chatSubmitLabel: activeCase.isConfidential ? 'Buscar evidências' : 'Enviar',
+      messages: isPopulated ? messages : [],
+      isRetrieving: isRetrieving && isPopulated,
+      isValidating: isValidating && isPopulated && !activeCase.isConfidential,
+      retrievalSteps,
+      showChatChrome: isPopulated,
+      copilotIdle: !isPopulated,
+      copilotIdleTitle: isErrorState ? 'Conversa indisponível' : (isLoadingState ? 'Carregando…' : 'Nenhum caso selecionado'),
+      copilotIdleText: isErrorState
+        ? 'O caso não pôde ser carregado. A conversa continua salva e volta assim que a conexão se restabelecer.'
+        : (isLoadingState ? 'Buscando o histórico deste caso.' : 'Crie ou selecione um caso para conversar. O copiloto sempre responde dentro do escopo de um caso.'),
+      toggleHistory: () => this.setState({ historyOpen: !s.historyOpen }),
+      historyOpen: s.historyOpen,
+      conversations,
+      hasResumedBanner: !!s.resumedConversation,
+      resumedConversation: s.resumedConversation || { date: '', firstQuestion: '' },
+      dismissResumed: () => this.setState({ resumedConversation: null }),
+      profileMenuOpen: s.profileMenuOpen,
+      toggleProfileMenu: () => this.setState({ profileMenuOpen: !s.profileMenuOpen }),
+    };
+  }
+}
+
+</script>
+</body>
+</html>

@@ -1,0 +1,762 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet data-dc-atomics>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600;8..60,700&display=swap" rel="stylesheet">
+<style>
+  html,body{margin:0;padding:0}
+  *{box-sizing:border-box}
+  ::-webkit-scrollbar{width:9px;height:9px}
+  ::-webkit-scrollbar-thumb{background:rgba(0,0,0,.18);border-radius:5px}
+  a{color:#8a6a24}
+  a:hover{color:#6f5319}
+</style>
+</helmet>
+<div style="--bg:#f5f3ee;--surface:#ffffff;--border:#e3ddd0;--navy:#152640;--navy-2:#1f3a5c;--navy-dark:#0b1728;--ink:#1c2530;--muted:#6d7580;--gold:#b8923f;--gold-soft:#f4e9cf;--green:#2f7a4f;--green-bg:#e7f1ea;--red:#ad4433;--red-bg:#f7e9e5;--amber:#c07f21;--amber-bg:#f8ecd8;--teal:#2f6f6b;--teal-bg:#e5f0ef;--maroon:#7c3548;--maroon-bg:#f4e5e9;--blue-tag:#2a5a8c;--blue-bg:#e6edf5; height:100vh;width:100%;min-width:1600px;display:grid;grid-template-columns:284px 1fr 392px;background:var(--bg);color:var(--ink);font-family:'IBM Plex Sans',system-ui,sans-serif;overflow:hidden;position:relative;">
+
+  <!-- LEFT: case navigation -->
+  <div style="background:var(--navy-dark);display:flex;flex-direction:column;height:100%;overflow:hidden;">
+    <div style="padding:22px 20px 16px;">
+      <div style="display:flex;align-items:center;gap:10px;">
+        <div style="width:30px;height:30px;border-radius:7px;background:var(--gold);color:var(--navy-dark);font-weight:700;font-size:15px;display:flex;align-items:center;justify-content:center;">N</div>
+        <div>
+          <div style="color:#fff;font-size:15.5px;font-weight:600;letter-spacing:.2px;">Nomos</div>
+          <div style="color:rgba(255,255,255,.5);font-size:10.5px;">Copiloto Jurídico</div>
+        </div>
+      </div>
+    </div>
+
+    <button style="margin:0 20px 14px;background:var(--gold);color:var(--navy-dark);border:none;border-radius:8px;padding:10px 12px;font-size:13.5px;font-weight:600;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;">+ Novo caso</button>
+
+    <input type="text" placeholder="Buscar caso..." style="margin:0 20px 12px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:8px;padding:9px 11px;color:#fff;font-size:12.5px;outline:none;"/>
+
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin:0 20px 14px;">
+      <span style="background:rgba(255,255,255,.09);color:rgba(255,255,255,.75);font-size:11px;padding:4px 9px;border-radius:20px;">Todos</span>
+      <span style="background:rgba(255,255,255,.05);color:rgba(255,255,255,.5);font-size:11px;padding:4px 9px;border-radius:20px;">Cível</span>
+      <span style="background:rgba(255,255,255,.05);color:rgba(255,255,255,.5);font-size:11px;padding:4px 9px;border-radius:20px;">Trabalhista</span>
+      <span style="background:rgba(255,255,255,.05);color:rgba(255,255,255,.5);font-size:11px;padding:4px 9px;border-radius:20px;">Penal</span>
+    </div>
+
+    <div style="flex:1;overflow-y:auto;padding:0 12px 12px;display:flex;flex-direction:column;gap:7px;">
+      <sc-for list="{{ cases }}" as="c" hint-placeholder-count="3">
+        <div style="position:relative;padding:12px 12px;border-radius:10px;cursor:pointer;background:{{ c.rowBg }};border-left:3px solid {{ c.rowBorder }};" onClick="{{ c.select }}">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:6px;">
+            <div style="color:#fff;font-size:13.5px;font-weight:600;line-height:1.3;">{{ c.title }}</div>
+            <button onClick="{{ c.toggleMenu }}" style="background:none;border:none;color:rgba(255,255,255,.4);cursor:pointer;font-size:14px;padding:0 2px;">⋮</button>
+          </div>
+          <div style="color:rgba(255,255,255,.45);font-size:11px;margin-top:3px;">{{ c.client }} · {{ c.number }}</div>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;">
+            <div style="display:flex;gap:5px;flex-wrap:wrap;">
+              <sc-for list="{{ c.tags }}" as="tag" hint-placeholder-count="1">
+                <span style="font-size:10px;font-weight:600;padding:2px 8px;border-radius:20px;background:{{ tag.bg }};color:{{ tag.fg }};">{{ tag.label }}</span>
+              </sc-for>
+            </div>
+            <span style="color:rgba(255,255,255,.35);font-size:10.5px;">{{ c.updated }}</span>
+          </div>
+          <sc-if value="{{ c.menuOpen }}">
+            <div style="position:absolute;right:8px;top:38px;background:#1c2d44;border:1px solid rgba(255,255,255,.12);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.35);z-index:20;overflow:hidden;min-width:130px;">
+              <div style="padding:9px 12px;font-size:12.5px;color:#fff;cursor:pointer;">Renomear</div>
+              <div style="padding:9px 12px;font-size:12.5px;color:#e08876;cursor:pointer;border-top:1px solid rgba(255,255,255,.08);">Excluir</div>
+            </div>
+          </sc-if>
+        </div>
+      </sc-for>
+    </div>
+
+    <div style="position:relative;padding:14px 20px;border-top:1px solid rgba(255,255,255,.08);display:flex;align-items:center;gap:10px;">
+      <div style="width:30px;height:30px;border-radius:50%;background:var(--gold-soft);color:var(--navy-dark);font-weight:700;font-size:12px;display:flex;align-items:center;justify-content:center;flex:none;">AM</div>
+      <div style="flex:1;min-width:0;">
+        <div style="color:#fff;font-size:12.5px;font-weight:600;">Dra. Ana Martins</div>
+        <div style="color:rgba(255,255,255,.4);font-size:10.5px;">OAB/SP 123.456</div>
+      </div>
+      <span onClick="{{ toggleProfileMenu }}" style="color:rgba(255,255,255,.5);font-size:15px;cursor:pointer;">⚙</span>
+      <sc-if value="{{ profileMenuOpen }}">
+        <div style="position:absolute;bottom:58px;right:14px;background:#1c2d44;border:1px solid rgba(255,255,255,.12);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.35);z-index:20;overflow:hidden;min-width:190px;">
+          <div style="padding:10px 14px;font-size:12.5px;color:#fff;cursor:pointer;">Configurações</div>
+          <div style="padding:10px 14px;font-size:12.5px;color:#fff;cursor:pointer;border-top:1px solid rgba(255,255,255,.08);">OAB e dados da conta</div>
+          <div onClick="{{ toggleProfileMenu }}" style="padding:10px 14px;font-size:12.5px;color:#e08876;cursor:pointer;border-top:1px solid rgba(255,255,255,.08);">Sair</div>
+        </div>
+      </sc-if>
+    </div>
+  </div>
+
+  <!-- CENTER: document / law focus -->
+  <div style="display:flex;flex-direction:column;height:100%;overflow:hidden;min-width:0;">
+    <div style="padding:22px 28px 0;flex:none;">
+      <div style="color:var(--muted);font-size:11.5px;margin-bottom:6px;">Casos / {{ activeCase.mainTag }}</div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:16px;">
+        <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+          <h1 style="font-size:21px;font-weight:700;margin:0;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">{{ activeCase.title }}</h1>
+          <span style="background:var(--blue-bg);color:var(--blue-tag);font-size:11px;font-weight:600;padding:4px 10px;border-radius:20px;white-space:nowrap;">Em andamento</span>
+        </div>
+        <div style="display:flex;gap:10px;flex:none;position:relative;">
+          <button onClick="{{ toggleExportMenu }}" style="background:var(--surface);border:1px solid var(--border);color:var(--ink);padding:9px 14px;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;">Exportar ▾</button>
+          <sc-if value="{{ exportMenuOpen }}">
+            <div style="position:absolute;top:42px;right:106px;background:#fff;border:1px solid var(--border);border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.12);min-width:210px;z-index:30;overflow:hidden;">
+              <div style="padding:11px 14px;font-size:12.5px;cursor:pointer;border-bottom:1px solid var(--border);">Exportar conversa (PDF)</div>
+              <div style="padding:11px 14px;font-size:12.5px;cursor:pointer;border-bottom:1px solid var(--border);">Resumo do caso (DOCX)</div>
+              <div style="padding:11px 14px;font-size:12.5px;cursor:pointer;">Citações em ABNT (.txt)</div>
+            </div>
+          </sc-if>
+          <button onClick="{{ openMinuta }}" style="background:var(--gold);border:none;color:var(--navy-dark);padding:9px 16px;border-radius:8px;font-size:13px;font-weight:700;cursor:pointer;">Gerar minuta</button>
+        </div>
+      </div>
+      <div style="display:flex;align-items:center;gap:14px;margin-top:8px;color:var(--muted);font-size:12.5px;">
+        <span>{{ activeCase.client }}</span><span>·</span><span>{{ activeCase.number }}</span>
+        <div style="display:flex;gap:5px;">
+          <sc-for list="{{ activeCase.tags }}" as="tag" hint-placeholder-count="1">
+            <span style="font-size:10.5px;font-weight:600;padding:2px 9px;border-radius:20px;background:{{ tag.bg }};color:{{ tag.fg }};">{{ tag.label }}</span>
+          </sc-for>
+        </div>
+        <span style="margin-left:auto;">Atualizado {{ activeCase.updated }}</span>
+      </div>
+      <div style="display:flex;gap:26px;margin-top:16px;border-bottom:1px solid var(--border);">
+        <button onClick="{{ tabVisao }}" style="background:none;border:none;border-bottom:2px solid {{ tabColors.visao }};color:{{ tabTextColors.visao }};padding:12px 2px;font-size:13.5px;font-weight:600;cursor:pointer;">Visão geral</button>
+        <button onClick="{{ tabDocumentos }}" style="background:none;border:none;border-bottom:2px solid {{ tabColors.documentos }};color:{{ tabTextColors.documentos }};padding:12px 2px;font-size:13.5px;font-weight:600;cursor:pointer;">Documentos</button>
+        <button onClick="{{ tabLei }}" style="background:none;border:none;border-bottom:2px solid {{ tabColors.lei }};color:{{ tabTextColors.lei }};padding:12px 2px;font-size:13.5px;font-weight:600;cursor:pointer;">Lei aplicável</button>
+        <button onClick="{{ tabTimeline }}" style="background:none;border:none;border-bottom:2px solid {{ tabColors.timeline }};color:{{ tabTextColors.timeline }};padding:12px 2px;font-size:13.5px;font-weight:600;cursor:pointer;">Linha do tempo</button>
+      </div>
+    </div>
+
+    <!-- TAB: visão geral -->
+    <sc-if value="{{ isVisao }}">
+      <div style="flex:1;overflow-y:auto;padding:22px 28px 40px;display:flex;flex-direction:column;gap:18px;">
+        <div style="background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:20px 22px;">
+          <div style="font-size:13.5px;font-weight:700;margin-bottom:8px;">Resumo do caso</div>
+          <p style="font-size:13.5px;line-height:1.65;color:var(--ink);margin:0;">Ação de rescisão contratual movida por Mário Silva contra Construtora Horizonte Ltda., em razão de atraso superior a 14 meses na entrega do imóvel e reajuste unilateral do saldo devedor. O contrato de compra e venda contém cláusula (8.2) que tenta afastar o direito de rescisão do comprador em caso de atraso, potencialmente incompatível com a Constituição Federal.</p>
+        </div>
+        <div style="background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:20px 22px;">
+          <div style="font-size:13.5px;font-weight:700;margin-bottom:12px;">Enquadramento legal sugerido</div>
+          <div style="display:flex;flex-direction:column;gap:12px;">
+            <sc-for list="{{ framing }}" as="f" hint-placeholder-count="2">
+              <div style="display:flex;align-items:flex-start;gap:10px;padding-bottom:12px;border-bottom:1px solid var(--border);">
+                <span style="width:6px;height:6px;border-radius:50%;background:var(--gold);margin-top:7px;flex:none;"></span>
+                <div style="flex:1;">
+                  <div style="font-size:13px;line-height:1.5;color:var(--ink);">{{ f.text }}</div>
+                  <div style="display:flex;gap:8px;margin-top:6px;align-items:center;">
+                    <span onClick="{{ f.goTo }}" style="background:var(--gold-soft);color:var(--navy-dark);font-size:11.5px;font-weight:600;padding:3px 10px;border-radius:20px;cursor:pointer;">{{ f.citation }}</span>
+                    <span style="background:var(--green-bg);color:var(--green);font-size:10.5px;font-weight:600;padding:3px 9px;border-radius:20px;">Vigente</span>
+                  </div>
+                </div>
+              </div>
+            </sc-for>
+          </div>
+        </div>
+        <div style="background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:20px 22px;">
+          <div style="font-size:13.5px;font-weight:700;margin-bottom:12px;">Casos semelhantes</div>
+          <div style="display:flex;flex-direction:column;gap:10px;">
+            <sc-for list="{{ similarCases }}" as="sc" hint-placeholder-count="2">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding-bottom:10px;border-bottom:1px solid var(--border);">
+                <div>
+                  <div style="font-size:12.5px;font-weight:600;color:var(--ink);">{{ sc.title }}</div>
+                  <div style="font-size:12px;color:var(--muted);margin-top:2px;">{{ sc.summary }}</div>
+                </div>
+                <button onClick="{{ sc.open }}" style="flex:none;background:none;border:1px solid var(--border);color:var(--ink);font-size:11.5px;font-weight:600;padding:6px 12px;border-radius:7px;cursor:pointer;white-space:nowrap;">Abrir caso →</button>
+              </div>
+            </sc-for>
+          </div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px;">
+          <div style="background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:16px 18px;">
+            <div style="font-size:22px;font-weight:700;">3</div>
+            <div style="font-size:12px;color:var(--muted);">Documentos anexados</div>
+          </div>
+          <div style="background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:16px 18px;">
+            <div style="font-size:22px;font-weight:700;">2</div>
+            <div style="font-size:12px;color:var(--muted);">Prazos em aberto</div>
+          </div>
+          <div style="background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:16px 18px;">
+            <div style="font-size:22px;font-weight:700;">2h</div>
+            <div style="font-size:12px;color:var(--muted);">Última atividade</div>
+          </div>
+        </div>
+      </div>
+    </sc-if>
+
+    <!-- TAB: documentos -->
+    <sc-if value="{{ isDocumentos }}">
+      <div style="flex:1;overflow-y:auto;padding:22px 28px 40px;display:flex;flex-direction:column;gap:18px;">
+        <div style="border:2px dashed var(--border);border-radius:12px;padding:26px;text-align:center;background:var(--surface);">
+          <div style="font-size:20px;color:var(--muted);">⇧</div>
+          <div style="font-size:13.5px;font-weight:600;margin-top:6px;">Arraste arquivos aqui ou clique para enviar</div>
+          <div style="font-size:11.5px;color:var(--muted);margin-top:3px;">PDF, DOCX ou imagens · até 20MB</div>
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          <sc-for list="{{ files }}" as="file" hint-placeholder-count="3">
+            <div style="background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:12px 14px;">
+              <div style="display:flex;align-items:center;gap:12px;">
+                <div style="width:34px;height:34px;border-radius:7px;background:{{ file.iconBg }};color:{{ file.iconFg }};font-size:10px;font-weight:700;display:flex;align-items:center;justify-content:center;flex:none;">{{ file.ext }}</div>
+                <div style="flex:1;min-width:0;">
+                  <div style="font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">{{ file.name }}</div>
+                  <div style="font-size:11px;color:var(--muted);">{{ file.size }} · {{ file.date }}</div>
+                </div>
+                <sc-if value="{{ file.hasConflict }}">
+                  <span style="background:var(--red-bg);color:var(--red);font-size:10.5px;font-weight:600;padding:4px 10px;border-radius:20px;white-space:nowrap;">{{ file.conflictLabel }}</span>
+                </sc-if>
+              </div>
+              <sc-if value="{{ file.hasVersions }}">
+                <div style="display:flex;align-items:center;gap:10px;margin-top:10px;padding-top:10px;border-top:1px solid var(--border);">
+                  <span style="font-size:10px;font-weight:700;color:var(--muted);background:rgba(0,0,0,.05);padding:2px 9px;border-radius:20px;">{{ file.currentVersionLabel }}</span>
+                  <span onClick="{{ file.toggleVersions }}" style="font-size:11.5px;color:var(--gold);cursor:pointer;font-weight:600;">Ver versões anteriores</span>
+                </div>
+                <sc-if value="{{ file.versionsOpen }}">
+                  <div style="margin-top:8px;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:10px 12px;display:flex;flex-direction:column;gap:7px;">
+                    <sc-for list="{{ file.versionRows }}" as="ver" hint-placeholder-count="2">
+                      <div style="display:flex;justify-content:space-between;align-items:center;font-size:11.5px;">
+                        <span style="color:var(--ink);font-weight:{{ ver.weight }};">{{ ver.label }} · {{ ver.date }}</span>
+                        <div style="display:flex;gap:12px;">
+                          <span onClick="{{ ver.restore }}" style="color:var(--gold);cursor:pointer;font-weight:600;">Restaurar</span>
+                          <span style="color:var(--muted);cursor:pointer;">Baixar</span>
+                        </div>
+                      </div>
+                    </sc-for>
+                  </div>
+                </sc-if>
+              </sc-if>
+            </div>
+          </sc-for>
+        </div>
+
+        <div>
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+            <div style="font-size:13px;font-weight:700;">Contrato_Compra_Venda_Horizonte.pdf — cláusula em destaque</div>
+            <sc-if value="{{ showAnnotationToolbar }}">
+              <div style="display:flex;align-items:center;gap:8px;background:var(--surface);border:1px solid var(--border);border-radius:20px;padding:5px 8px;">
+                <span onClick="{{ setAnnotGold }}" style="width:16px;height:16px;border-radius:50%;background:var(--gold);cursor:pointer;box-shadow:{{ annotRing.gold }};"></span>
+                <span onClick="{{ setAnnotGreen }}" style="width:16px;height:16px;border-radius:50%;background:var(--green);cursor:pointer;box-shadow:{{ annotRing.green }};"></span>
+                <span onClick="{{ setAnnotRed }}" style="width:16px;height:16px;border-radius:50%;background:var(--red);cursor:pointer;box-shadow:{{ annotRing.red }};"></span>
+                <span style="width:1px;height:16px;background:var(--border);"></span>
+                <span style="font-size:11px;color:var(--muted);">clique num trecho para grifar</span>
+              </div>
+            </sc-if>
+          </div>
+          <div style="background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:26px 28px;font-family:'Source Serif 4',serif;">
+            <p style="font-size:14.5px;line-height:1.8;color:var(--ink);margin:0 0 14px;"><strong>Cláusula 8.1</strong> — <span onClick="{{ clause81.onClick }}" style="cursor:pointer;background:{{ clause81.bg }};border-radius:3px;">A entrega do imóvel objeto deste contrato ocorrerá em até 24 (vinte e quatro) meses contados da assinatura, admitida tolerância de 180 (cento e oitenta) dias.</span></p>
+            <p style="font-size:14.5px;line-height:1.8;color:var(--red);margin:0;background:var(--red-bg);border-left:3px solid var(--red);padding:12px 16px;border-radius:0 8px 8px 0;"><strong>Cláusula 8.2</strong> — Em caso de atraso na entrega, por qualquer motivo, o COMPRADOR renuncia, de forma irrevogável, a <span onClick="{{ clause82.onClick }}" style="cursor:pointer;background:{{ clause82.bg }};border-radius:3px;">qualquer direito de rescisão contratual ou indenização, independentemente do prazo de atraso incorrido</span>.</p>
+            <div onClick="{{ goToArt5xxii }}" style="margin-top:10px;font-family:'IBM Plex Sans',sans-serif;font-size:12.5px;color:var(--red);cursor:pointer;font-weight:600;">⚠ Conflito com Constituição Federal, Art. 5º, XXII — direito de propriedade →</div>
+          </div>
+        </div>
+
+        <div>
+          <div style="font-size:13px;font-weight:700;margin-bottom:10px;">Anotações</div>
+          <sc-if value="{{ hasAnnotations }}">
+            <div style="display:flex;flex-direction:column;gap:8px;">
+              <sc-for list="{{ annotationsList }}" as="ann" hint-placeholder-count="1">
+                <div style="background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:12px 14px;">
+                  <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">
+                    <span style="width:10px;height:10px;border-radius:50%;background:{{ ann.colorHex }};flex:none;"></span>
+                    <span style="font-size:12px;font-weight:600;color:var(--ink);">{{ ann.label }}</span>
+                  </div>
+                  <div style="font-size:12px;color:var(--muted);font-style:italic;margin-bottom:8px;">“{{ ann.snippet }}”</div>
+                  <input type="text" value="{{ ann.comment }}" onChange="{{ ann.setComment }}" placeholder="Comentário (opcional)" style="width:100%;border:1px solid var(--border);border-radius:7px;padding:7px 10px;font-size:12px;outline:none;"/>
+                </div>
+              </sc-for>
+            </div>
+          </sc-if>
+          <sc-if value="{{ hasNoAnnotations }}">
+            <div style="font-size:12.5px;color:var(--muted);">Nenhum trecho grifado ainda. Selecione uma cor acima e clique num trecho do documento.</div>
+          </sc-if>
+        </div>
+      </div>
+    </sc-if>
+
+    <!-- TAB: lei aplicável -->
+    <sc-if value="{{ isLei }}">
+      <div style="flex:1;display:flex;flex-direction:column;overflow:hidden;min-height:0;">
+        <div style="display:flex;gap:8px;padding:14px 28px 0;flex:none;">
+          <button onClick="{{ setSubLegislacao }}" style="border:none;border-radius:20px;padding:6px 16px;font-size:12px;font-weight:600;cursor:pointer;background:{{ subTabBg.legislacao }};color:{{ subTabFg.legislacao }};">Legislação</button>
+          <button onClick="{{ setSubJurisprudencia }}" style="border:none;border-radius:20px;padding:6px 16px;font-size:12px;font-weight:600;cursor:pointer;background:{{ subTabBg.jurisprudencia }};color:{{ subTabFg.jurisprudencia }};">Jurisprudência</button>
+        </div>
+        <div style="flex:1;display:flex;overflow:hidden;min-height:0;">
+          <div style="width:220px;flex:none;border-right:1px solid var(--border);overflow-y:auto;padding:18px 14px;">
+            <sc-if value="{{ isLegislacao }}">
+              <div style="font-size:13px;font-weight:700;">Constituição Federal</div>
+              <div style="font-size:11px;color:var(--muted);margin-bottom:12px;">CF/1988</div>
+              <input type="text" placeholder="Buscar artigo..." style="width:100%;border:1px solid var(--border);border-radius:7px;padding:7px 9px;font-size:12px;margin-bottom:14px;outline:none;"/>
+              <sc-for list="{{ chapters }}" as="ch" hint-placeholder-count="2">
+                <div style="margin-bottom:14px;">
+                  <div style="font-size:10.5px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;margin-bottom:6px;">{{ ch.label }}</div>
+                  <sc-for list="{{ ch.articles }}" as="a" hint-placeholder-count="2">
+                    <div onClick="{{ a.goTo }}" style="padding:6px 8px;border-radius:6px;font-size:12.5px;cursor:pointer;background:{{ a.navBg }};color:{{ a.navFg }};font-weight:{{ a.navWeight }};margin-bottom:2px;">Art. {{ a.number }}</div>
+                  </sc-for>
+                </div>
+              </sc-for>
+            </sc-if>
+            <sc-if value="{{ isJurisprudencia }}">
+              <div style="font-size:13px;font-weight:700;">Jurisprudência</div>
+              <div style="font-size:11px;color:var(--muted);margin-bottom:12px;">STF · STJ · Súmulas</div>
+              <input type="text" placeholder="Buscar julgado..." style="width:100%;border:1px solid var(--border);border-radius:7px;padding:7px 9px;font-size:12px;margin-bottom:14px;outline:none;"/>
+              <sc-for list="{{ jurisprudencia }}" as="j" hint-placeholder-count="2">
+                <div onClick="{{ j.goTo }}" style="padding:6px 8px;border-radius:6px;font-size:12px;cursor:pointer;background:{{ j.navBg }};color:{{ j.navFg }};font-weight:{{ j.navWeight }};margin-bottom:2px;">{{ j.court }} · {{ j.number }}</div>
+              </sc-for>
+            </sc-if>
+          </div>
+          <div ref="{{ lawScrollRef }}" style="flex:1;overflow-y:auto;padding:26px 40px 60px;font-family:'Source Serif 4',serif;">
+            <sc-if value="{{ isLegislacao }}">
+              <div style="font-family:'IBM Plex Sans',sans-serif;font-size:11.5px;color:var(--muted);margin-bottom:2px;">CONSTITUIÇÃO DA REPÚBLICA FEDERATIVA DO BRASIL DE 1988</div>
+              <div style="font-family:'IBM Plex Sans',sans-serif;font-size:16px;font-weight:700;color:var(--ink);margin-bottom:16px;">TEXTO INTEGRAL — NAVEGAÇÃO POR TÍTULO / CAPÍTULO / ARTIGO</div>
+              <input type="text" placeholder="Buscar palavra-chave no texto da lei..." style="font-family:'IBM Plex Sans',sans-serif;width:100%;max-width:420px;border:1px solid var(--border);border-radius:8px;padding:9px 12px;font-size:12.5px;margin-bottom:22px;outline:none;display:block;"/>
+              <sc-for list="{{ chapters }}" as="ch" hint-placeholder-count="2">
+                <div style="margin-bottom:22px;">
+                  <div style="font-family:'IBM Plex Sans',sans-serif;font-size:12px;font-weight:700;color:var(--gold);text-transform:uppercase;letter-spacing:.5px;margin-bottom:10px;">{{ ch.label }}</div>
+                  <sc-for list="{{ ch.articles }}" as="a" hint-placeholder-count="2">
+                    <div ref="{{ a.setRef }}" style="padding:14px 16px;border-radius:8px;background:{{ a.bodyBg }};margin-bottom:4px;">
+                      <div style="display:flex;align-items:center;gap:10px;margin-bottom:6px;font-family:'IBM Plex Sans',sans-serif;">
+                        <span style="font-size:14.5px;font-weight:700;color:var(--ink);">Art. {{ a.number }}</span>
+                        <span style="font-size:10.5px;font-weight:600;padding:2px 9px;border-radius:20px;background:{{ a.statusBg }};color:{{ a.statusFg }};">{{ a.statusLabel }}</span>
+                      </div>
+                      <p style="font-size:14.5px;line-height:1.8;color:var(--ink);margin:0;">{{ a.text }}</p>
+                    </div>
+                  </sc-for>
+                </div>
+              </sc-for>
+            </sc-if>
+            <sc-if value="{{ isJurisprudencia }}">
+              <div style="font-family:'IBM Plex Sans',sans-serif;font-size:11.5px;color:var(--muted);margin-bottom:2px;">JURISPRUDÊNCIA RELACIONADA AO CASO</div>
+              <div style="font-family:'IBM Plex Sans',sans-serif;font-size:16px;font-weight:700;color:var(--ink);margin-bottom:16px;">SÚMULAS E PRECEDENTES — STF / STJ</div>
+              <sc-for list="{{ jurisprudencia }}" as="j" hint-placeholder-count="2">
+                <div ref="{{ j.setRef }}" style="padding:14px 16px;border-radius:8px;background:{{ j.bodyBg }};margin-bottom:8px;">
+                  <div style="display:flex;align-items:center;gap:10px;margin-bottom:6px;font-family:'IBM Plex Sans',sans-serif;">
+                    <span style="font-size:14.5px;font-weight:700;color:var(--ink);">{{ j.court }} — {{ j.number }}</span>
+                    <span style="font-size:10.5px;font-weight:600;padding:2px 9px;border-radius:20px;background:{{ j.statusBg }};color:{{ j.statusFg }};">{{ j.statusLabel }}</span>
+                  </div>
+                  <p style="font-size:14.5px;line-height:1.8;color:var(--ink);margin:0;">{{ j.text }}</p>
+                </div>
+              </sc-for>
+            </sc-if>
+          </div>
+        </div>
+      </div>
+    </sc-if>
+
+    <!-- TAB: linha do tempo -->
+    <sc-if value="{{ isTimeline }}">
+      <div style="flex:1;overflow-y:auto;padding:22px 28px 40px;display:flex;flex-direction:column;gap:10px;">
+        <sc-for list="{{ timeline }}" as="ev" hint-placeholder-count="3">
+          <div style="background:var(--surface);border:1px solid var(--border);border-left:3px solid {{ ev.barColor }};border-radius:10px;padding:14px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px;">
+            <div>
+              <div style="font-size:13px;font-weight:600;">{{ ev.title }}</div>
+              <div style="font-size:11.5px;color:var(--muted);margin-top:2px;">{{ ev.date }}</div>
+            </div>
+            <span style="font-size:11px;font-weight:600;padding:4px 11px;border-radius:20px;background:{{ ev.badgeBg }};color:{{ ev.badgeFg }};white-space:nowrap;">{{ ev.badgeLabel }}</span>
+          </div>
+        </sc-for>
+      </div>
+    </sc-if>
+  </div>
+
+  <!-- RIGHT: AI copilot chat -->
+  <div style="background:var(--surface);border-left:1px solid var(--border);display:flex;flex-direction:column;height:100%;overflow:hidden;">
+    <div style="padding:18px 20px;border-bottom:1px solid var(--border);flex:none;position:relative;">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <div style="font-size:14.5px;font-weight:700;">Copiloto Jurídico</div>
+        <span onClick="{{ toggleHistory }}" style="font-size:11.5px;color:var(--muted);cursor:pointer;">Histórico</span>
+      </div>
+      <div style="font-size:11.5px;color:var(--muted);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Sobre: {{ activeCase.title }}</div>
+      <div style="display:flex;background:var(--bg);border-radius:20px;padding:3px;margin-top:12px;">
+        <button onClick="{{ setModePergunta }}" style="flex:1;border:none;border-radius:18px;padding:7px 0;font-size:12px;font-weight:600;cursor:pointer;background:{{ modeBg.pergunta }};color:{{ modeFg.pergunta }};">Pergunta</button>
+        <button onClick="{{ setModeSituacao }}" style="flex:1;border:none;border-radius:18px;padding:7px 0;font-size:12px;font-weight:600;cursor:pointer;background:{{ modeBg.situacao }};color:{{ modeFg.situacao }};">Descrever situação</button>
+      </div>
+      <sc-if value="{{ historyOpen }}">
+        <div style="position:absolute;top:44px;right:20px;background:#fff;border:1px solid var(--border);border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.12);min-width:280px;z-index:30;overflow:hidden;">
+          <sc-for list="{{ conversations }}" as="cv" hint-placeholder-count="2">
+            <div style="padding:11px 14px;border-bottom:1px solid var(--border);display:flex;flex-direction:column;gap:4px;">
+              <div style="font-size:11px;color:var(--muted);">{{ cv.date }}</div>
+              <div style="font-size:12.5px;color:var(--ink);">{{ cv.firstQuestion }}</div>
+              <span onClick="{{ cv.resume }}" style="font-size:11.5px;color:var(--gold);font-weight:600;cursor:pointer;align-self:flex-end;">Retomar →</span>
+            </div>
+          </sc-for>
+        </div>
+      </sc-if>
+    </div>
+
+    <div style="flex:1;overflow-y:auto;padding:18px 20px;display:flex;flex-direction:column;gap:16px;">
+      <sc-if value="{{ hasResumedBanner }}">
+        <div style="background:var(--gold-soft);border:1px solid rgba(184,146,63,.35);border-radius:10px;padding:10px 12px;display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
+          <div style="font-size:11.5px;color:var(--navy-dark);line-height:1.4;">Conversa retomada de {{ resumedConversation.date }} — “{{ resumedConversation.firstQuestion }}”</div>
+          <span onClick="{{ dismissResumed }}" style="cursor:pointer;color:var(--navy-dark);font-size:13px;">✕</span>
+        </div>
+      </sc-if>
+      <sc-for list="{{ messages }}" as="m" hint-placeholder-count="3">
+        <sc-if value="{{ m.isNormal }}">
+          <div style="display:flex;flex-direction:column;align-items:{{ m.align }};">
+            <div style="max-width:88%;background:{{ m.bubbleBg }};color:{{ m.bubbleFg }};padding:11px 14px;border-radius:{{ m.radius }};font-size:13.5px;line-height:1.55;">
+              {{ m.text }}
+              <sc-if value="{{ m.hasCitations }}">
+                <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:9px;">
+                  <sc-for list="{{ m.citations }}" as="cit" hint-placeholder-count="1">
+                    <span onClick="{{ cit.goTo }}" style="background:var(--gold-soft);color:var(--navy-dark);font-size:11.5px;font-weight:600;padding:3px 10px;border-radius:20px;cursor:pointer;border:1px solid rgba(184,146,63,.35);">{{ cit.label }}</span>
+                  </sc-for>
+                </div>
+              </sc-if>
+            </div>
+            <sc-if value="{{ m.hasCitations }}">
+              <div style="display:flex;gap:8px;align-items:center;margin-top:6px;">
+                <span style="font-size:10.5px;color:var(--muted);">Útil?</span>
+                <button onClick="{{ m.markUseful }}" style="border:1px solid {{ m.usefulBorder }};background:{{ m.usefulBg }};color:{{ m.usefulFg }};font-size:10.5px;padding:3px 9px;border-radius:20px;cursor:pointer;">Útil</button>
+                <button onClick="{{ m.markNotUseful }}" style="border:1px solid {{ m.notUsefulBorder }};background:{{ m.notUsefulBg }};color:{{ m.notUsefulFg }};font-size:10.5px;padding:3px 9px;border-radius:20px;cursor:pointer;">Não útil</button>
+              </div>
+            </sc-if>
+          </div>
+        </sc-if>
+        <sc-if value="{{ m.isNoBasis }}">
+          <div style="align-self:flex-start;max-width:92%;background:var(--amber-bg);border:1px solid rgba(192,127,33,.35);border-radius:10px;padding:12px 14px;">
+            <div style="display:flex;align-items:center;gap:7px;margin-bottom:6px;">
+              <span style="color:var(--amber);font-size:13px;">⚠</span>
+              <span style="font-size:12px;font-weight:700;color:var(--amber);">Sem base suficiente</span>
+            </div>
+            <div style="font-size:13px;line-height:1.55;color:var(--ink);">{{ m.text }}</div>
+            <div style="font-size:12px;line-height:1.5;color:var(--muted);font-style:italic;margin-top:8px;">{{ m.suggestion }}</div>
+          </div>
+        </sc-if>
+      </sc-for>
+    </div>
+
+    <div style="border-top:1px solid var(--border);padding:14px 18px;flex:none;">
+      <textarea placeholder="{{ chatPlaceholder }}" style="width:100%;min-height:46px;max-height:120px;border:1px solid var(--border);border-radius:10px;padding:10px 12px;font-size:13px;font-family:inherit;resize:none;outline:none;box-sizing:border-box;"></textarea>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;">
+        <span style="font-size:10.5px;color:var(--muted);">Respostas sempre citam a fonte legal</span>
+        <button style="background:var(--navy);color:#fff;border:none;padding:8px 16px;border-radius:8px;font-size:12.5px;font-weight:600;cursor:pointer;">Enviar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MINUTA MODAL -->
+  <sc-if value="{{ minutaOpen }}">
+    <div style="position:fixed;inset:0;background:rgba(11,23,40,.55);display:flex;align-items:center;justify-content:center;z-index:100;">
+      <div style="background:#fff;width:680px;max-height:82vh;overflow-y:auto;border-radius:14px;padding:30px 34px;">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:6px;">
+          <div>
+            <div style="font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;">Minuta gerada</div>
+            <div style="font-size:18px;font-weight:700;">Petição Inicial — Rescisão Contratual</div>
+          </div>
+          <button onClick="{{ closeMinuta }}" style="border:none;background:none;font-size:16px;color:var(--muted);cursor:pointer;">✕</button>
+        </div>
+        <div style="font-family:'Source Serif 4',serif;font-size:13.5px;line-height:1.75;color:var(--ink);margin-top:18px;">
+          <p><strong>I. QUALIFICAÇÃO DAS PARTES</strong><br/>Mário Silva, brasileiro, [qualificação completa], vem propor a presente ação em face de Construtora Horizonte Ltda...</p>
+          <p><strong>II. DOS FATOS</strong><br/>O requerente firmou contrato de compra e venda de imóvel com a requerida, havendo atraso de 14 meses na entrega, além de reajuste unilateral do saldo devedor...</p>
+          <p><strong>III. FUNDAMENTOS JURÍDICOS</strong><br/>Aplica-se ao caso o disposto no <span onClick="{{ goToArt5xxii }}" style="font-family:'IBM Plex Sans',sans-serif;background:var(--gold-soft);color:var(--navy-dark);font-size:11.5px;font-weight:600;padding:2px 8px;border-radius:20px;cursor:pointer;">CF, Art. 5º, XXII</span>, que garante o direito de propriedade, bem como no princípio da função social da propriedade previsto no <span onClick="{{ goToArt170iii }}" style="font-family:'IBM Plex Sans',sans-serif;background:var(--gold-soft);color:var(--navy-dark);font-size:11.5px;font-weight:600;padding:2px 8px;border-radius:20px;cursor:pointer;">CF, Art. 170, III</span>...</p>
+          <p><strong>IV. DOS PEDIDOS</strong><br/>Requer-se a resolução do contrato, a restituição integral dos valores pagos e a nulidade da cláusula 8.2 por afronta ao equilíbrio contratual...</p>
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:24px;">
+          <button style="background:none;border:1px solid var(--border);color:var(--ink);padding:9px 16px;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;">Copiar texto</button>
+          <button style="background:var(--gold);border:none;color:var(--navy-dark);padding:9px 16px;border-radius:8px;font-size:13px;font-weight:700;cursor:pointer;">Exportar .docx</button>
+        </div>
+      </div>
+    </div>
+  </sc-if>
+</div>
+
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;$preview&quot;:{&quot;width&quot;:1600,&quot;height&quot;:950},&quot;defaultTab&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;default&quot;:&quot;documentos&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;options&quot;:[&quot;visao&quot;,&quot;documentos&quot;,&quot;lei&quot;,&quot;timeline&quot;],&quot;section&quot;:&quot;Comportamento&quot;},&quot;chatMode&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;default&quot;:&quot;pergunta&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;options&quot;:[&quot;pergunta&quot;,&quot;situacao&quot;],&quot;section&quot;:&quot;Comportamento&quot;},&quot;showAnnotationToolbar&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:true,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Comportamento&quot;}}">
+const CASES_SEED = [
+  { id: 'c1', title: 'Silva vs. Construtora Horizonte', client: 'Mário Silva', number: '0012345-67.2026.8.26.0100', updated: 'há 2 horas', mainTag: 'Cível',
+    tags: [{ label: 'Cível', bg: 'var(--blue-bg)', fg: 'var(--blue-tag)' }, { label: 'Contratos', bg: 'rgba(255,255,255,.08)', fg: 'rgba(255,255,255,.7)' }] },
+  { id: 'c2', title: 'Ferreira — Rescisão Indireta', client: 'Juliana Ferreira', number: '0034521-11.2026.5.02.0031', updated: 'ontem', mainTag: 'Trabalhista',
+    tags: [{ label: 'Trabalhista', bg: 'var(--teal-bg)', fg: 'var(--teal)' }],
+    similarSummary: 'Rescisão indireta por descumprimento reiterado de obrigações contratuais pelo empregador.' },
+  { id: 'c3', title: 'Defesa — Art. 155 CP', client: 'Roberto Nunes', number: '0098712-90.2026.8.26.0002', updated: '3 dias atrás', mainTag: 'Penal',
+    tags: [{ label: 'Penal', bg: 'var(--maroon-bg)', fg: 'var(--maroon)' }],
+    similarSummary: 'Defesa em ação penal envolvendo alegação de dano ao patrimônio de terceiro.' },
+];
+
+const CHAPTERS_SEED = [
+  { key: 'individuais', label: 'Título II, Cap. I — Direitos Individuais e Coletivos', articles: [
+    { id: 'art5caput', number: '5º, caput', status: 'vigente', text: 'Todos são iguais perante a lei, sem distinção de qualquer natureza, garantindo-se aos brasileiros e estrangeiros residentes no País a inviolabilidade do direito à vida, à liberdade, à igualdade, à segurança e à propriedade.' },
+    { id: 'art5xxii', number: '5º, XXII', status: 'vigente', text: 'É garantido o direito de propriedade.' },
+    { id: 'art5xxxvi', number: '5º, XXXVI', status: 'vigente', text: 'A lei não prejudicará o direito adquirido, o ato jurídico perfeito e a coisa julgada.' },
+    { id: 'art5lxxviii', number: '5º, LXXVIII', status: 'alterado', text: 'A todos, no âmbito judicial e administrativo, são assegurados a razoável duração do processo e os meios que garantam a celeridade de sua tramitação. (inserido pela EC 45/2004)' },
+  ]},
+  { key: 'economica', label: 'Título VII — Da Ordem Econômica e Financeira', articles: [
+    { id: 'art170iii', number: '170, III', status: 'vigente', text: 'A ordem econômica, fundada na valorização do trabalho humano e na livre iniciativa, tem por fim assegurar a todos existência digna, observado o princípio da função social da propriedade.' },
+    { id: 'art170iv', number: '170, IV', status: 'vigente', text: 'A ordem econômica observará, ainda, o princípio da livre concorrência.' },
+    { id: 'art174old', number: '174, §1º', status: 'revogado', text: 'O planejamento será determinante para o setor privado, nos termos da redação anterior à reforma administrativa. (redação revogada, ilustrativa)' },
+  ]},
+];
+
+const JURISPRUDENCIA_SEED = [
+  { id: 'stf1', court: 'STF', number: 'RE 1.101.937', status: 'vigente', text: 'É compatível com a Constituição a resolução ou o reequilíbrio de contratos privados diante de onerosidade excessiva superveniente, em respeito à função social da propriedade (art. 170, III, CF).' },
+  { id: 'stj1', court: 'STJ', number: 'REsp 123.456', status: 'vigente', text: 'Cláusula que impõe renúncia prévia e irrestrita ao direito de rescisão contratual em favor de uma das partes é nula por afronta à boa-fé objetiva e ao equilíbrio contratual.' },
+  { id: 'sum381', court: 'Súmula STJ', number: 'Súmula 381', status: 'superada', text: 'Nos contratos bancários, é vedado ao julgador conhecer, de ofício, da abusividade das cláusulas. (entendimento mitigado por decisões posteriores)' },
+];
+
+const CONVERSATIONS_SEED = [
+  { id: 'conv1', date: '10/03/2026', firstQuestion: 'O que diz a lei sobre distrato de contrato de compra e venda?' },
+  { id: 'conv2', date: '05/03/2026', firstQuestion: 'Como funciona a notificação extrajudicial para inadimplência?' },
+];
+
+const FILES_SEED = [
+  { id: 'f1', name: 'Contrato_Compra_Venda_Horizonte.pdf', size: '2.4 MB', date: '12/03/2026', ext: 'PDF', iconBg: 'var(--red-bg)', iconFg: 'var(--red)', hasConflict: true, conflictLabel: '3 cláusulas em conflito',
+    versions: [{ v: 'v2', date: '14/03/2026' }, { v: 'v1', date: '12/03/2026' }] },
+  { id: 'f2', name: 'Procuração.pdf', size: '340 KB', date: '12/03/2026', ext: 'PDF', iconBg: 'var(--blue-bg)', iconFg: 'var(--blue-tag)', hasConflict: false, versions: [{ v: 'v1', date: '12/03/2026' }] },
+  { id: 'f3', name: 'Comprovante_Pagamento.pdf', size: '180 KB', date: '14/03/2026', ext: 'PDF', iconBg: 'var(--blue-bg)', iconFg: 'var(--blue-tag)', hasConflict: false, versions: [{ v: 'v1', date: '14/03/2026' }] },
+];
+
+const CLAUSE_SNIPPETS = {
+  clause81: { label: 'Cláusula 8.1', text: 'A entrega do imóvel objeto deste contrato ocorrerá em até 24 (vinte e quatro) meses contados da assinatura, admitida tolerância de 180 (cento e oitenta) dias.' },
+  clause82: { label: 'Cláusula 8.2 (trecho)', text: 'qualquer direito de rescisão contratual ou indenização, independentemente do prazo de atraso incorrido' },
+};
+
+const COLOR_HEX = { gold: 'var(--gold)', green: 'var(--green)', red: 'var(--red)' };
+const COLOR_BG = { gold: 'var(--gold-soft)', green: 'var(--green-bg)', red: 'var(--red-bg)' };
+
+const MESSAGES_PERGUNTA_SEED = [
+  { role: 'user', text: 'O comprador pode rescindir o contrato por causa do atraso extremo na entrega e no reajuste do valor?' },
+  { role: 'ai', text: 'A Constituição assegura o direito de propriedade e a função social da propriedade nos contratos, o que fundamenta a busca por reequilíbrio ou rescisão quando há desvantagem excessiva a uma das partes.', citations: [{ label: 'CF, Art. 5º, XXII', id: 'art5xxii', subtab: 'legislacao' }] },
+  { role: 'user', text: 'A cláusula 8.2 do contrato tenta afastar esse direito. Isso é válido?' },
+  { role: 'ai', text: 'Cláusulas que impõem renúncia prévia e irrestrita a um direito podem ser questionadas à luz do direito de propriedade e da função social da propriedade previstos na Constituição.', citations: [{ label: 'CF, Art. 5º, XXII', id: 'art5xxii', subtab: 'legislacao' }, { label: 'CF, Art. 170, III', id: 'art170iii', subtab: 'legislacao' }] },
+  { role: 'user', text: 'Qual o valor exato da multa contratual aplicável nesse caso específico?' },
+  { role: 'noBasis', text: 'Não encontrei base suficiente na legislação e jurisprudência disponíveis para responder com segurança a essa pergunta.', suggestion: 'Considere reformular a pergunta com mais contexto factual, ou consulte a cláusula penal do próprio contrato.' },
+];
+
+const MESSAGES_SITUACAO_SEED = [
+  { role: 'user', text: 'Situação: meu cliente comprou um imóvel e a construtora atrasou a entrega em mais de um ano, além de reajustar o saldo devedor sem aviso prévio. O contrato tem uma cláusula que impede qualquer rescisão em caso de atraso.' },
+  { role: 'ai', text: 'Enquadramento sugerido: o atraso superior a um ano e o reajuste unilateral configuram desequilíbrio contratual que pode fundamentar a rescisão, com base no direito de propriedade e na função social da propriedade. A cláusula que impede a rescisão pode ser questionada por afrontar esses princípios.', citations: [{ label: 'CF, Art. 5º, XXII', id: 'art5xxii', subtab: 'legislacao' }, { label: 'CF, Art. 170, III', id: 'art170iii', subtab: 'legislacao' }] },
+  { role: 'user', text: 'Existe jurisprudência recente apoiando a rescisão nesses casos?' },
+  { role: 'ai', text: 'Sim. Há precedentes reconhecendo a nulidade de cláusulas de renúncia prévia e a possibilidade de reequilíbrio contratual com base nos mesmos fundamentos constitucionais.', citations: [{ label: 'CF, Art. 170, III', id: 'art170iii', subtab: 'legislacao' }, { label: 'STJ, REsp 123.456', id: 'stj1', subtab: 'jurisprudencia' }] },
+];
+
+class Component extends DCLogic {
+  state = {
+    activeCaseId: 'c1',
+    activeTab: this.props.defaultTab ?? 'documentos',
+    lawSubTab: 'legislacao',
+    highlightedArticleId: null,
+    exportMenuOpen: false,
+    minutaOpen: false,
+    chatMode: this.props.chatMode ?? 'pergunta',
+    annotColor: 'gold',
+    feedback: {},
+    annotations: {},
+    fileVersionIndex: {},
+    versionsOpenFileId: null,
+    historyOpen: false,
+    resumedConversation: null,
+    profileMenuOpen: false,
+  };
+
+  articleRefs = {};
+  lawScrollEl = null;
+
+  goToLawItem(id, subtab) {
+    this.setState({ activeTab: 'lei', lawSubTab: subtab, highlightedArticleId: id, exportMenuOpen: false });
+  }
+
+  toggleAnnotation(snippetId, color) {
+    const cur = { ...this.state.annotations };
+    if (cur[snippetId]) delete cur[snippetId];
+    else cur[snippetId] = { color, comment: '' };
+    this.setState({ annotations: cur });
+  }
+
+  setAnnotationComment(snippetId, value) {
+    const cur = { ...this.state.annotations };
+    if (cur[snippetId]) cur[snippetId] = { ...cur[snippetId], comment: value };
+    this.setState({ annotations: cur });
+  }
+
+  componentDidUpdate(prevProps, prevState) {
+    if (this.state.highlightedArticleId && (this.state.highlightedArticleId !== prevState.highlightedArticleId || this.state.activeTab !== prevState.activeTab || this.state.lawSubTab !== prevState.lawSubTab)) {
+      const el = this.articleRefs[this.state.highlightedArticleId];
+      const container = this.lawScrollEl;
+      if (el && container) {
+        const elRect = el.getBoundingClientRect();
+        const contRect = container.getBoundingClientRect();
+        container.scrollTop += (elRect.top - contRect.top) - 90;
+      }
+    }
+  }
+
+  renderVals() {
+    const s = this.state;
+    const showToolbar = this.props.showAnnotationToolbar ?? true;
+
+    const cases = CASES_SEED.map(c => ({
+      ...c,
+      rowBg: c.id === s.activeCaseId ? 'rgba(255,255,255,.08)' : 'transparent',
+      rowBorder: c.id === s.activeCaseId ? 'var(--gold)' : 'transparent',
+      menuOpen: s.caseMenuOpenId === c.id,
+      select: () => this.setState({ activeCaseId: c.id }),
+      toggleMenu: (e) => { e.stopPropagation(); this.setState({ caseMenuOpenId: s.caseMenuOpenId === c.id ? null : c.id }); },
+    }));
+    const activeCase = cases.find(c => c.id === s.activeCaseId) || cases[0];
+    const similarCases = cases.filter(c => c.id !== s.activeCaseId).map(c => ({ title: c.title, summary: c.similarSummary, open: c.select }));
+
+    const tabIds = ['visao', 'documentos', 'lei', 'timeline'];
+    const tabColors = {}, tabTextColors = {};
+    tabIds.forEach(id => {
+      tabColors[id] = s.activeTab === id ? 'var(--gold)' : 'transparent';
+      tabTextColors[id] = s.activeTab === id ? 'var(--ink)' : 'var(--muted)';
+    });
+
+    const subTabBg = { legislacao: s.lawSubTab === 'legislacao' ? 'var(--navy)' : 'var(--bg)', jurisprudencia: s.lawSubTab === 'jurisprudencia' ? 'var(--navy)' : 'var(--bg)' };
+    const subTabFg = { legislacao: s.lawSubTab === 'legislacao' ? '#fff' : 'var(--muted)', jurisprudencia: s.lawSubTab === 'jurisprudencia' ? '#fff' : 'var(--muted)' };
+
+    const statusMeta = {
+      vigente: { label: 'Vigente', bg: 'var(--green-bg)', fg: 'var(--green)' },
+      revogado: { label: 'Revogado', bg: 'var(--red-bg)', fg: 'var(--red)' },
+      alterado: { label: 'Alterado', bg: 'var(--amber-bg)', fg: 'var(--amber)' },
+      superada: { label: 'Superada', bg: 'var(--red-bg)', fg: 'var(--red)' },
+    };
+
+    const chapters = CHAPTERS_SEED.map(ch => ({
+      label: ch.label,
+      articles: ch.articles.map(a => {
+        const meta = statusMeta[a.status];
+        const highlighted = a.id === s.highlightedArticleId;
+        return {
+          ...a,
+          statusLabel: meta.label, statusBg: meta.bg, statusFg: meta.fg,
+          bodyBg: highlighted ? 'var(--gold-soft)' : 'transparent',
+          navBg: highlighted ? 'var(--gold-soft)' : 'transparent',
+          navFg: highlighted ? 'var(--navy-dark)' : 'var(--ink)',
+          navWeight: highlighted ? '700' : '400',
+          goTo: () => this.goToLawItem(a.id, 'legislacao'),
+          setRef: (el) => { this.articleRefs[a.id] = el; },
+        };
+      }),
+    }));
+
+    const jurisprudencia = JURISPRUDENCIA_SEED.map(j => {
+      const meta = statusMeta[j.status];
+      const highlighted = j.id === s.highlightedArticleId;
+      return {
+        ...j,
+        statusLabel: meta.label, statusBg: meta.bg, statusFg: meta.fg,
+        bodyBg: highlighted ? 'var(--gold-soft)' : 'transparent',
+        navBg: highlighted ? 'var(--gold-soft)' : 'transparent',
+        navFg: highlighted ? 'var(--navy-dark)' : 'var(--ink)',
+        navWeight: highlighted ? '700' : '400',
+        goTo: () => this.goToLawItem(j.id, 'jurisprudencia'),
+        setRef: (el) => { this.articleRefs[j.id] = el; },
+      };
+    });
+
+    const files = FILES_SEED.map(f => {
+      const hasVersions = f.versions.length > 1;
+      const curIdx = s.fileVersionIndex[f.id] ?? 0;
+      return {
+        ...f,
+        hasVersions,
+        currentVersionLabel: f.versions[curIdx].v,
+        versionsOpen: s.versionsOpenFileId === f.id,
+        toggleVersions: () => this.setState({ versionsOpenFileId: s.versionsOpenFileId === f.id ? null : f.id }),
+        versionRows: f.versions.map((v, i) => ({
+          label: v.v, date: v.date, weight: i === curIdx ? '700' : '400',
+          restore: () => this.setState({ fileVersionIndex: { ...s.fileVersionIndex, [f.id]: i } }),
+        })),
+      };
+    });
+
+    const timeline = [
+      { title: 'Protocolo da petição inicial', date: '10/03/2026', barColor: 'var(--navy)', badgeBg: 'var(--green-bg)', badgeFg: 'var(--green)', badgeLabel: 'Concluído' },
+      { title: 'Audiência de conciliação', date: '22/04/2026', barColor: 'var(--red)', badgeBg: 'var(--red-bg)', badgeFg: 'var(--red)', badgeLabel: 'Urgente · 5 dias' },
+      { title: 'Prazo para réplica', date: '30/04/2026', barColor: 'var(--amber)', badgeBg: 'var(--amber-bg)', badgeFg: 'var(--amber)', badgeLabel: 'Em 13 dias' },
+      { title: 'Sentença (previsão)', date: 'Ago/2026', barColor: 'var(--border)', badgeBg: 'rgba(0,0,0,.05)', badgeFg: 'var(--muted)', badgeLabel: 'Previsto' },
+    ];
+
+    const framing = [
+      { text: 'Direito de propriedade do comprador sobre o bem adquirido, assegurado constitucionalmente.', citation: 'CF, Art. 5º, XXII', goTo: () => this.goToLawItem('art5xxii', 'legislacao') },
+      { text: 'Cláusula de renúncia prévia pode violar a função social da propriedade e o equilíbrio contratual.', citation: 'CF, Art. 170, III', goTo: () => this.goToLawItem('art170iii', 'legislacao') },
+    ];
+
+    const clause81 = { bg: s.annotations.clause81 ? COLOR_BG[s.annotations.clause81.color] : 'transparent', onClick: () => this.toggleAnnotation('clause81', s.annotColor) };
+    const clause82 = { bg: s.annotations.clause82 ? COLOR_BG[s.annotations.clause82.color] : 'transparent', onClick: () => this.toggleAnnotation('clause82', s.annotColor) };
+    const annotationsList = Object.keys(s.annotations).map(id => ({
+      id, label: CLAUSE_SNIPPETS[id].label, snippet: CLAUSE_SNIPPETS[id].text,
+      colorHex: COLOR_HEX[s.annotations[id].color], comment: s.annotations[id].comment,
+      setComment: (e) => this.setAnnotationComment(id, e.target.value),
+    }));
+
+    const feedbackFor = (idx) => s.feedback[s.chatMode + '-' + idx];
+    const activeSeed = s.chatMode === 'situacao' ? MESSAGES_SITUACAO_SEED : MESSAGES_PERGUNTA_SEED;
+    const messages = activeSeed.map((m, idx) => {
+      if (m.role === 'noBasis') {
+        return { isNormal: false, isNoBasis: true, text: m.text, suggestion: m.suggestion };
+      }
+      const isUser = m.role === 'user';
+      const fb = feedbackFor(idx);
+      const fbKey = s.chatMode + '-' + idx;
+      return {
+        isNormal: true, isNoBasis: false,
+        align: isUser ? 'flex-end' : 'flex-start',
+        bubbleBg: isUser ? 'var(--navy)' : 'var(--bg)',
+        bubbleFg: isUser ? '#fff' : 'var(--ink)',
+        radius: isUser ? '14px 14px 4px 14px' : '14px 14px 14px 4px',
+        text: m.text,
+        hasCitations: !!m.citations,
+        citations: (m.citations || []).map(c => ({ label: c.label, goTo: () => this.goToLawItem(c.id, c.subtab) })),
+        usefulBorder: fb === 'up' ? 'var(--green)' : 'var(--border)', usefulBg: fb === 'up' ? 'var(--green-bg)' : 'transparent', usefulFg: fb === 'up' ? 'var(--green)' : 'var(--muted)',
+        notUsefulBorder: fb === 'down' ? 'var(--red)' : 'var(--border)', notUsefulBg: fb === 'down' ? 'var(--red-bg)' : 'transparent', notUsefulFg: fb === 'down' ? 'var(--red)' : 'var(--muted)',
+        markUseful: () => this.setState({ feedback: { ...s.feedback, [fbKey]: 'up' } }),
+        markNotUseful: () => this.setState({ feedback: { ...s.feedback, [fbKey]: 'down' } }),
+      };
+    });
+
+    const conversations = CONVERSATIONS_SEED.map(cv => ({
+      ...cv,
+      resume: () => this.setState({ resumedConversation: cv, historyOpen: false }),
+    }));
+
+    return {
+      cases, activeCase, similarCases,
+      isVisao: s.activeTab === 'visao', isDocumentos: s.activeTab === 'documentos', isLei: s.activeTab === 'lei', isTimeline: s.activeTab === 'timeline',
+      isLegislacao: s.lawSubTab === 'legislacao', isJurisprudencia: s.lawSubTab === 'jurisprudencia',
+      tabColors, tabTextColors, subTabBg, subTabFg,
+      setSubLegislacao: () => this.setState({ lawSubTab: 'legislacao' }),
+      setSubJurisprudencia: () => this.setState({ lawSubTab: 'jurisprudencia' }),
+      tabVisao: () => this.setState({ activeTab: 'visao' }),
+      tabDocumentos: () => this.setState({ activeTab: 'documentos' }),
+      tabLei: () => this.setState({ activeTab: 'lei' }),
+      tabTimeline: () => this.setState({ activeTab: 'timeline' }),
+      exportMenuOpen: s.exportMenuOpen,
+      toggleExportMenu: () => this.setState({ exportMenuOpen: !s.exportMenuOpen }),
+      minutaOpen: s.minutaOpen,
+      openMinuta: () => this.setState({ minutaOpen: true }),
+      closeMinuta: () => this.setState({ minutaOpen: false }),
+      framing, files, timeline, chapters, jurisprudencia,
+      lawScrollRef: (el) => { this.lawScrollEl = el; },
+      showAnnotationToolbar: showToolbar,
+      annotRing: {
+        gold: s.annotColor === 'gold' ? '0 0 0 2px #fff, 0 0 0 4px var(--gold)' : 'none',
+        green: s.annotColor === 'green' ? '0 0 0 2px #fff, 0 0 0 4px var(--green)' : 'none',
+        red: s.annotColor === 'red' ? '0 0 0 2px #fff, 0 0 0 4px var(--red)' : 'none',
+      },
+      setAnnotGold: () => this.setState({ annotColor: 'gold' }),
+      setAnnotGreen: () => this.setState({ annotColor: 'green' }),
+      setAnnotRed: () => this.setState({ annotColor: 'red' }),
+      clause81, clause82,
+      hasAnnotations: annotationsList.length > 0,
+      hasNoAnnotations: annotationsList.length === 0,
+      annotationsList,
+      goToArt5xxii: () => this.goToLawItem('art5xxii', 'legislacao'),
+      goToArt170iii: () => this.goToLawItem('art170iii', 'legislacao'),
+      modeBg: { pergunta: s.chatMode === 'pergunta' ? 'var(--navy)' : 'transparent', situacao: s.chatMode === 'situacao' ? 'var(--navy)' : 'transparent' },
+      modeFg: { pergunta: s.chatMode === 'pergunta' ? '#fff' : 'var(--muted)', situacao: s.chatMode === 'situacao' ? '#fff' : 'var(--muted)' },
+      setModePergunta: () => this.setState({ chatMode: 'pergunta' }),
+      setModeSituacao: () => this.setState({ chatMode: 'situacao' }),
+      chatPlaceholder: s.chatMode === 'pergunta' ? 'Pergunte sobre legislação, jurisprudência ou o caso...' : 'Descreva a situação ou os fatos para obter o enquadramento legal...',
+      messages,
+      toggleHistory: () => this.setState({ historyOpen: !s.historyOpen }),
+      historyOpen: s.historyOpen,
+      conversations,
+      hasResumedBanner: !!s.resumedConversation,
+      resumedConversation: s.resumedConversation || { date: '', firstQuestion: '' },
+      dismissResumed: () => this.setState({ resumedConversation: null }),
+      profileMenuOpen: s.profileMenuOpen,
+      toggleProfileMenu: () => this.setState({ profileMenuOpen: !s.profileMenuOpen }),
+    };
+  }
+}
+
+</script>
+</body>
+</html>

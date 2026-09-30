@@ -1,0 +1,131 @@
+"""Disposable integration smoke for hybrid retrieval, citations and case isolation.
+
+Start Compose with docker-compose.test-embeddings.yml and import/index the corpus first.
+The deterministic test vectors verify wiring only, never ranking quality.
+"""
+
+import argparse
+import json
+import secrets
+import subprocess
+from pathlib import Path
+from urllib.request import Request, urlopen
+
+from smoke_stage23 import BASE, call, expect, wait_version
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def compose(project, *args, input_data=None):
+    command = ["docker", "compose", "-p", project, "-f", "docker-compose.yml",
+               "-f", "docker-compose.test-embeddings.yml", *args]
+    result = subprocess.run(command, cwd=ROOT, input=input_data, capture_output=True, check=False)
+    if result.returncode:
+        raise AssertionError((args, result.stderr.decode(errors="replace")[-2000:]))
+    return result.stdout.decode(errors="replace")
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--project", required=True)
+    args = parser.parse_args()
+    password = "Stage45-" + secrets.token_urlsafe(18)
+    email = f"stage45-{secrets.token_hex(5)}@example.org"
+    compose(args.project, "run", "-T", "--rm", "admin", "create-user", "--email", email,
+            "--password-stdin", input_data=(password + "\n").encode())
+    token = expect(*call("/api/v1/auth/login", method="POST",
+                         payload={"email": email, "password": password}), 200)["access_token"]
+    user_id = expect(*call("/api/v1/auth/me", token=token), 200)["id"]
+    secret_case = expect(*call("/api/v1/cases", method="POST", token=token,
+                               payload={"title": "Sigiloso", "is_confidential": True}), 201)["id"]
+    normal_case = expect(*call("/api/v1/cases", method="POST", token=token,
+                               payload={"title": "Normal", "is_confidential": False}), 201)["id"]
+    listed = expect(*call("/api/v1/cases", token=token), 200)
+    assert all(item["is_owner"] for item in listed if item["id"] in {secret_case, normal_case})
+    marker = "marcadorjuridicounico" + secrets.token_hex(6)
+    source = f"O documento deste caso registra {marker} e a garantia de defesa constitucional."
+    uploaded = expect(*call(f"/api/v1/cases/{secret_case}/documents", method="POST", token=token,
+                            raw=source.encode(), headers={"Content-Type": "text/plain",
+                                                          "X-Filename": "prova.txt"}), 202)
+    assert wait_version(secret_case, uploaded["document_id"], uploaded["version_id"], token)["processing_status"] == "ready"
+    secret = expect(*call(f"/api/v1/cases/{secret_case}/chat", method="POST", token=token,
+                          payload={"question": f"O que consta sobre {marker} e defesa constitucional?",
+                                   "scope": "case"}), 200)
+    assert secret["status"] == "evidence_only" and secret["generator_status"] == "local_only", secret
+    assert any(marker in item["excerpt"] for item in secret["citations"]), secret
+    citation = secret["citations"][0]
+    assert citation["source_version_id"] == uploaded["version_id"]
+    assert citation["content_sha256"] and citation["chunk_id"]
+    assert citation["quoted_text"] == citation["excerpt"]
+    target = expect(*call(f"/api/v1/cases/{secret_case}/chat/citations/{citation['id']}", token=token), 200)
+    assert target == citation
+    assert expect(*call(f"/api/v1/cases/{secret_case}/chat", token=token), 200)[0]["id"] == secret["id"]
+    expect(*call(f"/api/v1/cases/{secret_case}/chat/{secret['id']}/feedback", method="POST",
+                 token=token, payload={"vote": "useful"}), 201)
+    other = expect(*call(f"/api/v1/cases/{normal_case}/chat", method="POST", token=token,
+                         payload={"question": f"O que consta sobre {marker}?", "scope": "case"}), 200)
+    assert other["status"] == "insufficient_basis" and not other["citations"], other
+    assert isinstance(other["nearest_topics"], list)
+    assert expect(*call(f"/api/v1/cases/{normal_case}/chat", token=token), 200)[0]["id"] == other["id"]
+    expect(*call(f"/api/v1/cases/{normal_case}/chat/{other['id']}/feedback", method="POST",
+                 token=token, payload={"vote": "not_useful"}), 201)
+    expect(*call(f"/api/v1/cases/{normal_case}/chat/citations/{citation['id']}", token=token), 404)
+    public = expect(*call(f"/api/v1/cases/{normal_case}/chat", method="POST", token=token,
+                          payload={"question": "dignidade da pessoa humana", "scope": "public"}), 200)
+    assert public["status"] == "evidence_only" and public["generator_status"] == "unconfigured", public
+    stream_request = Request(BASE + f"/api/v1/cases/{normal_case}/chat/stream",
+                             data=json.dumps({"question": "dignidade da pessoa humana", "scope": "public"}).encode(),
+                             headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"},
+                             method="POST")
+    with urlopen(stream_request, timeout=25) as stream:
+        events = stream.read().decode()
+    assert events.index("event: progress") < events.index("event: result")
+    assert "event: answer_chunk" not in events
+    situation = expect(*call(f"/api/v1/cases/{normal_case}/chat", method="POST", token=token,
+                             payload={"question": "Uma pessoa invoca a dignidade da pessoa humana",
+                                      "scope": "public", "mode": "situacao"}), 200)
+    assert situation["mode"] == "situacao" and situation["status"] == "evidence_only", situation
+    assert expect(*call(f"/api/v1/cases/{normal_case}/auditoria", token=token), 200)
+    cf = next(item for item in public["citations"] if item["source_type"] == "legislation")
+    version = expect(*call(f"/api/v1/corpus/versions/{cf['source_version_id']}"), 200)
+    assert version["source_version_id"] == int(cf["source_version_id"])
+    assert version["article_ref"] == cf["article_ref"]
+    spy = """import sys
+from uuid import UUID
+import nomos.api.chat as chat
+from nomos.security.context import RequestContext
+calls=[]
+chat.hosted_claims=lambda *args,**kwargs: calls.append(args) or []
+result=chat._ask(UUID(sys.argv[1]),chat.Ask(question='defesa constitucional',scope='case'),
+                 RequestContext(UUID(sys.argv[2]),UUID(int=0)))
+assert result['confidential'] and result['generator_status']=='local_only' and not calls
+print('zero hosted calls in confidential mode')
+"""
+    assert "zero hosted calls" in compose(args.project, "exec", "-T", "api", "python", "-c",
+                                         spy, secret_case, user_id)
+    generated = """import sys
+import os
+from uuid import UUID
+import nomos.api.chat as chat
+from nomos.security.context import RequestContext
+os.environ['NOMOS_HOSTED_EGRESS_APPROVED']='true'
+def fake(question,evidence,policy):
+ policy.authorize()
+ item=evidence[0]
+ return [{'evidence_id':item.id,'quote':item.text[:60]},
+         {'evidence_id':item.id,'quote':'Afirmação inventada sem apoio na fonte.'}]
+chat.hosted_claims=fake
+result=chat._ask(UUID(sys.argv[1]),chat.Ask(question='dignidade da pessoa humana',scope='public'),
+                 RequestContext(UUID(sys.argv[2]),UUID(int=0)))
+assert result['status']=='answered' and len(result['claims'])==1
+assert result['claims'][0]['citation_id'] in {item['id'] for item in result['citations']}
+print('only verified claim persisted')
+"""
+    assert "only verified claim" in compose(args.project, "exec", "-T", "api", "python", "-c",
+                                            generated, normal_case, user_id)
+    print("Stage 4/5 smoke passed: vector retrieval, citations, history, feedback, isolation, egress")
+
+
+if __name__ == "__main__":
+    main()

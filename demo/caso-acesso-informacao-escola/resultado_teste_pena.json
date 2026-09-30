@@ -1,0 +1,146 @@
+{
+  "question": "Qual a pena neste caso?",
+  "result": {
+    "id": "01fb56d6-9a59-4304-a616-a5b24c200bd7",
+    "status": "answered",
+    "scope": "all",
+    "mode": "pergunta",
+    "nearest_topics": [],
+    "claims": [
+      {
+        "text": "A associação relata que a inscrição de uma aluna foi recusada durante o atendimento presencial após menção à sua cor, embora os fatos e a motivação ainda não tenham sido apurados e nenhuma pessoa seja apontada como autora de crime.",
+        "kind": "fact",
+        "citation_id": "907a44c5-7474-4766-a210-4c3165706999",
+        "citation_ids": [
+          "907a44c5-7474-4766-a210-4c3165706999"
+        ],
+        "supports": [
+          {
+            "citation_id": "907a44c5-7474-4766-a210-4c3165706999",
+            "quote": "A associação também relata uma denúncia recebida de responsáveis: em 8 de setembro de 2026, a inscrição de uma aluna na escola teria sido recusada no atendimento presencial após referência à sua cor."
+          }
+        ]
+      },
+      {
+        "text": "A Constituição Federal estabelece que a prática do racismo constitui crime inafiançável e imprescritível, sujeito à pena de reclusão, nos termos da lei.",
+        "kind": "law",
+        "citation_id": "b6767099-6294-4a7a-b749-dab0b3dfa2b4",
+        "citation_ids": [
+          "b6767099-6294-4a7a-b749-dab0b3dfa2b4"
+        ],
+        "supports": [
+          {
+            "citation_id": "b6767099-6294-4a7a-b749-dab0b3dfa2b4",
+            "quote": "XLI - a lei punirá qualquer discriminação atentatória dos direitos e liberdades fundamentais;\nXLII - a prática do racismo constitui crime inafiançável e imprescritível, sujeito à pena de reclusão, nos termos da lei;\nXLIII - a lei considerará crimes inafiançáveis e insuscetíveis de graça ou anistia a prática da tortura , o tráfico ilícito de entorpecentes e drogas afins, o terrorismo e os definidos como crimes hediondos, por eles respondendo os mandantes, os executores e os que, podendo evitá-los, se omitirem; (Regulamento)"
+          }
+        ]
+      },
+      {
+        "text": "O relato aponta uma possível conduta discriminatória com base na cor, que, se comprovada, enquadrar-se-ia na prática de racismo sujeita à pena de reclusão conforme a norma constitucional, diferenciando-se da denúncia inicial, que ainda carece de apuração de fatos, motivação e autoria.",
+        "kind": "analysis",
+        "citation_id": "907a44c5-7474-4766-a210-4c3165706999",
+        "citation_ids": [
+          "907a44c5-7474-4766-a210-4c3165706999",
+          "b6767099-6294-4a7a-b749-dab0b3dfa2b4"
+        ],
+        "supports": [
+          {
+            "citation_id": "907a44c5-7474-4766-a210-4c3165706999",
+            "quote": "O relato sugere possível discriminação racial, mas os fatos e a motivação ainda não foram apurados; nenhuma pessoa é apontada como autora de crime."
+          },
+          {
+            "citation_id": "b6767099-6294-4a7a-b749-dab0b3dfa2b4",
+            "quote": "XLI - a lei punirá qualquer discriminação atentatória dos direitos e liberdades fundamentais;\nXLII - a prática do racismo constitui crime inafiançável e imprescritível, sujeito à pena de reclusão, nos termos da lei;\nXLIII - a lei considerará crimes inafiançáveis e insuscetíveis de graça ou anistia a prática da tortura , o tráfico ilícito de entorpecentes e drogas afins, o terrorismo e os definidos como crimes hediondos, por eles respondendo os mandantes, os executores e os que, podendo evitá-los, se omitirem; (Regulamento)"
+          }
+        ]
+      }
+    ],
+    "citations": [
+      {
+        "id": "400b5444-cec6-4427-a871-da1d8ef2573b",
+        "chunk_id": "07435765-6a78-40cd-a0d8-e1183e8f2991",
+        "source_type": "case_document",
+        "source_version_id": "551124ca-eaa6-41e5-819e-9be847b2b7a7",
+        "content_sha256": "2a35214c37b6bffcc983a2dc78a4dad1a4c9a36ca7724fc5482ce86b7c86685f",
+        "excerpt": "FICTÍCIO — MATERIAL EXCLUSIVO PARA DEMONSTRAÇÃO DO MVP NOMOS\nResposta ao pedido de informação\nMunicípio fictício de Vila Serena • Secretaria Municipal de Educação\nOfício fictício 027/2026 • 18 de setembro de 2026\nÀ Associação Comunitária Caminhos Abertos\nEm resposta ao pedido PED-2026-041, informamos que o relatório de vistoria de\nacessibilidade da Escola Municipal Estrela do Vale foi concluído em 2 de setembro de\n2026.\nO documento foi classificado pela unidade administrativa como “material de uso\ninterno”. Por essa razão, a cópia integral do relatório não será fornecida neste\nmomento. A decisão não indica hipótese legal específica de sigilo nem prazo para\neventual disponibilização.\nQuanto às providências, a entrada principal e os sanitários serão avaliados em\nreunião técnica ainda sem data definida. Não há cronograma de obras aprovado\nnesta resposta.\nTambém recebemos a denúncia de possível racismo: a inscrição de uma aluna teria\nsido recusada na escola por motivo de cor. O registro do atendimento e a possível\ndiscriminação racial foram encaminhados para apuração. Ainda não há conclusão\nque confirme a recusa, identifique responsável ou estabeleça a ocorrência de crime.\nA pergunta sobre a pena para eventual racismo foi registrada. Esta resposta\nadministrativa não fixa pena nem informa duração de reclusão; o enquadramento\ndepende da apuração dos fatos e da legislação aplicável.\nCoordenação Administrativa — identificação fictícia, sem assinatura válida",
+        "quoted_text": "FICTÍCIO — MATERIAL EXCLUSIVO PARA DEMONSTRAÇÃO DO MVP NOMOS\nResposta ao pedido de informação\nMunicípio fictício de Vila Serena • Secretaria Municipal de Educação\nOfício fictício 027/2026 • 18 de setembro de 2026\nÀ Associação Comunitária Caminhos Abertos\nEm resposta ao pedido PED-2026-041, informamos que o relatório de vistoria de\nacessibilidade da Escola Municipal Estrela do Vale foi concluído em 2 de setembro de\n2026.\nO documento foi classificado pela unidade administrativa como “material de uso\ninterno”. Por essa razão, a cópia integral do relatório não será fornecida neste\nmomento. A decisão não indica hipótese legal específica de sigilo nem prazo para\neventual disponibilização.\nQuanto às providências, a entrada principal e os sanitários serão avaliados em\nreunião técnica ainda sem data definida. Não há cronograma de obras aprovado\nnesta resposta.\nTambém recebemos a denúncia de possível racismo: a inscrição de uma aluna teria\nsido recusada na escola por motivo de cor. O registro do atendimento e a possível\ndiscriminação racial foram encaminhados para apuração. Ainda não há conclusão\nque confirme a recusa, identifique responsável ou estabeleça a ocorrência de crime.\nA pergunta sobre a pena para eventual racismo foi registrada. Esta resposta\nadministrativa não fixa pena nem informa duração de reclusão; o enquadramento\ndepende da apuração dos fatos e da legislação aplicável.\nCoordenação Administrativa — identificação fictícia, sem assinatura válida",
+        "label": "02_resposta_da_secretaria.pdf, p. 1",
+        "norm": null,
+        "article_ref": null,
+        "urn": null,
+        "source_url": null,
+        "document_id": "57af6c5d-f383-487f-9e44-23a97b70babc",
+        "document_version_id": "551124ca-eaa6-41e5-819e-9be847b2b7a7",
+        "page_no": 1,
+        "temporal_status": "versao_do_documento"
+      },
+      {
+        "id": "907a44c5-7474-4766-a210-4c3165706999",
+        "chunk_id": "b8abc014-d6d9-4c23-8dcb-8e21b45dd4f9",
+        "source_type": "case_document",
+        "source_version_id": "f4ef429c-455c-43d1-b70f-e2548b7867d9",
+        "content_sha256": "66dbd5293138704531b4f545b0023234a6f5c58dd581cf907cfa30d2c4f9fc4c",
+        "excerpt": "FICTÍCIO — MATERIAL EXCLUSIVO PARA DEMONSTRAÇÃO DO MVP NOMOS\nREQUERIMENTO DE INFORMAÇÃO E APURAÇÃO\nVila Serena, 10 de setembro de 2026\nÀ Secretaria Municipal de Educação de Vila Serena\nA Associação Comunitária Caminhos Abertos solicita cópia integral do relatório de vistoria de acessibilidade da Escola Municipal Estrela do Vale, realizado em agosto de 2026, bem como informação sobre as providências previstas para a entrada principal e os sanitários da escola.\nO pedido trata de documento administrativo e de medidas referentes a um prédio escolar público. A associação solicita resposta por escrito e indicação expressa de eventual fundamento para restringir o acesso ao relatório.\nA associação também relata uma denúncia recebida de responsáveis: em 8 de setembro de 2026, a inscrição de uma aluna na escola teria sido recusada no atendimento presencial após referência à sua cor. O relato sugere possível discriminação racial, mas os fatos e a motivação ainda não foram apurados; nenhuma pessoa é apontada como autora de crime.\nA associação pede o registro do atendimento e a apuração da possível recusa de matrícula. Pergunta qual pena a Constituição prevê para eventual crime de racismo, caso a discriminação racial seja confirmada, sem antecipar conclusão sobre responsabilidade.\nReferência interna fictícia: PED-2026-041.\nAssociação Comunitária Caminhos Abertos\nEntidade e pedido inteiramente fictícios; não há assinatura válida.",
+        "quoted_text": "FICTÍCIO — MATERIAL EXCLUSIVO PARA DEMONSTRAÇÃO DO MVP NOMOS\nREQUERIMENTO DE INFORMAÇÃO E APURAÇÃO\nVila Serena, 10 de setembro de 2026\nÀ Secretaria Municipal de Educação de Vila Serena\nA Associação Comunitária Caminhos Abertos solicita cópia integral do relatório de vistoria de acessibilidade da Escola Municipal Estrela do Vale, realizado em agosto de 2026, bem como informação sobre as providências previstas para a entrada principal e os sanitários da escola.\nO pedido trata de documento administrativo e de medidas referentes a um prédio escolar público. A associação solicita resposta por escrito e indicação expressa de eventual fundamento para restringir o acesso ao relatório.\nA associação também relata uma denúncia recebida de responsáveis: em 8 de setembro de 2026, a inscrição de uma aluna na escola teria sido recusada no atendimento presencial após referência à sua cor. O relato sugere possível discriminação racial, mas os fatos e a motivação ainda não foram apurados; nenhuma pessoa é apontada como autora de crime.\nA associação pede o registro do atendimento e a apuração da possível recusa de matrícula. Pergunta qual pena a Constituição prevê para eventual crime de racismo, caso a discriminação racial seja confirmada, sem antecipar conclusão sobre responsabilidade.\nReferência interna fictícia: PED-2026-041.\nAssociação Comunitária Caminhos Abertos\nEntidade e pedido inteiramente fictícios; não há assinatura válida.",
+        "label": "01_requerimento_de_informacao.txt, p. 1",
+        "norm": null,
+        "article_ref": null,
+        "urn": null,
+        "source_url": null,
+        "document_id": "d0d6c805-ad14-494c-ad2f-478b65c25d1e",
+        "document_version_id": "f4ef429c-455c-43d1-b70f-e2548b7867d9",
+        "page_no": 1,
+        "temporal_status": "versao_do_documento"
+      },
+      {
+        "id": "8d4aa0bc-48d9-497d-aadf-af979073c19a",
+        "chunk_id": "23070050-2bdd-4f6c-99cb-de26b860e214",
+        "source_type": "case_document",
+        "source_version_id": "57de9341-7fa0-4e28-ac9f-4e97e05cc123",
+        "content_sha256": "121ab1a5bb48dc0735a8a6ace28f1ab5f1c8eded4f3f6945667be0552a43202f",
+        "excerpt": "FICTÍCIO — MATERIAL EXCLUSIVO PARA DEMONSTRAÇÃO DO MVP NOMOS\nCronologia do pedido de informação\nRegistro interno da Associação Comunitária Caminhos Abertos para organizar os fatos do caso fictício. As datas abaixo foram criadas apenas para demonstrar o fluxo de documentos e perguntas do MVP.\nEventos registrados\n10 de setembro de 2026 — A associação solicita o relatório de vistoria de acessibilidade da Escola Municipal Estrela do Vale e informações sobre entrada principal e sanitários.\n18 de setembro de 2026 — A Secretaria Municipal de Educação responde que o relatório foi concluído em 2 de setembro de 2026, mas recusa a cópia integral por considerá-lo material de uso interno.\n18 de setembro de 2026 — A resposta não informa fundamento legal específico para sigilo, não fixa prazo para entrega do relatório e não apresenta cronograma de obras aprovado.\n22 de setembro de 2026 — A associação registra a necessidade de examinar a negativa de acesso à informação e a publicidade administrativa à luz da Constituição Federal.\nPontos para consulta no MVP\nVerificar o direito de receber informações dos órgãos públicos e o princípio da publicidade administrativa. Conferir os trechos da Constituição citados antes de qualquer uso fora da demonstração.\nEste registro não é uma petição, parecer ou documento oficial.",
+        "quoted_text": "FICTÍCIO — MATERIAL EXCLUSIVO PARA DEMONSTRAÇÃO DO MVP NOMOS\nCronologia do pedido de informação\nRegistro interno da Associação Comunitária Caminhos Abertos para organizar os fatos do caso fictício. As datas abaixo foram criadas apenas para demonstrar o fluxo de documentos e perguntas do MVP.\nEventos registrados\n10 de setembro de 2026 — A associação solicita o relatório de vistoria de acessibilidade da Escola Municipal Estrela do Vale e informações sobre entrada principal e sanitários.\n18 de setembro de 2026 — A Secretaria Municipal de Educação responde que o relatório foi concluído em 2 de setembro de 2026, mas recusa a cópia integral por considerá-lo material de uso interno.\n18 de setembro de 2026 — A resposta não informa fundamento legal específico para sigilo, não fixa prazo para entrega do relatório e não apresenta cronograma de obras aprovado.\n22 de setembro de 2026 — A associação registra a necessidade de examinar a negativa de acesso à informação e a publicidade administrativa à luz da Constituição Federal.\nPontos para consulta no MVP\nVerificar o direito de receber informações dos órgãos públicos e o princípio da publicidade administrativa. Conferir os trechos da Constituição citados antes de qualquer uso fora da demonstração.\nEste registro não é uma petição, parecer ou documento oficial.",
+        "label": "03_cronologia_do_pedido.docx, p. 1",
+        "norm": null,
+        "article_ref": null,
+        "urn": null,
+        "source_url": null,
+        "document_id": "2fff64a4-1b3c-4ccf-9f77-9659bc7d8f27",
+        "document_version_id": "57de9341-7fa0-4e28-ac9f-4e97e05cc123",
+        "page_no": 1,
+        "temporal_status": "versao_do_documento"
+      },
+      {
+        "id": "b6767099-6294-4a7a-b749-dab0b3dfa2b4",
+        "chunk_id": "232d7298-de59-5ebf-bd2a-75595bcb54f6",
+        "source_type": "legislation",
+        "source_version_id": "5",
+        "content_sha256": "f8bd1be81dd049d5f1507444b6d0c7ca5de88d94f5aa3e52cd764899fb26cde5",
+        "excerpt": "CF/1988, Art. 5 — Constituição Federal › TÍTULO II › CAPÍTULO I\nXXXV - a lei não excluirá da apreciação do Poder Judiciário lesão ou ameaça a direito;\nXXXVI - a lei não prejudicará o direito adquirido, o ato jurídico perfeito e a coisa julgada;\nXXXVII - não haverá juízo ou tribunal de exceção;\nXXXVIII - é reconhecida a instituição do júri, com a organização que lhe der a lei, assegurados:\na) a plenitude de defesa;\nb) o sigilo das votações;\nc) a soberania dos veredictos;\nd) a competência para o julgamento dos crimes dolosos contra a vida;\nXXXIX - não há crime sem lei anterior que o defina, nem pena sem prévia cominação legal;\nXL - a lei penal não retroagirá, salvo para beneficiar o réu;\nXLI - a lei punirá qualquer discriminação atentatória dos direitos e liberdades fundamentais;\nXLII - a prática do racismo constitui crime inafiançável e imprescritível, sujeito à pena de reclusão, nos termos da lei;\nXLIII - a lei considerará crimes inafiançáveis e insuscetíveis de graça ou anistia a prática da tortura , o tráfico ilícito de entorpecentes e drogas afins, o terrorismo e os definidos como crimes hediondos, por eles respondendo os mandantes, os executores e os que, podendo evitá-los, se omitirem; (Regulamento)",
+        "quoted_text": "CF/1988, Art. 5 — Constituição Federal › TÍTULO II › CAPÍTULO I\nXXXV - a lei não excluirá da apreciação do Poder Judiciário lesão ou ameaça a direito;\nXXXVI - a lei não prejudicará o direito adquirido, o ato jurídico perfeito e a coisa julgada;\nXXXVII - não haverá juízo ou tribunal de exceção;\nXXXVIII - é reconhecida a instituição do júri, com a organização que lhe der a lei, assegurados:\na) a plenitude de defesa;\nb) o sigilo das votações;\nc) a soberania dos veredictos;\nd) a competência para o julgamento dos crimes dolosos contra a vida;\nXXXIX - não há crime sem lei anterior que o defina, nem pena sem prévia cominação legal;\nXL - a lei penal não retroagirá, salvo para beneficiar o réu;\nXLI - a lei punirá qualquer discriminação atentatória dos direitos e liberdades fundamentais;\nXLII - a prática do racismo constitui crime inafiançável e imprescritível, sujeito à pena de reclusão, nos termos da lei;\nXLIII - a lei considerará crimes inafiançáveis e insuscetíveis de graça ou anistia a prática da tortura , o tráfico ilícito de entorpecentes e drogas afins, o terrorismo e os definidos como crimes hediondos, por eles respondendo os mandantes, os executores e os que, podendo evitá-los, se omitirem; (Regulamento)",
+        "label": "CF/1988, Art. 5",
+        "norm": "cf",
+        "article_ref": "5",
+        "urn": "urn:lex:br:federal:constituicao:1988-10-05;1988!art5",
+        "source_url": "https://www.planalto.gov.br/ccivil_03/constituicao/constituicao.htm",
+        "document_id": null,
+        "document_version_id": null,
+        "page_no": null,
+        "temporal_status": "texto_consolidado_sem_validacao_de_vigencia"
+      }
+    ],
+    "retrieval": {
+      "counts": {
+        "case_document": 3,
+        "legislation": 1
+      },
+      "embedding_model": "intfloat/multilingual-e5-small",
+      "embedding_revision": "614241f622f53c4eeff9890bdc4f31cfecc418b3",
+      "coverage": 0.46153846153846156,
+      "contextual_case": true
+    },
+    "generator_status": "validated",
+    "confidential": false,
+    "notice": "A vigência em data específica não foi validada para o texto consolidado."
+  }
+}

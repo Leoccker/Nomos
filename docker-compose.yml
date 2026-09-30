@@ -1,0 +1,162 @@
+services:
+  db:
+    image: pgvector/pgvector:0.8.6-pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: nomos
+      POSTGRES_USER: nomos_admin
+      POSTGRES_PASSWORD: ${NOMOS_DB_PASSWORD:?Set NOMOS_DB_PASSWORD in .env}
+      NOMOS_APP_PASSWORD: ${NOMOS_APP_PASSWORD:?Set NOMOS_APP_PASSWORD in .env}
+      NOMOS_AUTH_PASSWORD: ${NOMOS_AUTH_PASSWORD:?Set NOMOS_AUTH_PASSWORD in .env}
+      NOMOS_WORKER_PASSWORD: ${NOMOS_WORKER_PASSWORD:?Set NOMOS_WORKER_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./backend/docker/init-app-role.sh:/docker-entrypoint-initdb.d/10-app-role.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U nomos_admin -d nomos"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  migrate:
+    build:
+      context: ./backend
+      target: base
+    environment:
+      DATABASE_URL: postgresql+psycopg://nomos_admin:${NOMOS_DB_PASSWORD:?Set NOMOS_DB_PASSWORD in .env}@db:5432/nomos
+      NOMOS_APP_PASSWORD: ${NOMOS_APP_PASSWORD:?Set NOMOS_APP_PASSWORD in .env}
+      NOMOS_AUTH_PASSWORD: ${NOMOS_AUTH_PASSWORD:?Set NOMOS_AUTH_PASSWORD in .env}
+      NOMOS_WORKER_PASSWORD: ${NOMOS_WORKER_PASSWORD:?Set NOMOS_WORKER_PASSWORD in .env}
+    command: ["sh", "-c", "python -m nomos.security.ensure_roles && alembic upgrade head"]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    build:
+      context: ./backend
+      target: base
+    environment:
+      DATABASE_URL: postgresql+psycopg://nomos_app:${NOMOS_APP_PASSWORD:?Set NOMOS_APP_PASSWORD in .env}@db:5432/nomos
+      AUTH_DATABASE_URL: postgresql+psycopg://nomos_auth:${NOMOS_AUTH_PASSWORD:?Set NOMOS_AUTH_PASSWORD in .env}@db:5432/nomos
+      NOMOS_DATA_KEY: ${NOMOS_DATA_KEY:?Set NOMOS_DATA_KEY in .env}
+      NOMOS_BLOB_ROOT: /app/private_blobs
+      NOMOS_LEDGER_PATH: /app/deletion_ledger/deletions.log
+      NOMOS_EMBEDDING_URL: http://embeddings:8001
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      NOMOS_LLM_PROVIDER: ${NOMOS_LLM_PROVIDER:-}
+      NOMOS_LLM_MODEL: ${NOMOS_LLM_MODEL:-}
+      NOMOS_HOSTED_EGRESS_APPROVED: ${NOMOS_HOSTED_EGRESS_APPROVED:-false}
+      NOMOS_COVERAGE_THRESHOLD: ${NOMOS_COVERAGE_THRESHOLD:-0.60}
+    volumes:
+      - private_blobs:/app/private_blobs
+      - deletion_ledger:/app/deletion_ledger
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      reconcile:
+        condition: service_completed_successfully
+
+  reconcile:
+    build:
+      context: ./backend
+      target: base
+    environment:
+      DATABASE_URL: postgresql+psycopg://nomos_admin:${NOMOS_DB_PASSWORD:?Set NOMOS_DB_PASSWORD in .env}@db:5432/nomos
+      NOMOS_LEDGER_PATH: /app/deletion_ledger/deletions.log
+      NOMOS_BLOB_ROOT: /app/private_blobs
+    volumes:
+      - deletion_ledger:/app/deletion_ledger:ro
+      - private_blobs:/app/private_blobs
+    command: ["python", "-m", "nomos.security.reconcile"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  worker:
+    build:
+      context: ./backend
+      target: worker
+    environment:
+      WORKER_DATABASE_URL: postgresql+psycopg://nomos_worker:${NOMOS_WORKER_PASSWORD:?Set NOMOS_WORKER_PASSWORD in .env}@db:5432/nomos
+      NOMOS_DATA_KEY: ${NOMOS_DATA_KEY:?Set NOMOS_DATA_KEY in .env}
+      NOMOS_BLOB_ROOT: /app/private_blobs
+    volumes:
+      - private_blobs:/app/private_blobs:ro
+    depends_on:
+      reconcile:
+        condition: service_completed_successfully
+
+  embeddings:
+    profiles: ["semantic"]
+    build:
+      context: ./backend
+      target: embeddings
+    environment:
+      HF_HOME: /models
+      NOMOS_EMBEDDING_REVISION: ${NOMOS_EMBEDDING_REVISION:-main}
+    volumes:
+      - embedding_cache:/models
+
+  index-public:
+    profiles: ["tools"]
+    build:
+      context: ./backend
+      target: base
+    environment:
+      DATABASE_URL: postgresql+psycopg://nomos_admin:${NOMOS_DB_PASSWORD:?Set NOMOS_DB_PASSWORD in .env}@db:5432/nomos
+      NOMOS_EMBEDDING_URL: http://embeddings:8001
+    command: ["python", "-m", "nomos.retrieval.index_corpus"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      embeddings:
+        condition: service_started
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "127.0.0.1:5173:5173"
+    depends_on:
+      api:
+        condition: service_started
+
+  ingest:
+    profiles: ["tools"]
+    build:
+      context: ./backend
+      target: base
+    environment:
+      DATABASE_URL: postgresql+psycopg://nomos_admin:${NOMOS_DB_PASSWORD:?Set NOMOS_DB_PASSWORD in .env}@db:5432/nomos
+    command:
+      - python
+      - -m
+      - nomos.ingestion.constitution_cli
+      - --manifest
+      - /app/data/manifests/constitution.json
+      - --source
+      - /app/data/raw/constituicao-c7ac5d4894a3f910700f5a0acd0c66c090233ca9008163d88a80da6e6b5464ff.htm
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  admin:
+    profiles: ["tools"]
+    build:
+      context: ./backend
+      target: base
+    environment:
+      DATABASE_URL: postgresql+psycopg://nomos_admin:${NOMOS_DB_PASSWORD:?Set NOMOS_DB_PASSWORD in .env}@db:5432/nomos
+    entrypoint: ["python", "-m", "nomos.security.admin"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+volumes:
+  postgres_data:
+  private_blobs:
+  deletion_ledger:
+  embedding_cache:

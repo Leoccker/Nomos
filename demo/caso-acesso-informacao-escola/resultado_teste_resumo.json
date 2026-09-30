@@ -1,0 +1,101 @@
+{
+  "question": "explique o caso",
+  "result": {
+    "id": "14fc5325-3b2f-4761-90b8-ff0c11bfc88c",
+    "status": "answered",
+    "scope": "all",
+    "mode": "pergunta",
+    "nearest_topics": [],
+    "claims": [
+      {
+        "text": "À Secretaria Municipal de Educação de Vila Serena\nA Associação Comunitária Caminhos Abertos solicita cópia integral do relatório de vistoria de acessibilidade da Escola Municipal Estrela do Vale, realizado em agosto de 2026, bem como informação sobre as providências previstas para a entrada principal e os sanitários da escola.",
+        "citation_id": "39bf8879-278d-44e9-9edd-2796bba33e51"
+      },
+      {
+        "text": "Em resposta ao pedido PED-2026-041, informamos que o relatório de vistoria de\nacessibilidade da Escola Municipal Estrela do Vale foi concluído em 2 de setembro de\n2026.",
+        "citation_id": "49c28fe0-76c8-4865-a45b-35cc7b6eaec3"
+      },
+      {
+        "text": "10 de setembro de 2026 — A associação solicita o relatório de vistoria de acessibilidade da Escola Municipal Estrela do Vale e informações sobre entrada principal e sanitários.",
+        "citation_id": "dfe613cd-add1-4207-b842-d5b7b6903610"
+      },
+      {
+        "text": "18 de setembro de 2026 — A resposta não informa fundamento legal específico para sigilo, não fixa prazo para entrega do relatório e não apresenta cronograma de obras aprovado.",
+        "citation_id": "dfe613cd-add1-4207-b842-d5b7b6903610"
+      },
+      {
+        "text": "22 de setembro de 2026 — A associação registra a necessidade de examinar a negativa de acesso à informação e a publicidade administrativa à luz da Constituição Federal.",
+        "citation_id": "dfe613cd-add1-4207-b842-d5b7b6903610"
+      }
+    ],
+    "citations": [
+      {
+        "id": "dfe613cd-add1-4207-b842-d5b7b6903610",
+        "chunk_id": "23070050-2bdd-4f6c-99cb-de26b860e214",
+        "source_type": "case_document",
+        "source_version_id": "57de9341-7fa0-4e28-ac9f-4e97e05cc123",
+        "content_sha256": "121ab1a5bb48dc0735a8a6ace28f1ab5f1c8eded4f3f6945667be0552a43202f",
+        "excerpt": "FICTÍCIO — MATERIAL EXCLUSIVO PARA DEMONSTRAÇÃO DO MVP NOMOS\nCronologia do pedido de informação\nRegistro interno da Associação Comunitária Caminhos Abertos para organizar os fatos do caso fictício. As datas abaixo foram criadas apenas para demonstrar o fluxo de documentos e perguntas do MVP.\nEventos registrados\n10 de setembro de 2026 — A associação solicita o relatório de vistoria de acessibilidade da Escola Municipal Estrela do Vale e informações sobre entrada principal e sanitários.\n18 de setembro de 2026 — A Secretaria Municipal de Educação responde que o relatório foi concluído em 2 de setembro de 2026, mas recusa a cópia integral por considerá-lo material de uso interno.\n18 de setembro de 2026 — A resposta não informa fundamento legal específico para sigilo, não fixa prazo para entrega do relatório e não apresenta cronograma de obras aprovado.\n22 de setembro de 2026 — A associação registra a necessidade de examinar a negativa de acesso à informação e a publicidade administrativa à luz da Constituição Federal.\nPontos para consulta no MVP\nVerificar o direito de receber informações dos órgãos públicos e o princípio da publicidade administrativa. Conferir os trechos da Constituição citados antes de qualquer uso fora da demonstração.\nEste registro não é uma petição, parecer ou documento oficial.",
+        "quoted_text": "FICTÍCIO — MATERIAL EXCLUSIVO PARA DEMONSTRAÇÃO DO MVP NOMOS\nCronologia do pedido de informação\nRegistro interno da Associação Comunitária Caminhos Abertos para organizar os fatos do caso fictício. As datas abaixo foram criadas apenas para demonstrar o fluxo de documentos e perguntas do MVP.\nEventos registrados\n10 de setembro de 2026 — A associação solicita o relatório de vistoria de acessibilidade da Escola Municipal Estrela do Vale e informações sobre entrada principal e sanitários.\n18 de setembro de 2026 — A Secretaria Municipal de Educação responde que o relatório foi concluído em 2 de setembro de 2026, mas recusa a cópia integral por considerá-lo material de uso interno.\n18 de setembro de 2026 — A resposta não informa fundamento legal específico para sigilo, não fixa prazo para entrega do relatório e não apresenta cronograma de obras aprovado.\n22 de setembro de 2026 — A associação registra a necessidade de examinar a negativa de acesso à informação e a publicidade administrativa à luz da Constituição Federal.\nPontos para consulta no MVP\nVerificar o direito de receber informações dos órgãos públicos e o princípio da publicidade administrativa. Conferir os trechos da Constituição citados antes de qualquer uso fora da demonstração.\nEste registro não é uma petição, parecer ou documento oficial.",
+        "label": "03_cronologia_do_pedido.docx, p. 1",
+        "norm": null,
+        "article_ref": null,
+        "urn": null,
+        "source_url": null,
+        "document_id": "2fff64a4-1b3c-4ccf-9f77-9659bc7d8f27",
+        "document_version_id": "57de9341-7fa0-4e28-ac9f-4e97e05cc123",
+        "page_no": 1,
+        "temporal_status": "versao_do_documento"
+      },
+      {
+        "id": "39bf8879-278d-44e9-9edd-2796bba33e51",
+        "chunk_id": "6a23e2a5-e632-4a88-8646-7f0c8837c33c",
+        "source_type": "case_document",
+        "source_version_id": "af594bbd-32c1-45a9-9d2c-7ae0965ee67a",
+        "content_sha256": "95540aa5f1bc51cf547adb92587b4ed42f1f823b15909055de80b6d277f94bf9",
+        "excerpt": "FICTÍCIO — MATERIAL EXCLUSIVO PARA DEMONSTRAÇÃO DO MVP NOMOS\nREQUERIMENTO DE INFORMAÇÃO\nVila Serena, 10 de setembro de 2026\nÀ Secretaria Municipal de Educação de Vila Serena\nA Associação Comunitária Caminhos Abertos solicita cópia integral do relatório de vistoria de acessibilidade da Escola Municipal Estrela do Vale, realizado em agosto de 2026, bem como informação sobre as providências previstas para a entrada principal e os sanitários da escola.\nO pedido trata de documento administrativo e de medidas referentes a um prédio escolar público. A associação solicita resposta por escrito e indicação expressa de eventual fundamento para restringir o acesso ao relatório.\nReferência interna fictícia: PED-2026-041.\nAssociação Comunitária Caminhos Abertos\nEntidade e pedido inteiramente fictícios; não há assinatura válida.",
+        "quoted_text": "FICTÍCIO — MATERIAL EXCLUSIVO PARA DEMONSTRAÇÃO DO MVP NOMOS\nREQUERIMENTO DE INFORMAÇÃO\nVila Serena, 10 de setembro de 2026\nÀ Secretaria Municipal de Educação de Vila Serena\nA Associação Comunitária Caminhos Abertos solicita cópia integral do relatório de vistoria de acessibilidade da Escola Municipal Estrela do Vale, realizado em agosto de 2026, bem como informação sobre as providências previstas para a entrada principal e os sanitários da escola.\nO pedido trata de documento administrativo e de medidas referentes a um prédio escolar público. A associação solicita resposta por escrito e indicação expressa de eventual fundamento para restringir o acesso ao relatório.\nReferência interna fictícia: PED-2026-041.\nAssociação Comunitária Caminhos Abertos\nEntidade e pedido inteiramente fictícios; não há assinatura válida.",
+        "label": "01_requerimento_de_informacao.txt, p. 1",
+        "norm": null,
+        "article_ref": null,
+        "urn": null,
+        "source_url": null,
+        "document_id": "d0d6c805-ad14-494c-ad2f-478b65c25d1e",
+        "document_version_id": "af594bbd-32c1-45a9-9d2c-7ae0965ee67a",
+        "page_no": 1,
+        "temporal_status": "versao_do_documento"
+      },
+      {
+        "id": "49c28fe0-76c8-4865-a45b-35cc7b6eaec3",
+        "chunk_id": "cc5da033-0ad7-4647-80a3-8d61c2313ea8",
+        "source_type": "case_document",
+        "source_version_id": "1b39fec1-36a6-4666-967d-594ea492641a",
+        "content_sha256": "eb2da51d66bed9dd095cd9024f757135a52f441e7c6a22fd298610ee31e48724",
+        "excerpt": "FICTÍCIO — MATERIAL EXCLUSIVO PARA DEMONSTRAÇÃO DO MVP NOMOS\nResposta ao pedido de informação\nMunicípio fictício de Vila Serena • Secretaria Municipal de Educação\nOfício fictício 027/2026 • 18 de setembro de 2026\nÀ Associação Comunitária Caminhos Abertos\nEm resposta ao pedido PED-2026-041, informamos que o relatório de vistoria de\nacessibilidade da Escola Municipal Estrela do Vale foi concluído em 2 de setembro de\n2026.\nO documento foi classificado pela unidade administrativa como “material de uso\ninterno”. Por essa razão, a cópia integral do relatório não será fornecida neste\nmomento. A decisão não indica hipótese legal específica de sigilo nem prazo para\neventual disponibilização.\nQuanto às providências, a entrada principal e os sanitários serão avaliados em reunião\ntécnica ainda sem data definida. Não há cronograma de obras aprovado nesta\nresposta.\nCoordenação Administrativa — identificação fictícia, sem assinatura válida",
+        "quoted_text": "FICTÍCIO — MATERIAL EXCLUSIVO PARA DEMONSTRAÇÃO DO MVP NOMOS\nResposta ao pedido de informação\nMunicípio fictício de Vila Serena • Secretaria Municipal de Educação\nOfício fictício 027/2026 • 18 de setembro de 2026\nÀ Associação Comunitária Caminhos Abertos\nEm resposta ao pedido PED-2026-041, informamos que o relatório de vistoria de\nacessibilidade da Escola Municipal Estrela do Vale foi concluído em 2 de setembro de\n2026.\nO documento foi classificado pela unidade administrativa como “material de uso\ninterno”. Por essa razão, a cópia integral do relatório não será fornecida neste\nmomento. A decisão não indica hipótese legal específica de sigilo nem prazo para\neventual disponibilização.\nQuanto às providências, a entrada principal e os sanitários serão avaliados em reunião\ntécnica ainda sem data definida. Não há cronograma de obras aprovado nesta\nresposta.\nCoordenação Administrativa — identificação fictícia, sem assinatura válida",
+        "label": "02_resposta_da_secretaria.pdf, p. 1",
+        "norm": null,
+        "article_ref": null,
+        "urn": null,
+        "source_url": null,
+        "document_id": "57af6c5d-f383-487f-9e44-23a97b70babc",
+        "document_version_id": "1b39fec1-36a6-4666-967d-594ea492641a",
+        "page_no": 1,
+        "temporal_status": "versao_do_documento"
+      }
+    ],
+    "retrieval": {
+      "counts": {
+        "legislation": 0,
+        "case_document": 3
+      },
+      "embedding_model": "intfloat/multilingual-e5-small",
+      "embedding_revision": "614241f622f53c4eeff9890bdc4f31cfecc418b3",
+      "coverage": 0.0,
+      "contextual_case": true
+    },
+    "generator_status": "extractive",
+    "confidential": false,
+    "notice": "A vigência em data específica não foi validada para o texto consolidado."
+  }
+}

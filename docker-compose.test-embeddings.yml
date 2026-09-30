@@ -1,0 +1,6 @@
+services:
+  embeddings:
+    build:
+      context: ./backend
+      target: base
+    command: ["uvicorn", "nomos.retrieval.fake_embeddings:app", "--host", "0.0.0.0", "--port", "8001"]

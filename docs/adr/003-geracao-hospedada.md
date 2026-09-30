@@ -1,0 +1,11 @@
+# ADR-003 — geração hospedada no modo normal
+
+**Status:** Gemini integrado como provedor provisório e ativado para casos normais em 27/09/2026; avaliação jurídica pendente.
+
+O modo normal usa `gemini-3.5-flash-lite` por meio de uma chamada REST à API Gemini em `generativelanguage.googleapis.com`. O modelo recebe a pergunta e até cinco fontes recuperadas, com opções de trechos literais, e pode produzir até 1.600 tokens em JSON. Para “explique o caso”, escreve em português, com suas palavras, partes sobre fatos, Constituição e análise inicial que relaciona os dois. Cada parte seleciona trechos de apoio. O servidor confere identificadores, trechos literais, tipos de fonte e números mencionados; essa validação estrutural não prova que a redação seja uma interpretação jurídica correta. Não há retentativas automáticas. A seleção do modelo privilegia o plano gratuito.
+
+O responsável autorizou o envio de perguntas e trechos de **casos não confidenciais** ao Gemini. A `EgressPolicy` continua bloqueando qualquer chamada hospedada para casos confidenciais. A ativação depende de `NOMOS_HOSTED_EGRESS_APPROVED=true`; apenas ter uma chave no `.env` não libera o envio. O plano gratuito [pode usar entradas e saídas para melhorar produtos do Google](https://ai.google.dev/gemini-api/docs/pricing), condição a revisar antes de usar documentos reais ou implantar o serviço.
+
+A primeira chave usada no contêiner retornou **HTTP 402**. O `.env` já continha outra chave; após recriar a API para carregá-la, uma única chamada com pergunta e evidência fictícias retornou uma citação que passou pela validação literal local. `NOMOS_HOSTED_EGRESS_APPROVED=true` foi então ativado para casos normais. Este ensaio comprova a integração técnica, não a qualidade jurídica das respostas. Para limitar consumo no plano gratuito, o adaptador faz uma chamada por pergunta, sem retentativas automáticas, com contexto e saída limitados.
+
+Em 27/09/2026, uma única consulta real “explique o caso” sobre o caso fictício de acesso a informação produziu cinco partes aceitas: dois fatos, duas explicações constitucionais e uma análise inicial. O resultado e as fontes usadas foram guardados em `demo/caso-acesso-informacao-escola/resultado_teste_narrativo.json`. Isso confirma o fluxo técnico e um exemplo de síntese; avaliação jurídica sistemática permanece pendente.

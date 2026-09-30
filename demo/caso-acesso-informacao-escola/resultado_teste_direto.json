@@ -1,0 +1,28 @@
+{
+  "question": "O documento foi classificado pela unidade administrativa como material de uso interno?",
+  "result": {
+    "id": "a6c1b150-3921-459e-b507-e63999352b7d",
+    "status": "insufficient_basis",
+    "scope": "case",
+    "mode": "pergunta",
+    "nearest_topics": [
+      "02_resposta_da_secretaria.pdf, p. 1",
+      "03_cronologia_do_pedido.docx, p. 1",
+      "01_requerimento_de_informacao.txt, p. 1"
+    ],
+    "claims": [],
+    "citations": [],
+    "retrieval": {
+      "counts": {
+        "legislation": 0,
+        "case_document": 3
+      },
+      "embedding_model": "intfloat/multilingual-e5-small",
+      "embedding_revision": "614241f622f53c4eeff9890bdc4f31cfecc418b3",
+      "coverage": 1.0
+    },
+    "generator_status": "no_supported_claims",
+    "confidential": false,
+    "notice": "A vigência em data específica não foi validada para o texto consolidado."
+  }
+}

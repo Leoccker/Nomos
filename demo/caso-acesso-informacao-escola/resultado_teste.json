@@ -1,0 +1,28 @@
+{
+  "question": "Por que a cópia integral do relatório de vistoria de acessibilidade não será fornecida?",
+  "result": {
+    "id": "cde82ca0-5741-4071-9f63-0bfac6163747",
+    "status": "insufficient_basis",
+    "scope": "case",
+    "mode": "pergunta",
+    "nearest_topics": [
+      "02_resposta_da_secretaria.pdf, p. 1",
+      "03_cronologia_do_pedido.docx, p. 1",
+      "01_requerimento_de_informacao.txt, p. 1"
+    ],
+    "claims": [],
+    "citations": [],
+    "retrieval": {
+      "counts": {
+        "legislation": 0,
+        "case_document": 3
+      },
+      "embedding_model": "intfloat/multilingual-e5-small",
+      "embedding_revision": "614241f622f53c4eeff9890bdc4f31cfecc418b3",
+      "coverage": 1.0
+    },
+    "generator_status": "no_supported_claims",
+    "confidential": false,
+    "notice": "A vigência em data específica não foi validada para o texto consolidado."
+  }
+}

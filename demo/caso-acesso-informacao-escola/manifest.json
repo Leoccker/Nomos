@@ -1,0 +1,32 @@
+{
+  "case_id": "6f6617fa-8ffc-46e0-925f-53549d0feaac",
+  "title": "Demonstração fictícia — acesso a relatório escolar",
+  "is_confidential": false,
+  "demo_email": "demo.nomos@example.org",
+  "documents": [
+    {
+      "filename": "01_requerimento_de_informacao.txt",
+      "document_id": "d0d6c805-ad14-494c-ad2f-478b65c25d1e",
+      "version_id": "f4ef429c-455c-43d1-b70f-e2548b7867d9",
+      "version_no": 2,
+      "processing_status": "ready",
+      "status": "ready"
+    },
+    {
+      "filename": "02_resposta_da_secretaria.pdf",
+      "document_id": "57af6c5d-f383-487f-9e44-23a97b70babc",
+      "version_id": "551124ca-eaa6-41e5-819e-9be847b2b7a7",
+      "version_no": 2,
+      "processing_status": "ready",
+      "status": "ready"
+    },
+    {
+      "filename": "03_cronologia_do_pedido.docx",
+      "document_id": "2fff64a4-1b3c-4ccf-9f77-9659bc7d8f27",
+      "version_id": "57de9341-7fa0-4e28-ac9f-4e97e05cc123",
+      "version_no": 1,
+      "processing_status": "ready",
+      "status": "ready"
+    }
+  ]
+}

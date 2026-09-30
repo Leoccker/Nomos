@@ -1,0 +1,13 @@
+# ADR-002 — embeddings locais do MVP
+
+**Status:** escolha provisória para o MVP em 24 de setembro de 2026. Reavaliar no conjunto ampliado antes do teste final.
+
+O índice CF/ADCT usa `intfloat/multilingual-e5-small` local, em CPU, com vetores de 384 dimensões. Consultas recebem o prefixo `query:` e trechos recebem `passage:`. A identidade do índice inclui modelo, revisão do snapshot e versão do chunker. O índice novo é ativado somente após todos os trechos serem gravados.
+
+O BGE-M3 foi iniciado no mesmo computador, mas a indexação em CPU avançou apenas 32 de 574 trechos na experiência inicial após vários minutos. Por isso, o E5 pequeno foi usado para viabilizar a primeira medição completa. Essa observação não é uma comparação controlada de qualidade entre modelos. O índice E5 concluído tem **761 trechos de 411 artigos consolidados** da CF/ADCT; os artigos revogados continuam navegáveis, mas não entram na recuperação padrão.
+
+No Intel Core i5-1135G7, 8 CPUs lógicas e 15 GiB de RAM, o conjunto exploratório de **6 consultas de desenvolvimento** obteve recall@8 de **6/6** após acrescentar busca lexical conjunta à fusão RRF. Latência da busca pública: mediana **557 ms**, p95 observado **761 ms**. O alvo provisório do plano é p95 menor que 500 ms, portanto ainda não foi atingido. Antes do ajuste, eram 5/6, mediana 140 ms e p95 228 ms. A partição separada de **6 exemplos de calibração** obteve 6/6 de classificação com limiar de cobertura lexical 0,60; o limiar 0,25 classificou 3/6. O valor 0,60 é um ponto inicial conservador, não uma estimativa estatisticamente robusta.
+
+Os 12 exemplos são pequenos e contêm frases próximas às fontes. Não foi aberto nem criado um conjunto de teste final nesta etapa. A avaliação do projeto completo exige perguntas anotadas por pessoa, variantes parafraseadas, documentos de caso, negativas difíceis, concorrência, memória e tempo de indexação. O E5 grande e o BGE-M3 continuam candidatos para uma comparação controlada quando houver orçamento de CPU/tempo; não há motivo medido para trocar pgvector agora.
+
+Em 25/09/2026, repetimos as seis buscas com E5 e índice aquecido: recall@8 **6/6**, mediana **384 ms**, p95 **810 ms**. Na mesma execução, a calibração classificou 6/6 com limiares 0,60 e 0,80. Em 15 solicitações por nível, a resposta local validada teve p95 **648 ms** com um cliente e **1250 ms** com cinco clientes; o primeiro evento SSE teve p95 19/33 ms, respectivamente. Todas as 30 respostas foram `evidence_only`; não há custo ou latência de gerador hospedado nesta medição. As perguntas repetidas e a amostra pequena não sustentam metas de produção. Detalhes: `docs/avaliacao-mvp.md`.
