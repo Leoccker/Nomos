@@ -130,7 +130,7 @@ export function Workspace({ token, onCorpus, onLogout }: { token: string; onCorp
   async function createCase(event: FormEvent) {
     event.preventDefault(); setBusy('case'); setError('')
     try {
-      const item = await request<Case>(token, '/api/v1/cases', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title, is_confidential: confidential }) })
+      const item = await request<Case>(token, '/api/v1/cases', { method: 'POST', ...json({ title, is_confidential: confidential }) })
       setCases(current => [item, ...current]); setDocuments([]); setMessages([]); setReader(null); setQuestion('')
       activeCase.current = item.id; setCaseId(item.id); setTitle(''); setCaseMenu(false); setShowNewCase(false); setMobileView('chat')
     } catch (cause) { setError((cause as Error).message) }

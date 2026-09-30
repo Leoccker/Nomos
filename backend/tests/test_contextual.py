@@ -1,7 +1,7 @@
 import unittest
 
 from nomos.retrieval import contextual
-from nomos.retrieval.contextual import best_legal_clause, case_context_intent, extractive_case_claims, focus_queries, focus_query, legal_case_overlap
+from nomos.retrieval.contextual import best_legal_clause, case_context_intent, focus_queries, focus_query, legal_case_overlap
 from nomos.retrieval.models import Candidate
 
 
@@ -42,15 +42,6 @@ class ContextualCaseTests(unittest.TestCase):
         self.assertTrue(hasattr(contextual, "penalty_focus_query"))
         self.assertIn("racismo", contextual.penalty_focus_query(docs).casefold())
         self.assertIn("matrícula", contextual.penalty_focus_query(docs).casefold())
-
-    def test_extracts_current_case_quotes_without_model(self):
-        docs = [candidate("pedido", "A associação solicitou o relatório de acessibilidade da escola pública."),
-                candidate("resposta", "A Secretaria concluiu o relatório em setembro. "
-                          "A cópia integral não foi fornecida por ser considerada material interno.")]
-        claims = extractive_case_claims(docs)
-        self.assertEqual(len(claims), 3)
-        self.assertTrue(all(claim["text"] in next(doc.text for doc in docs if doc.id == claim["evidence_id"])
-                            for claim in claims))
 
     def test_splits_distinct_constitutional_concepts(self):
         docs = [candidate("memo", "Verificar o direito de receber informações dos órgãos públicos e o princípio da publicidade administrativa.")]

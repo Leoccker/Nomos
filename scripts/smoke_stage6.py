@@ -6,7 +6,6 @@ external deletion ledger is deliberately excluded from that backup.
 
 import argparse
 from io import BytesIO
-import json
 import os
 from pathlib import Path
 import secrets
@@ -15,13 +14,12 @@ import subprocess
 import tarfile
 from tempfile import TemporaryDirectory
 import time
-from urllib.request import Request, urlopen
 from uuid import UUID
 
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
-from smoke_stage23 import BASE, call, expect, wait_version
+from smoke_stage23 import call, expect, wait_version
 
 ROOT = Path(__file__).resolve().parents[1]
 FILES = ("-f", "docker-compose.yml", "-f", "docker-compose.test-embeddings.yml")
@@ -155,9 +153,9 @@ print('hostile source did not become an answer')
         race_case = expect(*call("/api/v1/cases", method="POST", token=owner,
                                   payload={"title": "Job em andamento", "is_confidential": True}), 201)["id"]
         compose(project, "stop", "worker")
-        race = expect(*call(f"/api/v1/cases/{race_case}/documents", method="POST", token=owner,
-                            raw=b"Sentinela do job em andamento com direito de defesa.",
-                            headers={"Content-Type": "text/plain", "X-Filename": "lento.txt"}), 202)
+        expect(*call(f"/api/v1/cases/{race_case}/documents", method="POST", token=owner,
+                     raw=b"Sentinela do job em andamento com direito de defesa.",
+                     headers={"Content-Type": "text/plain", "X-Filename": "lento.txt"}), 202)
         slow_worker = """import os,time
 from sqlalchemy import create_engine
 import nomos.documents.worker as worker

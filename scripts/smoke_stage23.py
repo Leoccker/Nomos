@@ -7,7 +7,6 @@ Run from Projeto with Docker Engine running and a dedicated project name:
 import argparse
 from io import BytesIO
 import json
-import os
 from pathlib import Path
 import secrets
 import subprocess
@@ -204,7 +203,7 @@ for case in (first,second,first):
     expect(*call(f"/api/v1/cases/{a}", method="DELETE", token=alice), 204)
     expect(*call(f"/api/v1/cases/{a}", token=alice), 404)
     expect(*call(f"/api/v1/cases/{a}", method="DELETE", token=alice), 204)
-    assert expect(*call(f"/api/v1/cases", token=alice), 200)[0]["id"] == b
+    assert expect(*call("/api/v1/cases", token=alice), 200)[0]["id"] == b
     # Simulate a restored database row, then prove the external tombstone removes it.
     restore_probe = """from sqlalchemy import create_engine,text
 from uuid import UUID

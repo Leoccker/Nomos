@@ -19,4 +19,3 @@ class Candidate:
     document_version_id: str | None = None
     page_no: int | None = None
     score: float = 0.0
-    similarity: float = 0.0
