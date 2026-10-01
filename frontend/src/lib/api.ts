@@ -1,0 +1,73 @@
+import type { Article, Message, Norm } from './types'
+
+export async function readJson<T>(url: string, signal?: AbortSignal): Promise<T> {
+  const response = await fetch(url, { signal })
+  if (!response.ok) throw new Error(`Não foi possível consultar o corpus (HTTP ${response.status}).`)
+  return response.json() as Promise<T>
+}
+
+export async function loadArticles(norm: Norm, signal: AbortSignal): Promise<Article[]> {
+  const items: Article[] = []
+  for (let offset = 0; ; offset += 200) {
+    const page = await readJson<Article[]>(`/api/v1/corpus/articles?norm=${norm}&limit=200&offset=${offset}`, signal)
+    items.push(...page)
+    if (page.length < 200) return items
+  }
+}
+
+export async function request<T>(token: string, path: string, options: RequestInit = {}): Promise<T> {
+  const response = await fetch(path, { ...options, headers: { Authorization: `Bearer ${token}`, ...options.headers } })
+  if (!response.ok) {
+    const body = await response.json().catch(() => null) as { detail?: string } | null
+    throw new Error(typeof body?.detail === 'string' ? body.detail : `Falha na operação (HTTP ${response.status}).`)
+  }
+  return response.json() as Promise<T>
+}
+
+export const json = (value: unknown): RequestInit => ({ headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(value) })
+
+export async function login(email: string, password: string): Promise<string> {
+  const response = await fetch('/api/v1/auth/login', { method: 'POST', ...json({ email, password }) })
+  if (!response.ok) throw new Error('E-mail ou senha inválidos.')
+  return (await response.json() as { access_token: string }).access_token
+}
+
+export function logout(token: string) {
+  fetch('/api/v1/auth/logout', { method: 'POST', headers: { Authorization: `Bearer ${token}` } }).catch(() => undefined)
+}
+
+export async function streamQuestion(token: string, caseId: string, payload: unknown, onProgress: (phase: string) => void): Promise<Omit<Message, 'question'>> {
+  const response = await fetch(`/api/v1/cases/${caseId}/chat/stream`, {
+    method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+  })
+  if (!response.ok || !response.body) throw new Error(`Falha na consulta (HTTP ${response.status}).`)
+  const reader = response.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  let result: Omit<Message, 'question'> | null = null
+  while (true) {
+    const chunk = await reader.read()
+    buffer += decoder.decode(chunk.value || new Uint8Array(), { stream: !chunk.done })
+    let end = buffer.indexOf('\n\n')
+    while (end >= 0) {
+      const block = buffer.slice(0, end)
+      buffer = buffer.slice(end + 2)
+      const event = block.match(/^event: (.+)$/m)?.[1]
+      const data = block.match(/^data: (.+)$/m)?.[1]
+      if (data && event === 'progress') onProgress((JSON.parse(data) as { phase: string }).phase)
+      if (data && event === 'result') result = JSON.parse(data) as Omit<Message, 'question'>
+      if (data && event === 'error') throw new Error((JSON.parse(data) as { detail: string }).detail)
+      end = buffer.indexOf('\n\n')
+    }
+    if (chunk.done) break
+  }
+  if (!result) throw new Error('A consulta terminou sem resposta verificável.')
+  return result
+}
+
+const mediaTypes: Record<string, string> = {
+  pdf: 'application/pdf',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  txt: 'text/plain',
+}
+export const mediaType = (name: string): string | null => mediaTypes[name.split('.').pop()?.toLowerCase() ?? ''] ?? null

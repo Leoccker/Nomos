@@ -1,0 +1,26 @@
+export type Norm = 'cf' | 'adct'
+
+export type Article = {
+  norm: Norm
+  urn: string
+  article_ref: string
+  heading_path: string
+  source_version_id: number
+  content_sha256: string
+  source_status: 'texto_consolidado' | 'revogado'
+  excerpt: string
+}
+export type ArticleDetail = Article & { text: string; source_url: string; source_sha256: string }
+
+export type Case = { id: string; title: string; is_confidential: boolean; is_owner: boolean }
+export type CaseDocument = { id: string; name: string; current_version_id: string | null; processing_status: string | null; version_no: number | null; latest_processing_status: string | null; latest_version_no: number | null }
+export type Version = { id: string; version_no: number; processing_status: string; failure_code: string | null }
+export type DocumentDetail = CaseDocument & { versions: Version[] }
+export type Citation = { id: string; chunk_id: string; source_type: 'legislation' | 'case_document'; source_version_id: string; content_sha256: string; excerpt: string; label: string; norm: Norm | null; article_ref: string | null; document_id: string | null; document_version_id: string | null; page_no: number | null; source_url: string | null; temporal_status: string }
+export type ClaimSupport = { citation_id: string; quote: string }
+export type Claim = { text: string; kind?: 'fact' | 'law' | 'analysis' | 'quote'; citation_id?: string; citation_ids?: string[]; supports?: ClaimSupport[] }
+export type ChatMode = 'pergunta' | 'situacao'
+export type Message = { id: string; question: string; mode: ChatMode; status: 'answered' | 'evidence_only' | 'insufficient_basis'; scope: string; nearest_topics: string[]; claims: Claim[]; citations: Citation[]; generator_status: string; notice: string; retrieval: { coverage: number; counts: Record<string, number> }; created_at?: string }
+export type Reader = { title: string; text: string; meta: string; source_url?: string; excerpt: string }
+export type AuditEvent = { id: string; actor_id: string; operation: string; outcome: string; created_at: string }
+export type Vote = 'useful' | 'not_useful'

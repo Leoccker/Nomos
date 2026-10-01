@@ -1,0 +1,213 @@
+import { useEffect, useRef, useState } from 'react'
+import { EmptyState } from '../../components/EmptyState'
+import { ErrorCard } from '../../components/ErrorCard'
+import { SkipLink } from '../../components/SkipLink'
+import { useEscape, useTitle } from '../../hooks/a11y'
+import { json, mediaType, request, streamQuestion } from '../../lib/api'
+import { answerLabel, statusLabel } from '../../lib/labels'
+import type { AuditEvent, Case, CaseDocument, ChatMode, Citation, DocumentDetail, Reader, Vote } from '../../lib/types'
+import type { Question } from './AskForm'
+import { AuditDialog } from './AuditDialog'
+import { CaseHeader } from './CaseHeader'
+import { CaseSidebar } from './CaseSidebar'
+import { CopilotPanel } from './CopilotPanel'
+import { DocumentsPanel } from './DocumentsPanel'
+import { NewCaseForm } from './NewCaseForm'
+import { SourceReader } from './SourceReader'
+import { useCaseData } from './useCaseData'
+
+type Props = { token: string; caseId: string | null; onSelectCase: (id: string) => void; onCorpus: () => void; onLogout: () => void }
+type LegislationText = { text: string; source_version_id: number; content_sha256: string; source_url: string }
+type VersionText = { text: string | null; version_no: number; processing_status: string; pages: { page_no: number; warning: string | null }[] }
+
+export function WorkspacePage({ token, caseId: requestedId, onSelectCase, onCorpus, onLogout }: Props) {
+  const [error, setError] = useState('')
+  const { cases, setCases, caseId, documents, messages, setMessages, isActive, refreshDocuments } = useCaseData(token, requestedId, setError)
+  const selected = cases.find(item => item.id === caseId)
+  const [mode, setMode] = useState<ChatMode>('pergunta')
+  const [feedback, setFeedback] = useState<Record<string, string>>({})
+  const [auditEvents, setAuditEvents] = useState<AuditEvent[] | null>(null)
+  const [busy, setBusy] = useState('')
+  const [progress, setProgress] = useState('')
+  const [announce, setAnnounce] = useState('')
+  const [reader, setReader] = useState<Reader | null>(null)
+  const [caseMenu, setCaseMenu] = useState(false)
+  const [showNewCase, setShowNewCase] = useState(false)
+  const [chatOpen, setChatOpen] = useState(false)
+  const [mobileView, setMobileView] = useState<'chat' | 'documents'>('chat')
+  const copilot = useRef<HTMLElement>(null)
+  const opener = useRef<HTMLElement | null>(null)
+  useTitle(`${selected?.title ?? 'Meus casos'} · Nomos`)
+
+  // Devolve o foco a quem abriu o leitor, a auditoria ou o copiloto.
+  const remember = () => { opener.current = document.activeElement as HTMLElement | null }
+  const restore = () => { opener.current?.focus(); opener.current = null }
+  const dismissReader = () => { setReader(null); restore() }
+  const dismissAudit = () => { setAuditEvents(null); restore() }
+  const dismissChat = () => { setChatOpen(false); restore() }
+
+  useEscape(chatOpen, dismissChat)
+  useEffect(() => { if (chatOpen) copilot.current?.focus() }, [chatOpen])
+  useEffect(() => { setAuditEvents(null); setFeedback({}) }, [caseId])
+
+  // Executa uma ação marcando `busy` e mostrando o erro, se houver.
+  async function run(kind: string, action: () => Promise<void>) {
+    setBusy(kind); setError('')
+    try { await action() }
+    catch (cause) { setError((cause as Error).message) }
+    finally { setBusy('') }
+  }
+
+  const showReader = (value: Reader) => { setReader(value); setChatOpen(false); setMobileView('documents') }
+
+  async function createCase(title: string, confidential: boolean) {
+    let created = false
+    await run('case', async () => {
+      const item = await request<Case>(token, '/api/v1/cases', { method: 'POST', ...json({ title, is_confidential: confidential }) })
+      setCases(current => [item, ...current]); setReader(null)
+      onSelectCase(item.id); setCaseMenu(false); setShowNewCase(false); setMobileView('chat')
+      created = true
+    })
+    return created
+  }
+
+  function selectCase(id: string) {
+    onSelectCase(id); setCaseMenu(false); setReader(null); setAuditEvents(null); setShowNewCase(false); setMobileView('chat')
+  }
+
+  const upload = (file: File) => caseId && run('upload', async () => {
+    const targetCase = caseId
+    const media = mediaType(file.name)
+    if (!media) throw new Error('Envie um arquivo PDF, DOCX ou TXT.')
+    if (file.size > 20 * 1024 * 1024) throw new Error('O arquivo excede o limite de 20 MiB.')
+    await request(token, `/api/v1/cases/${targetCase}/documents`, { method: 'POST', headers: { 'Content-Type': media, 'X-Filename': file.name }, body: file })
+    await refreshDocuments(targetCase)
+  })
+
+  async function ask(payload: Question) {
+    if (busy === 'chat' || !caseId) return false
+    const targetCase = caseId
+    let answered = false
+    setProgress('Preparando consulta'); setAnnounce('')
+    await run('chat', async () => {
+      const response = await streamQuestion(token, targetCase, payload, phase => {
+        if (isActive(targetCase)) setProgress(phase === 'retrieving' ? 'Buscando fontes' : 'Verificando citações')
+      })
+      if (isActive(targetCase)) {
+        setMessages(current => [...current, { ...response, question: payload.question }])
+        setAnnounce(`Resposta recebida: ${answerLabel[response.status]}`)
+        answered = true
+      }
+    })
+    setProgress('')
+    return answered
+  }
+
+  async function vote(messageId: string, value: Vote) {
+    if (!caseId) return
+    setError('')
+    try {
+      await request(token, `/api/v1/cases/${caseId}/chat/${messageId}/feedback`, { method: 'POST', ...json({ vote: value }) })
+      setFeedback(current => ({ ...current, [messageId]: value }))
+    } catch (cause) { setError((cause as Error).message) }
+  }
+
+  function openAudit() {
+    if (!caseId) return
+    const targetCase = caseId
+    remember()
+    run('audit', async () => {
+      const events = await request<AuditEvent[]>(token, `/api/v1/cases/${targetCase}/auditoria`)
+      if (isActive(targetCase)) setAuditEvents(events)
+    })
+  }
+
+  function openCitation(citation: Citation, supportingQuote?: string) {
+    const targetCase = caseId
+    const excerpt = supportingQuote || citation.excerpt
+    remember()
+    run('reader', async () => {
+      if (citation.source_type === 'legislation') {
+        const source = await request<LegislationText>(token, `/api/v1/corpus/versions/${citation.source_version_id}`)
+        if (isActive(targetCase)) showReader({ title: citation.label, text: source.text, excerpt, source_url: source.source_url,
+          meta: `Versão #${source.source_version_id} · SHA-256 do trecho ${citation.content_sha256} · SHA-256 do artigo ${source.content_sha256} · texto consolidado; vigência em data específica não verificada` })
+      } else {
+        const source = await request<VersionText>(token, `/api/v1/cases/${caseId}/documents/${citation.document_id}/versions/${citation.document_version_id}/text`)
+        if (isActive(targetCase)) showReader({ title: citation.label, text: source.text || '', excerpt,
+          meta: `Versão ${source.version_no} · página ${citation.page_no} · SHA-256 do trecho ${citation.content_sha256} · ${statusLabel[source.processing_status] || source.processing_status}` })
+      }
+    })
+  }
+
+  function openDocument(item: CaseDocument) {
+    if (!item.current_version_id || !caseId) return
+    const targetCase = caseId
+    remember()
+    run('reader', async () => {
+      const detail = await request<DocumentDetail>(token, `/api/v1/cases/${caseId}/documents/${item.id}`)
+      const version = detail.versions.find(entry => entry.id === item.current_version_id)
+      const source = await request<VersionText>(token, `/api/v1/cases/${caseId}/documents/${item.id}/versions/${item.current_version_id}/text`)
+      if (isActive(targetCase)) showReader({ title: item.name, text: source.text || '', excerpt: '',
+        meta: `Versão ${version?.version_no} · ${statusLabel[version?.processing_status || ''] || ''} · ${source.pages.length} página(s)` })
+    })
+  }
+
+  const newCase = () => { setShowNewCase(true); setMobileView('documents'); setCaseMenu(false) }
+
+  return <div className="grid h-screen min-h-[560px] grid-cols-[282px_minmax(0,1fr)_clamp(392px,34vw,480px)] overflow-hidden bg-paper max-laptop:grid-cols-[252px_minmax(0,1fr)] max-mobile:block max-mobile:h-dvh max-mobile:min-h-0">
+    <SkipLink />
+    <CaseSidebar cases={cases} caseId={caseId} open={caseMenu} onClose={() => setCaseMenu(false)} onNewCase={newCase} onSelect={selectCase} onCorpus={onCorpus} onLogout={onLogout} />
+
+    <main className={`flex min-h-0 min-w-0 flex-col overflow-y-auto bg-paper max-mobile:h-dvh ${mobileView === 'chat' ? 'max-mobile:hidden' : ''}`} id="main" tabIndex={-1}>
+      <div className="focus-on-dark hidden items-center justify-between bg-navy-dark px-4 py-2.5 text-white max-mobile:flex">
+        <button className="min-h-[38px] p-[7px]" aria-label="Abrir menu" onClick={() => setCaseMenu(true)}><span aria-hidden="true">☰</span></button>
+        <strong>Nomos</strong>
+        <button className="min-h-[38px] p-[7px]" onClick={() => setMobileView('chat')}>Copiloto</button>
+      </div>
+      <CaseHeader
+        selected={selected}
+        auditBusy={busy === 'audit'}
+        onAudit={openAudit}
+        onDocuments={() => setMobileView('documents')}
+        onCorpus={onCorpus}
+        onChat={() => { remember(); setChatOpen(true); setMobileView('chat') }}
+      />
+      {error && <ErrorCard className="mx-[clamp(20px,2.5vw,36px)] mt-3.5" title="Não foi possível concluir." message={error} action="Fechar" onAction={() => setError('')} />}
+      <div className="flex min-w-0 flex-col gap-4 px-[clamp(20px,2.5vw,36px)] pt-[22px] pb-10 max-mobile:px-[17px] max-mobile:pt-4 max-mobile:pb-7">
+        {(showNewCase || !selected) && <NewCaseForm busy={busy === 'case'} onCreate={createCase} onCancel={selected ? () => setShowNewCase(false) : undefined} />}
+        {!selected
+          ? <EmptyState icon="◇" title="Nenhum caso selecionado">Crie um caso para enviar documentos e consultar fontes.</EmptyState>
+          : <>
+            <DocumentsPanel documents={documents} uploading={busy === 'upload'} onUpload={upload} onOpen={openDocument} />
+            {reader && <SourceReader reader={reader} onClose={dismissReader} />}
+            <div className="mt-[18px] flex gap-2 rounded-md bg-amber-bg p-[11px] text-amber">
+              <span className="text-16" aria-hidden="true">ℹ</span>
+              <p className="text-12 leading-[1.55]">O texto consolidado da Constituição e do ADCT não confirma vigência em uma data específica. Confira a versão e a origem ao usar uma citação.</p>
+            </div>
+          </>}
+      </div>
+    </main>
+
+    <CopilotPanel
+      ref={copilot}
+      selected={selected}
+      messages={messages}
+      feedback={feedback}
+      mode={mode}
+      open={chatOpen}
+      visibleOnMobile={mobileView === 'chat'}
+      busy={busy === 'chat'}
+      progress={progress}
+      announce={announce}
+      error={error}
+      onMode={setMode}
+      onAsk={ask}
+      onCitation={openCitation}
+      onVote={vote}
+      onOpenCases={() => setCaseMenu(true)}
+      onClose={() => { dismissChat(); setMobileView('documents') }}
+      onCreateCase={() => { dismissChat(); setMobileView('documents'); setShowNewCase(true) }}
+    />
+    {auditEvents && <AuditDialog events={auditEvents} onClose={dismissAudit} />}
+  </div>
+}
