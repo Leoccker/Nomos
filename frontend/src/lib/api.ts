@@ -28,6 +28,7 @@ export const json = (value: unknown): RequestInit => ({ headers: { 'Content-Type
 
 export async function login(email: string, password: string): Promise<string> {
   const response = await fetch('/api/v1/auth/login', { method: 'POST', ...json({ email, password }) })
+  if (response.status === 429) throw new Error('Muitas tentativas. Aguarde 15 minutos e tente de novo.')
   if (!response.ok) throw new Error('E-mail ou senha inválidos.')
   return (await response.json() as { access_token: string }).access_token
 }
