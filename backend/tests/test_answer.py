@@ -4,7 +4,7 @@ import unittest
 from unittest.mock import patch
 
 from nomos.retrieval.answer import EgressPolicy, hosted_claims, literal_options, response_status, verified_claims
-from nomos.retrieval.models import Candidate
+from nomos.retrieval.models import Candidate, without_context_header
 
 
 class AnswerGateTests(unittest.TestCase):
@@ -70,6 +70,22 @@ class AnswerGateTests(unittest.TestCase):
                             label="Documento do caso")
         self.assertEqual(literal_options(hostile),
                          ["A Secretaria negou a cópia integral do relatório por considerá-lo material interno."])
+
+    def test_legislation_quotes_skip_the_retrieval_header(self):
+        article = ("Art. 1º A República Federativa do Brasil, formada pela união indissolúvel dos Estados e "
+                   "Municípios e do Distrito Federal, constitui-se em Estado Democrático de Direito.")
+        chunk = Candidate(id="cf1", source_type="legislation", source_version_id="1", content_sha256="c" * 64,
+                          text="CF/1988, Art. 1 — Constituição Federal › TÍTULO I\n" + article, label="CF/1988, Art. 1")
+        self.assertEqual(chunk.citable_text(), article)
+        self.assertEqual(literal_options(chunk), [article])
+
+    def test_citable_text_keeps_text_without_a_matching_header(self):
+        document = Candidate(id="doc", source_type="case_document", source_version_id="v1", content_sha256="d" * 64,
+                             text="CF/1988, Art. 1 — citado pela família\nNo pedido.", label="CF/1988, Art. 1")
+        self.assertEqual(document.citable_text(), document.text)
+        self.assertEqual(self.source.citable_text(), self.source.text)
+        self.assertEqual(without_context_header("ADCT, Art. 2 — ADCT\nArt. 2º", "CF/1988, Art. 2"),
+                         "ADCT, Art. 2 — ADCT\nArt. 2º")
 
     def test_analysis_needs_case_and_law_sources(self):
         document = Candidate(id="doc-1", source_type="case_document", source_version_id="v1",

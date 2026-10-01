@@ -115,7 +115,7 @@ def hosted_claims(question: str, evidence: list[Candidate], policy: EgressPolicy
 
 def literal_options(evidence: Candidate, limit: int = 8) -> list[str]:
     """Short, exact source spans for selection by a model or local extractive answer."""
-    lines = evidence.text[:3000].splitlines(keepends=True)
+    lines = evidence.citable_text()[:3000].splitlines(keepends=True)
     options: list[str] = []
     position = 0
     while position < len(lines):

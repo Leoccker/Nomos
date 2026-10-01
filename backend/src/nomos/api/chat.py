@@ -13,6 +13,7 @@ from sqlalchemy import text
 from nomos.retrieval.answer import EgressPolicy, hosted_claims, response_status, verified_claims
 from nomos.retrieval.contextual import best_legal_clause, case_context_intent, contextual_claims_supported, focus_queries, legal_case_overlap, penalty_focus_query
 from nomos.retrieval.hybrid import Candidate, retrieve
+from nomos.retrieval.models import without_context_header
 from nomos.security.auth import current_context
 from nomos.security.context import RequestContext, audit, require_case, transaction
 from nomos.security.crypto import decrypt, encrypt
@@ -33,11 +34,28 @@ class Feedback(BaseModel):
 def _citation(item: Candidate) -> dict:
     return {"id": str(uuid4()), "chunk_id": item.id, "source_type": item.source_type,
             "source_version_id": item.source_version_id, "content_sha256": item.content_sha256,
-            "excerpt": item.text, "quoted_text": item.text, "label": item.label, "norm": item.norm,
+            "excerpt": item.citable_text(), "quoted_text": item.citable_text(), "label": item.label, "norm": item.norm,
             "article_ref": item.article_ref, "urn": item.urn, "source_url": item.source_url,
             "document_id": item.document_id, "document_version_id": item.document_version_id,
             "page_no": item.page_no, "temporal_status": "texto_consolidado_sem_validacao_de_vigencia"
             if item.source_type == "legislation" else "versao_do_documento"}
+
+
+def _stored_citation(row) -> dict:
+    citation = json.loads(decrypt(row.citation_ciphertext, str(row.id).encode()))
+    # Citations saved before citable_text() still carry the legislation context header.
+    if citation["source_type"] == "legislation":
+        for key in ("excerpt", "quoted_text"):
+            citation[key] = without_context_header(citation[key], citation["label"])
+    return citation
+
+
+def _without_stored_headers(claims: list[dict], citations: list[dict]) -> None:
+    labels = {item["id"]: item["label"] for item in citations if item["source_type"] == "legislation"}
+    for claim in claims:
+        for support in claim.get("supports") or []:
+            if support.get("citation_id") in labels:
+                support["quote"] = without_context_header(support["quote"], labels[support["citation_id"]])
 
 
 def _ask(case_id: UUID, payload: Ask, context: RequestContext) -> dict:
@@ -184,8 +202,8 @@ def history(case_id: UUID, context: RequestContext = Depends(current_context)) -
             citations = conn.execute(text("SELECT id,citation_ciphertext FROM chat_citation WHERE message_id=:id"),
                                      {"id": row.id}).mappings().all()
             response = json.loads(decrypt(row.response_ciphertext, str(row.id).encode()))
-            response["citations"] = [json.loads(decrypt(item.citation_ciphertext,
-                                                        str(item.id).encode())) for item in citations]
+            response["citations"] = [_stored_citation(item) for item in citations]
+            _without_stored_headers(response.get("claims", []), response["citations"])
             results.append({"question": decrypt(row.question_ciphertext, str(row.id).encode()).decode(),
                             "created_at": row.created_at, **response})
         audit(conn, context, case_id, "chat.history")
@@ -201,7 +219,7 @@ def citation_target(case_id: UUID, citation_id: UUID,
             WHERE id=:id AND case_id=:case"""), {"id": citation_id, "case": case_id}).one_or_none()
         if row is None:
             raise HTTPException(404, "Citation not found")
-        result = json.loads(decrypt(row.citation_ciphertext, str(row.id).encode()))
+        result = _stored_citation(row)
         audit(conn, context, case_id, "chat.citation")
         return result
 
