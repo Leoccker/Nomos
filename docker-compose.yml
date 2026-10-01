@@ -80,6 +80,9 @@ services:
     build:
       context: ./backend
       target: worker
+    restart: unless-stopped
+    # A hostile upload may exhaust only the worker, not the host.
+    mem_limit: 2g
     environment:
       WORKER_DATABASE_URL: postgresql+psycopg://nomos_worker:${NOMOS_WORKER_PASSWORD:?Set NOMOS_WORKER_PASSWORD in .env}@db:5432/nomos
       NOMOS_DATA_KEY: ${NOMOS_DATA_KEY:?Set NOMOS_DATA_KEY in .env}
