@@ -13,6 +13,7 @@ import pypdfium2 as pdfium
 MAX_BYTES = 20 * 1024 * 1024
 MAX_PAGES = 50
 MAX_TEXT = 2_000_000
+MAX_OCR_PIXELS = 25_000_000
 
 
 @dataclass(frozen=True)
@@ -48,10 +49,12 @@ def _page(number: int, value: str, method: str) -> Page:
 
 
 def _ocr(page: pdfium.PdfPage) -> str:
-    bitmap = page.render(scale=2.0)
-    image = bitmap.to_pil().convert("RGB")
-    if image.width * image.height > 25_000_000:
+    # The page size is attacker-controlled: bound the bitmap before pdfium allocates it.
+    width, height = page.get_size()
+    scale = min(2.0, (MAX_OCR_PIXELS / max(abs(width * height), 1)) ** 0.5)
+    if scale < 0.5:
         raise ValueError("page_too_large")
+    image = page.render(scale=scale).to_pil().convert("RGB")
     image_data = BytesIO()
     image.save(image_data, format="PNG")
     result = subprocess.run(["tesseract", "stdin", "stdout", "-l", "por+eng"],
