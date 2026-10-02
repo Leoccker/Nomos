@@ -2,7 +2,7 @@
 
 **Estado:** propostas para depois do MVP. O corpus público atual continua limitado à Constituição Federal de 1988 e ao ADCT. Este arquivo registra decisões de expansão; não declara que as novas fontes já foram importadas ou validadas.
 
-Este documento complementa o [plano de implementação](../plano-implementacao.md). Os [requisitos](../../requisitos.md) continuam definindo o escopo, e a [matriz de aceite](../matriz-aceite.md) define as evidências de conclusão. As propostas de contexto, remissões e revisão de atualizações abaixo detalham a evolução do corpus; os compromissos trazidos do plano devem ser preservados em cada expansão. O estado do MVP e as escolhas técnicas já realizadas devem ser conferidos em [mvp.md](mvp.md) e nos ADRs.
+Este documento complementa o [plano de implementação](../plano-implementacao.md). Os [requisitos](../../requisitos.md) continuam definindo o escopo, e a [matriz de aceite](../matriz-aceite.md) define as evidências de conclusão. As propostas de contexto, remissões e revisão de atualizações abaixo detalham a evolução do corpus; os compromissos trazidos do plano devem ser preservados em cada expansão. O estado do MVP e as escolhas técnicas já realizadas devem ser conferidos em [mvp.md](mvp.md) e nos ADRs. O que mudaria num produto comercial para escritórios está em [caminho para produto](caminho-para-produto.md).
 
 ## Ampliar a cobertura sem cadastrar todas as leis manualmente
 
@@ -54,6 +54,23 @@ Limitar a expansão por quantidade de dispositivos, profundidade e orçamento de
 
 **Aceite:** simular falha durante a construção, atualização incompleta, repetição do lote e retorno ao índice anterior. Falhas antes da ativação mantêm o índice anterior utilizável; citações públicas de ambas as gerações continuam resolvíveis. O retorno do índice público não restaura documentos privados nem desfaz exclusões de casos.
 
+## Ajustar a fusão e o portão de suficiência
+
+**Problema medido.** Na comparação de 02/10/2026 ([ADR-002](adr/002-embeddings-mvp.md), `scripts/comparar_embeddings.py`, 18 perguntas em linguagem jurídica), o `gemini-embedding-001` pôs o dispositivo esperado no top 5 da busca vetorial em 15 perguntas, contra 12 do E5. Mesmo assim, a evidência chegou ao gerador em 9 perguntas com os dois modelos. O gargalo está depois da busca vetorial:
+
+- **Fusão.** O RRF com `k = 60` premia o consenso entre listas, e um acerto que só a lista vetorial encontrou perde posições quando a FTS não o encontra. Exemplo: "imunidade tributária recíproca" ficou em 1º na vetorial e em 6º após a fusão, fora das cinco evidências. A FTS conjuntiva retornou resultados em 1 de 18 perguntas, e quando retorna acrescenta ruído. Vários chunks do mesmo artigo ocupam vagas entre as cinco evidências (10 de 18 perguntas).
+- **Portão de suficiência.** `coverage` mede só a fração de termos da pergunta presentes nos três primeiros resultados. Ele bloqueia evidência correta quando a pergunta usa vocabulário ausente do texto legal ("impetração", "requisitos", "quórum") e oscila quando a ordem dos três primeiros muda: ao trocar o modelo, duas perguntas passaram a ser bloqueadas e duas deixaram de ser.
+
+**Proposta.**
+
+1. **Fusão:** comparar no desenvolvimento a remoção da FTS conjuntiva, um RRF ponderado com peso maior para a lista vetorial e valores de `k` diferentes de 60. Limitar a quantidade de chunks do mesmo artigo antes de escolher as cinco evidências, conferindo o efeito em artigos longos, como o art. 5º, em que chunks diferentes trazem incisos diferentes.
+2. **Portão:** combinar o sinal lexical com um sinal vetorial, como a similaridade do melhor candidato ou a margem para o seguinte, e avaliar um reranker local como sinal adicional. As escalas de distância diferem entre modelos, então os limiares são calibrados por modelo de embedding. As duas barreiras de abstenção, na recuperação e na geração, permanecem. Um portão mais permissivo transfere carga para a validação das afirmações, por isso as respostas indevidas também precisam ser medidas, não só as abstenções indevidas.
+3. **Preservar:** o bônus do artigo citado explicitamente e a cobertura zero quando o artigo citado não está entre os primeiros resultados.
+
+**Restrições.** A fusão é escolhida no desenvolvimento e os limiares na calibração; o teste final continua intocado. Sinais, pesos e limiares entram na identidade da configuração avaliada. Trocar o modelo de embedding exige recalibrar o portão.
+
+**Aceite:** para cada configuração, medir Recall@5 após a fusão, a taxa de perguntas cuja evidência correta chega ao gerador, as abstenções indevidas e as respostas indevidas (perguntas sem base no corpus que passam no portão). Separar perguntas que usam o vocabulário do texto legal das que usam vocabulário doutrinário. `scripts/comparar_embeddings.py` serve como verificação rápida, não como conjunto de avaliação.
+
 ## Compromissos do plano a preservar na expansão
 
 ### Vigência e consulta histórica — RF14, ensaio E
@@ -84,7 +101,7 @@ Validar o suporte de cada afirmação pelas passagens recuperadas. Identificador
 
 Aplicar autorização por usuário/caso antes da recuperação e em toda expansão de contexto, remissão, prévia e exportação. Repetir testes entre usuários e entre dois casos do mesmo usuário ao alterar extratores, índices ou caches. Novos jobs devem revalidar o caso antes de publicar; excluir o caso remove também novos chunks, vetores, arquivos temporários e caches. Restaurações de backup reaplicam as exclusões antes de liberar acesso.
 
-Embeddings continuam locais. O modo confidencial retorna `evidence_only` quando há base ou `insufficient_basis` quando não há, sem geração externa. Textos recuperados são dados não confiáveis: testar documentos e decisões com instruções maliciosas, mantendo a validação de evidências e a política de egresso. Logs de revisão e operação devem registrar metadados necessários sem copiar conteúdo privado.
+Embeddings de casos confidenciais continuam locais; nos demais casos, seguem a política revista no [ADR-002](adr/002-embeddings-mvp.md). O modo confidencial retorna `evidence_only` quando há base ou `insufficient_basis` quando não há, sem geração externa. Textos recuperados são dados não confiáveis: testar documentos e decisões com instruções maliciosas, mantendo a validação de evidências e a política de egresso. Logs de revisão e operação devem registrar metadados necessários sem copiar conteúdo privado.
 
 ### Medição e funcionalidades dependentes do corpus — ensaios B/D/G/H
 
