@@ -154,7 +154,7 @@ export function WorkspacePage({ token, caseId: requestedId, onSelectCase, onCorp
 
   const newCase = () => { setShowNewCase(true); setMobileView('documents'); setCaseMenu(false) }
 
-  return <div className="grid h-screen min-h-[560px] grid-cols-[282px_minmax(0,1fr)_clamp(392px,34vw,480px)] overflow-hidden bg-paper max-laptop:grid-cols-[252px_minmax(0,1fr)] max-mobile:block max-mobile:h-dvh max-mobile:min-h-0">
+  return <div className="grid h-screen min-h-[560px] grid-cols-[282px_minmax(0,1fr)_auto] overflow-hidden bg-paper max-laptop:grid-cols-[252px_minmax(0,1fr)] max-mobile:block max-mobile:h-dvh max-mobile:min-h-0">
     <SkipLink />
     <CaseSidebar cases={cases} caseId={caseId} open={caseMenu} onClose={() => setCaseMenu(false)} onNewCase={newCase} onSelect={selectCase} onCorpus={onCorpus} onLogout={onLogout} />
 

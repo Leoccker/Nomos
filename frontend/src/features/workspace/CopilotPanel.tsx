@@ -1,4 +1,4 @@
-import { useEffect, useRef, type Ref } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type Ref } from 'react'
 import { EmptyState } from '../../components/EmptyState'
 import { scrollBehavior } from '../../hooks/a11y'
 import type { Case, ChatMode, Citation, Message, Vote } from '../../lib/types'
@@ -38,9 +38,60 @@ function ModeSwitch({ mode, onMode }: { mode: ChatMode; onMode: (mode: ChatMode)
   </div>
 }
 
+const WIDTH_KEY = 'nomos_chat_width'
+const MIN_WIDTH = 340
+const MAX_WIDTH = 760
+
+function storedWidth(): number | null {
+  try { return Number(localStorage.getItem(WIDTH_KEY)) || null } catch { return null }
+}
+
+// Desktop only: drag the panel's left edge or use the arrow keys; double-click restores the default width.
+function useChatWidth() {
+  const [width, setWidth] = useState(storedWidth)
+  const resize = (value: number | null) => {
+    // Keep room for the sidebar (282px) and a readable documents column.
+    const max = Math.min(MAX_WIDTH, window.innerWidth - 282 - 420)
+    const next = value === null ? null : Math.round(Math.max(MIN_WIDTH, Math.min(max, value)))
+    setWidth(next)
+    try { if (next === null) localStorage.removeItem(WIDTH_KEY); else localStorage.setItem(WIDTH_KEY, String(next)) } catch { /* sem armazenamento: vale só nesta sessão */ }
+  }
+  return [width, resize] as const
+}
+
+function ResizeHandle({ width, onResize }: { width: number | null; onResize: (value: number | null) => void }) {
+  const current = () => width ?? document.querySelector<HTMLElement>('[data-chat-panel]')?.offsetWidth ?? 420
+  const drag = (event: PointerEvent<HTMLDivElement>) => {
+    if (event.buttons === 1) onResize(window.innerWidth - event.clientX)
+  }
+  const keys = (event: KeyboardEvent<HTMLDivElement>) => {
+    const step = event.shiftKey ? 80 : 24
+    const next = { ArrowLeft: current() + step, ArrowRight: current() - step, Home: MAX_WIDTH, End: MIN_WIDTH }[event.key]
+    if (next === undefined) return
+    event.preventDefault()
+    onResize(next)
+  }
+  return <div
+    role="separator"
+    aria-orientation="vertical"
+    aria-label="Largura do copiloto"
+    aria-valuemin={MIN_WIDTH}
+    aria-valuemax={MAX_WIDTH}
+    aria-valuenow={width ?? undefined}
+    title="Arraste para ajustar a largura · duplo clique restaura"
+    tabIndex={0}
+    className="group absolute inset-y-0 left-0 z-10 w-2 cursor-col-resize touch-none focus-visible:outline-none max-laptop:hidden"
+    onPointerDown={event => { event.preventDefault(); event.currentTarget.setPointerCapture(event.pointerId) }}
+    onPointerMove={drag}
+    onDoubleClick={() => onResize(null)}
+    onKeyDown={keys}
+  ><span className="mx-auto block h-full w-0.5 bg-transparent group-hover:bg-navy-2 group-focus-visible:bg-navy-2 group-active:bg-navy-2" /></div>
+}
+
 export function CopilotPanel(props: Props) {
   const { ref, selected, messages, feedback, mode, open, visibleOnMobile, busy, progress, announce, error } = props
   const list = useRef<HTMLDivElement>(null)
+  const [width, resize] = useChatWidth()
   useEffect(() => {
     if (messages.length) list.current?.scrollTo({ top: list.current.scrollHeight, behavior: scrollBehavior() })
   }, [messages.length, selected?.id])
@@ -51,12 +102,15 @@ export function CopilotPanel(props: Props) {
       ref={ref}
       tabIndex={-1}
       aria-label="Copiloto Jurídico"
-      className={`flex h-full min-h-0 min-w-0 flex-col overflow-hidden border-l border-border bg-surface
+      data-chat-panel
+      style={width ? { '--chat-w': `${width}px` } as CSSProperties : undefined}
+      className={`relative flex h-full w-[var(--chat-w,clamp(392px,34vw,480px))] min-h-0 min-w-0 flex-col overflow-hidden border-l border-border bg-surface
         max-laptop:drawer max-laptop:fixed max-laptop:inset-y-0 max-laptop:right-0 max-laptop:z-22 max-laptop:w-[min(420px,92vw)] max-laptop:shadow-[-12px_0_30px_var(--color-shadow)]
         ${open ? 'max-laptop:delay-0' : 'max-laptop:invisible max-laptop:translate-x-[105%]'}
         max-mobile:visible max-mobile:static max-mobile:h-dvh max-mobile:w-full max-mobile:translate-x-0 max-mobile:border-0 max-mobile:shadow-none
         ${visibleOnMobile ? '' : 'max-mobile:hidden'}`}
     >
+      <ResizeHandle width={width} onResize={resize} />
       <header className="flex flex-none items-start justify-between gap-2.5 border-b border-border px-[18px] pt-[17px] pb-3 max-mobile:items-center max-mobile:px-4 max-mobile:py-[13px]">
         <button className="hidden px-[7px] py-[3px] text-20 text-navy max-mobile:block" onClick={props.onOpenCases} aria-label="Abrir casos"><span aria-hidden="true">☰</span></button>
         <div className="flex min-w-0 flex-col gap-[3px] max-mobile:flex-1">

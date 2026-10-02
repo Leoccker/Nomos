@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { citationNumbers } from '../../lib/citations'
+import { citationNumbers, splitCitations } from '../../lib/citations'
 import { answerLabel, claimKindLabel, scopeLabel } from '../../lib/labels'
 import type { Citation, Claim, Message, Vote } from '../../lib/types'
 
@@ -31,8 +31,21 @@ function ClaimLine({ claim, index, citations, numbers, onCitation }: { claim: Cl
   </p>
 }
 
+function SourceList({ title, items, numbers, muted, onCitation }: { title?: string; items: Citation[]; numbers: Map<string, number>; muted?: boolean; onCitation: Props['onCitation'] }) {
+  return <section className="mt-2.5" aria-label={title ?? 'Trechos encontrados'}>
+    {title && <h4 className="mb-1.5 text-12 font-bold tracking-[.04em] text-muted uppercase">{title}</h4>}
+    <div className="flex flex-wrap gap-1.5">
+      {items.map(citation => <button key={citation.id} className={`max-w-full rounded-lg border px-[9px] py-1.5 text-left ${muted ? 'border-hairline bg-white text-muted' : 'border-border-strong bg-blue-bg text-navy-dark'}`} onClick={() => onCitation(citation)}>
+        <strong className="block text-12">[{numbers.get(citation.id)}] {citation.label}</strong>
+        <small className="mt-[3px] block text-12 leading-[1.4] text-muted">{citation.excerpt.slice(0, 130)}{citation.excerpt.length > 130 ? '…' : ''}</small>
+      </button>)}
+    </div>
+  </section>
+}
+
 function Answer({ message, onCitation }: Pick<Props, 'message' | 'onCitation'>) {
-  const numbers = citationNumbers(message.citations)
+  const { cited, consulted } = splitCitations(message.citations, message.claims)
+  const numbers = citationNumbers([...cited, ...consulted])
   if (message.status === 'insufficient_basis') return <>
     <p className="my-2 text-14 leading-[1.6]">{message.generator_status === 'no_supported_claims' ? 'Encontrei fontes, mas não consegui confirmar uma resposta com elas.' : 'Não encontrei suporte suficiente nas fontes consultadas para responder com segurança.'}</p>
     {message.nearest_topics?.length > 0 && <p className="my-2 text-14 leading-[1.6]">Fontes próximas: {message.nearest_topics.join(' · ')}</p>}
@@ -41,12 +54,8 @@ function Answer({ message, onCitation }: Pick<Props, 'message' | 'onCitation'>) 
     {message.claims.length > 0
       ? <div>{message.claims.map((claim, index) => <ClaimLine key={index} claim={claim} index={index} citations={message.citations} numbers={numbers} onCitation={onCitation} />)}</div>
       : <p className="my-2 text-14 leading-[1.6]">Encontrei estes trechos para você conferir. Ainda não há resposta redigida por um modelo generativo.</p>}
-    <div className="mt-2.5 flex flex-wrap gap-1.5">
-      {message.citations.map(citation => <button key={citation.id} className="max-w-full rounded-lg border border-border-strong bg-blue-bg px-[9px] py-1.5 text-left text-navy-dark" onClick={() => onCitation(citation)}>
-        <strong className="block text-12">[{numbers.get(citation.id)}] {citation.label}</strong>
-        <small className="mt-[3px] block text-12 leading-[1.4] text-muted">{citation.excerpt.slice(0, 130)}{citation.excerpt.length > 130 ? '…' : ''}</small>
-      </button>)}
-    </div>
+    {cited.length > 0 && <SourceList title="Fontes citadas" items={cited} numbers={numbers} onCitation={onCitation} />}
+    {consulted.length > 0 && <SourceList title={cited.length > 0 ? 'Também consultadas' : undefined} items={consulted} numbers={numbers} muted={cited.length > 0} onCitation={onCitation} />}
   </>
 }
 
