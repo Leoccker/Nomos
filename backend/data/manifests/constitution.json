@@ -4,7 +4,7 @@
   "source_sha256": "c7ac5d4894a3f910700f5a0acd0c66c090233ca9008163d88a80da6e6b5464ff",
   "retrieved_on": "2026-09-23",
   "encoding": "cp1252",
-  "parser_version": "cf-adct-p-1",
+  "parser_version": "cf-adct-p-2",
   "required_text": ["CONSTITUIÇÃO DA REPÚBLICA FEDERATIVA DO BRASIL", "ATO DAS DISPOSIÇÕES CONSTITUCIONAIS TRANSITÓRIAS", "Art. 250", "Art. 138"],
   "norms": {
     "cf": {

@@ -33,6 +33,15 @@ class ConstitutionParserTest(unittest.TestCase):
         self.assertIn("Todos são iguais perante a lei", cf_five.text)
         self.assertIn("eleições previstas", adct_five.text)
 
+    def test_emphasized_words_keep_their_spaces_but_not_before_punctuation(self) -> None:
+        text = "\n".join(article.text for items in self.sections.values() for article in items)
+        article = next(item for item in self.sections["cf"] if item.ref == "212-A")
+        self.assertIn("inciso I do caput deste artigo", article.text)
+        self.assertNotRegex(text, r"\wcaput|caput[^\W\d_]")
+        # "caput</strong>," must not gain a space; one "caput ," is a typo in the plain source text.
+        self.assertGreater(text.count("caput,"), 5)
+        self.assertEqual(text.count("caput ,"), 1)
+
     def test_struck_wording_is_not_selected_as_current_text(self) -> None:
         cf_six = next(item for item in self.sections["cf"] if item.ref == "6")
         self.assertIn("alimentação", cf_six.text)

@@ -19,8 +19,15 @@ REVOKED_RE = re.compile(r"\bRevogad[oa]s?\b", re.I)
 FOOTER_RE = re.compile(r"^(Brasília,|Este texto não substitui)", re.I)
 
 
+# Planalto glues emphasized words to their neighbours ("do<b>caput</b>deste"); an emphasis
+# boundary between two letters is a word break, next to punctuation it is not.
+EMPHASIS = {"b", "i", "em", "strong"}
+BOUNDARY = "\x00"
+
+
 def clean(parts: list[str]) -> str:
-    return " ".join("".join(parts).replace("\xa0", " ").split())
+    joined = re.sub(rf"(?<=\w){BOUNDARY}+(?=\w)", " ", "".join(parts)).replace(BOUNDARY, "")
+    return " ".join(joined.replace("\xa0", " ").split())
 
 
 class Paragraphs(HTMLParser):
@@ -40,6 +47,8 @@ class Paragraphs(HTMLParser):
             self.depth += 1
             self.all_parts = []
             self.current_parts = []
+        elif tag in EMPHASIS:
+            self._boundary()
 
     def handle_data(self, data: str) -> None:
         if self.depth:
@@ -47,7 +56,14 @@ class Paragraphs(HTMLParser):
             if not any(crossed for _, crossed in self.tags):
                 self.current_parts.append(data)
 
+    def _boundary(self) -> None:
+        if self.depth:
+            self.all_parts.append(BOUNDARY)
+            self.current_parts.append(BOUNDARY)
+
     def handle_endtag(self, tag: str) -> None:
+        if tag in EMPHASIS:
+            self._boundary()
         if tag == "p" and self.depth:
             self.depth -= 1
             whole = clean(self.all_parts)
