@@ -1,0 +1,37 @@
+name: MVP
+on:
+  push:
+  pull_request:
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    env:
+      COMPOSE_PROJECT_NAME: nomos-ci
+      NOMOS_DB_PASSWORD: ci-admin-password
+      NOMOS_APP_PASSWORD: ci-app-password
+      NOMOS_AUTH_PASSWORD: ci-auth-password
+      NOMOS_WORKER_PASSWORD: ci-worker-password
+      NOMOS_DATA_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: python -m pip install ./backend
+      - run: python -m unittest discover -s backend/tests -v
+        env:
+          PYTHONPATH: backend/src
+      - run: npm ci && npm run build
+        working-directory: frontend
+      - run: ./scripts/smoke.sh
+      - run: docker compose build admin
+      - run: python scripts/smoke_stage23.py --project nomos-ci
+      - run: docker compose -f docker-compose.yml -f docker-compose.test-embeddings.yml up -d --build embeddings
+      - run: docker compose -f docker-compose.yml -f docker-compose.test-embeddings.yml run --rm --entrypoint python ingest -m nomos.retrieval.index_corpus
+      - run: python scripts/smoke_stage45.py --project nomos-ci
+      - run: python scripts/smoke_stage6.py --project nomos-ci --disposable
+      - if: always()
+        run: docker compose down -v
