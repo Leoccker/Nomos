@@ -97,7 +97,8 @@ def list_members(case_id: UUID, context: RequestContext = Depends(current_contex
 def add_member(case_id: UUID, payload: NewMember, context: RequestContext = Depends(current_context)) -> dict:
     with transaction(context=context, case_id=case_id) as conn:
         require_case(conn, case_id, "owner")
-        audit(conn, context, case_id, "audit.read")
+        # Logged before the lookup so failed e-mail probes also leave a trace.
+        audit(conn, context, case_id, "member.lookup")
     with auth_engine().connect() as auth_conn:
         user_id = auth_conn.execute(text("SELECT id FROM app_user WHERE email=:email AND active"),
                                     {"email": str(payload.email).lower()}).scalar_one_or_none()
@@ -131,4 +132,6 @@ def case_audit(case_id: UUID, context: RequestContext = Depends(current_context)
         require_case(conn, case_id, "owner")
         rows = conn.execute(text("SELECT id,actor_id,operation,outcome,created_at FROM audit_event "
                                  "WHERE case_id=:id ORDER BY created_at DESC LIMIT 200"), {"id": case_id})
-        return [dict(row) for row in rows.mappings()]
+        events = [dict(row) for row in rows.mappings()]
+        audit(conn, context, case_id, "audit.read")
+        return events

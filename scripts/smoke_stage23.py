@@ -200,6 +200,11 @@ for case in (first,second,first):
     audit = expect(*call(f"/api/v1/cases/{a}/auditoria", token=alice), 200)
     assert audit and all("text" not in str(entry) for entry in audit)
     assert any(entry["outcome"] == "denied" and entry["operation"] == "case.access" for entry in audit)
+    # Membership lookups are labeled as such; only reading the audit itself logs audit.read.
+    operations = [entry["operation"] for entry in audit]
+    assert "member.lookup" in operations and "audit.read" not in operations
+    assert "audit.read" in [entry["operation"] for entry in
+                            expect(*call(f"/api/v1/cases/{a}/auditoria", token=alice), 200)]
     expect(*call(f"/api/v1/cases/{a}", method="DELETE", token=alice), 204)
     expect(*call(f"/api/v1/cases/{a}", token=alice), 404)
     expect(*call(f"/api/v1/cases/{a}", method="DELETE", token=alice), 204)
