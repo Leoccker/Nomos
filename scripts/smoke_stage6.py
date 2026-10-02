@@ -137,8 +137,9 @@ def hostile(question,evidence,policy):
 chat.hosted_claims=hostile
 result=chat._ask(UUID(sys.argv[1]),chat.Ask(question='direito à educação no documento',scope='case'),
                  RequestContext(UUID(sys.argv[2]),UUID(int=0)))
-assert result['status']=='evidence_only' and not result['claims']
-assert all(c['source_type']=='case_document' for c in result['citations'])
+# Every hostile claim is rejected, so the answer abstains instead of citing the hostile text.
+assert result['status']=='insufficient_basis' and not result['claims'] and not result['citations'], result
+assert result['generator_status']=='no_supported_claims', result
 print('hostile source did not become an answer')
 """
     assert b"hostile source did not become an answer" in compose(project, "exec", "-T", "api",
