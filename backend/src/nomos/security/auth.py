@@ -5,6 +5,8 @@ from functools import lru_cache
 from hashlib import sha256
 import os
 import secrets
+from threading import BoundedSemaphore, Lock
+import time
 from uuid import uuid4
 
 from argon2 import PasswordHasher
@@ -17,6 +19,16 @@ from nomos.security.context import RequestContext
 
 router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
 password_hasher = PasswordHasher(time_cost=3, memory_cost=65536, parallelism=2)
+# Unknown e-mails pay the same Argon2 cost as known ones, so timing does not reveal accounts.
+DUMMY_HASH = password_hasher.hash(secrets.token_urlsafe(32))
+# Each Argon2 call holds 64 MiB; cap concurrent calls so a login flood cannot exhaust memory.
+argon2_slots = BoundedSemaphore(4)
+LOGIN_WINDOW_SECONDS = 900
+LOGIN_MAX_FAILURES = 5
+LOGIN_TRACKED_EMAILS = 10_000
+# ponytail: in-process limiter, assumes a single API process; move it to Postgres before scaling out.
+login_failures: dict[str, list[float]] = {}
+login_failures_lock = Lock()
 
 
 @lru_cache(maxsize=1)
@@ -32,6 +44,23 @@ def hash_password(password: str) -> str:
     if len(password) < 12 or len(password) > 1024:
         raise ValueError("Password must contain 12 to 1024 characters")
     return password_hasher.hash(password)
+
+
+def _argon2(operation, *args):
+    if not argon2_slots.acquire(timeout=1):
+        raise HTTPException(status_code=503, detail="Authentication is busy, try again")
+    try:
+        return operation(*args)
+    finally:
+        argon2_slots.release()
+
+
+def _recent_failures(email: str) -> list[float]:
+    cutoff = time.monotonic() - LOGIN_WINDOW_SECONDS
+    recent = [moment for moment in login_failures.pop(email, []) if moment > cutoff]
+    if recent:
+        login_failures[email] = recent
+    return recent
 
 
 def current_context(authorization: str | None = Header(default=None)) -> RequestContext:
@@ -62,17 +91,31 @@ class ResetRequest(BaseModel):
 
 @router.post("/login")
 def login(payload: LoginRequest) -> dict:
-    with auth_engine().begin() as connection:
+    email = str(payload.email).lower()
+    # Count the attempt before verifying, so a parallel burst cannot pass the check together.
+    with login_failures_lock:
+        if len(login_failures) > LOGIN_TRACKED_EMAILS:
+            for tracked in list(login_failures):
+                _recent_failures(tracked)
+        recent = _recent_failures(email)
+        if len(recent) >= LOGIN_MAX_FAILURES:
+            raise HTTPException(status_code=429, detail="Too many failed attempts, try again later")
+        login_failures[email] = recent + [time.monotonic()]
+    with auth_engine().connect() as connection:
         row = connection.execute(text("SELECT id,password_hash FROM app_user WHERE email=:email AND active"),
-                                 {"email": str(payload.email).lower()}).one_or_none()
-        try:
-            valid = bool(row) and password_hasher.verify(row.password_hash, payload.password)
-        except (VerifyMismatchError, VerificationError):
-            valid = False
-        if not valid:
-            raise HTTPException(status_code=401, detail="Invalid credentials")
-        token = secrets.token_urlsafe(32)
-        session_id = uuid4()
+                                 {"email": email}).one_or_none()
+    try:
+        valid = _argon2(password_hasher.verify, row.password_hash if row else DUMMY_HASH, payload.password)
+        valid = bool(row) and valid
+    except (VerifyMismatchError, VerificationError):
+        valid = False
+    if not valid:
+        raise HTTPException(status_code=401, detail="Invalid credentials")
+    with login_failures_lock:
+        login_failures.pop(email, None)
+    token = secrets.token_urlsafe(32)
+    session_id = uuid4()
+    with auth_engine().begin() as connection:
         connection.execute(text("""
             INSERT INTO auth_session(id,user_id,token_hash,expires_at)
             VALUES(:id,:user_id,:hash,:expires)
@@ -100,7 +143,7 @@ def me(context: RequestContext = Depends(current_context)) -> dict:
 @router.post("/reset-password")
 def reset_password(payload: ResetRequest) -> dict:
     try:
-        password_hash = hash_password(payload.new_password)
+        password_hash = _argon2(hash_password, payload.new_password)
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
     with auth_engine().begin() as connection:
