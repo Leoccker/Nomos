@@ -1,0 +1,123 @@
+import unittest
+import os
+from unittest.mock import patch
+
+from nomos.retrieval.models import Candidate
+from nomos.retrieval import ranking
+
+
+def candidate(identity, article="5", text="Todos são iguais perante a lei.", similarity=None):
+    result = Candidate(id=identity, source_type="legislation", source_version_id=article,
+                       content_sha256="a" * 64, text=text, label=f"CF/1988, Art. {article}",
+                       norm="cf", article_ref=article)
+    result.similarity = similarity
+    return result
+
+
+class RankingTests(unittest.TestCase):
+    def test_configuration_identity_records_the_retrieval_tiebreak(self):
+        self.assertEqual(ranking.RetrievalConfig().identity()["retrieval_tiebreak"], "chunk_id_ascending")
+
+    def test_vector_only_hit_survives_lexical_consensus(self):
+        expected = candidate("target", "150")
+        lexical = [candidate(f"noise-{number}", str(number)) for number in range(1, 8)]
+        result = ranking.fuse(lexical, [expected] + lexical,
+                              config=ranking.RetrievalConfig(rrf_k=10, vector_weight=3, conjunctive=False))
+        self.assertIn("target", [item.id for item in result[:5]])
+
+    def test_diversity_keeps_two_distinct_chunks_of_long_article(self):
+        chunks = [candidate(f"five-{number}") for number in range(5)]
+        others = [candidate("six", "6"), candidate("seven", "7"), candidate("eight", "8")]
+        result = ranking.fuse([], chunks + others, config=ranking.RetrievalConfig(article_limit=2))
+        self.assertEqual(sum(item.article_ref == "5" for item in result[:5]), 2)
+        self.assertEqual(len(result[:5]), 5)
+
+    def test_explicit_article_bonus_is_preserved(self):
+        exact = candidate("exact", "205")
+        result = ranking.fuse([candidate("lexical")], [candidate("dense")], exact=[exact])
+        self.assertEqual(result[0].id, "exact")
+
+    def test_fusion_does_not_mutate_or_accumulate_input_scores(self):
+        item = candidate("one")
+        first = ranking.fuse([item], [item])
+        second = ranking.fuse([item], [item])
+        self.assertEqual(first[0].score, second[0].score)
+        self.assertEqual(item.score, 0)
+
+    def test_config_rejects_invalid_weights(self):
+        for changes in ({"rrf_k": -1}, {"vector_weight": float("nan")},
+                        {"article_limit": 0}, {"lexical_threshold": 2}):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                ranking.RetrievalConfig(**changes)
+
+    def test_public_and_private_lists_keep_independent_ranks(self):
+        public = candidate("public")
+        private = candidate("private")
+        private.source_type = "case_document"
+        result = ranking.fuse([public, private], [public, private])
+        self.assertEqual(result[0].score, result[1].score)
+
+    def test_explicit_long_article_is_not_truncated_by_diversity(self):
+        chunks = [candidate(str(number)) for number in range(5)]
+        self.assertEqual(len(ranking.fuse([], chunks, reference=("5", "cf"),
+                                         config=ranking.RetrievalConfig(article_limit=2))), 5)
+
+    def test_environment_profiles_are_validated_and_fingerprinted(self):
+        with patch.dict(os.environ, {"NOMOS_SEMANTIC_THRESHOLDS": "[]"}, clear=True):
+            with self.assertRaises(ValueError):
+                ranking.RetrievalConfig.from_env()
+        with patch.dict(os.environ, {"NOMOS_SEMANTIC_THRESHOLDS": '{"e5@fixed":{"public":0.9}}'}, clear=True):
+            config = ranking.RetrievalConfig.from_env()
+        self.assertEqual(config.semantic_thresholds["e5@fixed"]["public"], 0.9)
+        self.assertNotEqual(config.identity()["sha256"], ranking.RetrievalConfig().identity()["sha256"])
+
+
+class SufficiencyTests(unittest.TestCase):
+    def gate(self, query, items, **changes):
+        config = ranking.RetrievalConfig(**changes)
+        return ranking.sufficiency(query, items, model="e5", revision="fixed", scope="public", config=config)
+
+    def test_calibrated_semantic_signal_rescues_doctrinal_vocabulary(self):
+        item = candidate("quorum", "60", "A proposta será aprovada por três quintos dos membros.", 0.91)
+        result = self.gate("Qual o quórum de aprovação da emenda?", [item],
+                           semantic_thresholds={"e5@fixed": {"public": 0.90}}, lexical_floor=0)
+        self.assertTrue(result["sufficient"])
+        self.assertLess(result["coverage"], 0.6)
+
+    def test_semantic_threshold_is_bound_to_model_revision_and_scope(self):
+        item = candidate("one", similarity=0.99)
+        for profiles in ({}, {"other@fixed": {"public": 0.8}},
+                         {"e5@other": {"public": 0.8}}, {"e5@fixed": {"case": 0.8}}):
+            with self.subTest(profiles=profiles):
+                self.assertFalse(self.gate("quórum", [item], semantic_thresholds=profiles)["sufficient"])
+
+    def test_missing_explicit_article_cannot_be_rescued_by_similarity(self):
+        item = candidate("wrong", "6", similarity=0.99)
+        result = self.gate("O que diz o art. 5 da CF?", [item],
+                           semantic_thresholds={"e5@fixed": {"public": 0.8}})
+        self.assertFalse(result["sufficient"])
+        self.assertEqual(result["coverage"], 0)
+
+    def test_gate_uses_five_candidates_actually_sent_to_generator(self):
+        items = [candidate(str(number), str(number), "Sem relação.") for number in range(3)]
+        items.append(candidate("correct", "60", "quórum aprovação emenda"))
+        self.assertTrue(self.gate("quórum aprovação emenda", items)["sufficient"])
+        items.insert(3, candidate("other", "7", "Sem relação."))
+        items.insert(4, candidate("another", "8", "Sem relação."))
+        self.assertFalse(self.gate("quórum aprovação emenda", items)["sufficient"])
+
+    def test_empty_or_nonfinite_similarity_never_passes_semantic_gate(self):
+        for items in ([], [candidate("one", similarity=float("nan"))]):
+            self.assertFalse(self.gate("quórum", items,
+                semantic_thresholds={"e5@fixed": {"public": 0.8}})["sufficient"])
+
+    def test_other_article_cannot_supply_semantic_support_for_explicit_article(self):
+        exact = candidate("education", "205", "A educação é direito de todos.", 0.3)
+        unrelated = candidate("other", "5", "homicídio", 0.99)
+        result = self.gate("O artigo 205 da CF trata de homicídio?", [exact, unrelated],
+                           semantic_thresholds={"e5@fixed": {"public": 0.8}})
+        self.assertFalse(result["sufficient"])
+
+
+if __name__ == "__main__":
+    unittest.main()

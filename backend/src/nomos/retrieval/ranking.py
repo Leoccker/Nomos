@@ -1,0 +1,138 @@
+"""Shared fusion and model-bound sufficiency for runtime and evaluation."""
+
+from dataclasses import asdict, dataclass, field, replace
+import hashlib
+import json
+import math
+import os
+
+from nomos.retrieval.models import Candidate
+from nomos.retrieval.query import article_reference, coverage
+
+
+@dataclass(frozen=True)
+class RetrievalConfig:
+    rrf_k: int = 60
+    lexical_weight: float = 1.0
+    vector_weight: float = 1.0
+    conjunctive: bool = True
+    article_limit: int = 30
+    lexical_threshold: float = 0.60
+    lexical_floor: float = 0.10
+    semantic_thresholds: dict[str, dict[str, float]] = field(default_factory=dict)
+    reranker_enabled: bool = False
+    reranker_thresholds: dict[str, dict[str, float]] = field(default_factory=dict)
+
+    def __post_init__(self):
+        for name in ("lexical_weight", "vector_weight", "lexical_threshold", "lexical_floor"):
+            object.__setattr__(self, name, float(getattr(self, name)))
+        if self.rrf_k < 0 or self.article_limit < 1:
+            raise ValueError("Invalid fusion limits")
+        for value in (self.lexical_weight, self.vector_weight):
+            if not math.isfinite(value) or value <= 0:
+                raise ValueError("Fusion weights must be positive and finite")
+        for value in (self.lexical_threshold, self.lexical_floor):
+            if not math.isfinite(value) or not 0 <= value <= 1:
+                raise ValueError("Invalid lexical threshold")
+        if not isinstance(self.semantic_thresholds, dict):
+            raise ValueError("Semantic thresholds must be an object")
+        for identity, scopes in self.semantic_thresholds.items():
+            if "@" not in identity or not isinstance(scopes, dict):
+                raise ValueError("Semantic thresholds require model@revision and scope")
+            for scope, value in scopes.items():
+                if (scope not in {"public", "case", "all"} or not isinstance(value, (int, float))
+                        or not math.isfinite(value) or not -1 <= value <= 1):
+                    raise ValueError("Invalid semantic threshold")
+        if not isinstance(self.reranker_thresholds, dict):
+            raise ValueError("Reranker thresholds must be an object")
+        for identity, scopes in self.reranker_thresholds.items():
+            if not isinstance(identity, str) or "@" not in identity or not isinstance(scopes, dict):
+                raise ValueError("Reranker thresholds require model@revision and scope")
+            for scope, value in scopes.items():
+                if scope not in {"public", "case", "all"} or type(value) not in {int, float} or not math.isfinite(value):
+                    raise ValueError("Invalid reranker threshold")
+
+    @classmethod
+    def from_env(cls):
+        return cls(rrf_k=int(os.environ.get("NOMOS_RRF_K", "60")),
+                   lexical_weight=float(os.environ.get("NOMOS_RRF_LEXICAL_WEIGHT", "1")),
+                   vector_weight=float(os.environ.get("NOMOS_RRF_VECTOR_WEIGHT", "1")),
+                   conjunctive=os.environ.get("NOMOS_FTS_CONJUNCTIVE", "true").lower() == "true",
+                   article_limit=int(os.environ.get("NOMOS_ARTICLE_CHUNK_LIMIT", "30")),
+                   lexical_threshold=float(os.environ.get("NOMOS_COVERAGE_THRESHOLD", "0.60")),
+                   lexical_floor=float(os.environ.get("NOMOS_SEMANTIC_LEXICAL_FLOOR", "0.10")),
+                   semantic_thresholds=json.loads(os.environ.get("NOMOS_SEMANTIC_THRESHOLDS", "{}")),
+                   reranker_enabled=os.environ.get("NOMOS_RERANKER_ENABLED", "false").lower() == "true",
+                   reranker_thresholds=json.loads(os.environ.get("NOMOS_RERANKER_THRESHOLDS", "{}")))
+
+    def identity(self) -> dict:
+        settings = {"version": "weighted-rrf-sufficiency-v3", "evidence_limit": 5,
+                    "reranker_candidates": 30, "reranker_quotes_per_candidate": 6,
+                    "retrieval_tiebreak": "chunk_id_ascending", **asdict(self)}
+        fingerprint = hashlib.sha256(json.dumps(settings, sort_keys=True).encode()).hexdigest()
+        return {"sha256": fingerprint, **settings}
+
+
+def fuse(lexical: list[Candidate], dense: list[Candidate], *, exact=(), precise=(),
+         config: RetrievalConfig | None = None, reference=None) -> list[Candidate]:
+    config = config or RetrievalConfig()
+    ranked: dict[str, Candidate] = {}
+    for item in exact:
+        ranked.setdefault(item.id, replace(item, score=0.0)).score += 1.0
+    lists = [(lexical, config.lexical_weight), (dense, config.vector_weight)]
+    if config.conjunctive:
+        lists.append((precise, config.lexical_weight))
+    for items, weight in lists:
+        ranks: dict[str, int] = {}
+        for item in items:
+            rank = ranks.get(item.source_type, 0) + 1
+            ranks[item.source_type] = rank
+            current = ranked.setdefault(item.id, replace(item, score=0.0))
+            current.score += weight / (config.rrf_k + rank)
+            if item.similarity is not None:
+                current.similarity = item.similarity
+    results = []
+    counts: dict[tuple, int] = {}
+    for item in sorted(ranked.values(), key=lambda value: (-value.score, value.id)):
+        if item.source_type == "legislation":
+            key = (item.norm, item.article_ref, item.source_version_id)
+            explicit = reference and item.article_ref == reference[0] and (
+                reference[1] is None or item.norm == reference[1])
+            if not explicit and counts.get(key, 0) >= config.article_limit:
+                continue
+            counts[key] = counts.get(key, 0) + 1
+        results.append(item)
+    return results
+
+
+def sufficiency(query: str, candidates: list[Candidate], *, model: str, revision: str,
+                scope: str, config: RetrievalConfig) -> dict:
+    evidence = candidates[:5]
+    reference = article_reference(query)
+    required = reference is not None and (reference[1] is not None or
+               any(item.source_type == "legislation" for item in evidence))
+    matched = not required or any(item.source_type == "legislation" and item.article_ref == reference[0]
+                                 and (reference[1] is None or item.norm == reference[1]) for item in evidence)
+    if required:
+        evidence = [item for item in evidence if item.source_type == "legislation"
+                    and item.article_ref == reference[0] and (reference[1] is None or item.norm == reference[1])]
+    lexical = coverage(query, evidence, window=5)
+    if config.reranker_enabled:
+        scored = [item for item in evidence if item.rerank_score is not None and math.isfinite(item.rerank_score)]
+        passed = [item for item in scored if (threshold := config.reranker_thresholds.get(
+            f"{item.rerank_model}@{item.rerank_revision}", {}).get(scope)) is not None
+            and item.rerank_score >= threshold]
+        return {"coverage": lexical if matched else 0.0, "semantic_similarity": None,
+                "semantic_threshold": None, "explicit_article_match": bool(matched),
+                "gate": "reranker-passage-v1", "reranker_score": max(
+                    (item.rerank_score for item in scored), default=None),
+                "sufficient": bool(matched and passed)}
+    similarities = [item.similarity for item in evidence if item.similarity is not None
+                    and math.isfinite(item.similarity)]
+    similarity = max(similarities, default=None)
+    threshold = config.semantic_thresholds.get(f"{model}@{revision}", {}).get(scope)
+    semantic = (threshold is not None and similarity is not None and similarity >= threshold
+                and lexical >= config.lexical_floor)
+    return {"coverage": lexical if matched else 0.0, "semantic_similarity": similarity,
+            "semantic_threshold": threshold, "explicit_article_match": bool(matched),
+            "sufficient": bool(evidence and matched and (lexical >= config.lexical_threshold or semantic))}
