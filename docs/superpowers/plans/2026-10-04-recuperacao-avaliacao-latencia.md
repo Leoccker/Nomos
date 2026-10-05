@@ -23,7 +23,7 @@ Este registro distingue código implementado de aceite completo. **As sete etapa
 | 3 — Menu e scores | Componentes implementados e testados | `04a3af6` | Ligar opções aprovadas ao fluxo real do chat na etapa 7 e completar cobertura |
 | 4 — Experimentos e artefatos | Comparador implementado; testes unitários aprovados | `2d35848` | Testar a matriz completa e produzir relatórios persistentes com execução real |
 | 5 — Orçamento e perdas | Parâmetro de orçamento implementado e testado (111 testes) | `1521d29`, `2c29ff6` | Concluída: 30 candidatos mantidos; perdas exploratórias concentradas na coleta e no portão |
-| 5B — Glossário doutrinário | Planejada | — | Mapear termos doutrinários para dispositivos e medir recuperação |
+| 5B — Glossário doutrinário | Código e rascunho de 47 termos; primeira medição | `4c43cec` | Fonte doutrinária, perguntas novas com vocabulário doutrinário e significado para o reranker |
 | 6 — Latência e operação | Não iniciada | — | Deadline, fila, deduplicação, readiness e benchmarks |
 | 7 — Integração e aceite | Não iniciada | — | Escopos, perfis por política, integração, documentação final e revisão |
 
@@ -172,6 +172,8 @@ Cada tarefa deve terminar com revisão do diff, testes específicos e commit pr�
 
 ## Tarefa 5B — Glossário doutrinário para a coleta (P1)
 
+**Situação em 05/10:** código implementado (`glossary.py`, lista `glossary` na coleta e na fusão, flag e peso na configuração, identidade inalterada com a flag desligada, trilha e `--glossary` no comparador). Rascunho `cf.json` com 47 termos, âncoras validadas contra o snapshot, sem fonte. Suíte: **119 testes** aprovados. Medição em [docs/experiments/2026-10-05-glossario](../../experiments/2026-10-05-glossario/README.md): só 1 das 120 perguntas da fila aciona o glossário, então desenvolvimento e calibração não mudam. Nas exploratórias (contaminadas), três perdas passam de `initial` para `top5`: o trecho entra na coleta, mas o reranker o tira do top 5. Fusão + trecho ganha uma aprovação.
+
 **Motivação:** metade das falhas exploratórias da tarefa 5 ocorre antes da fusão: o trecho com a âncora não entra em nenhuma das quatro listas. A causa provável é vocabulário. Advogados perguntam com o termo da doutrina e a CF usa outra redação: "cláusulas pétreas" (art. 60, § 4º: "não será objeto de deliberação"), "anterioridade nonagesimal" (art. 150, III, c: "noventa dias"), "imunidade recíproca" (art. 150, VI, a: "uns dos outros"). Nenhum ajuste de portão ou orçamento recupera um trecho ausente da coleta.
 
 **Abordagem:** um glossário curado, versionado e determinístico que liga termos doutrinários a dispositivos. Quando a pergunta contém um termo, os chunks dos dispositivos mapeados entram como lista própria na fusão. Funciona sem modelo hospedado, portanto também no modo confidencial. Reescrita da pergunta por LLM fica fora desta tarefa; pode ser comparada depois como alternativa.
@@ -191,11 +193,14 @@ Cada tarefa deve terminar com revisão do diff, testes específicos e commit pr�
 - Termos ambíguos (que a doutrina usa para mais de um instituto) apontam para todos os dispositivos ou ficam fora; nunca escolher um sentido por conveniência.
 
 - [ ] Criar testes: normalização (acento, caixa, plural simples), palavra inteira ("pétreas" não casa dentro de outra palavra), sobreposição de termos, pergunta sem termo mantém candidatos idênticos, flag desligada mantém identidade e resultado idênticos, entrada com dispositivo inexistente é rejeitada, trilha registra a etapa `glossary`. Rodar para confirmar falha.
-- [ ] Implementar carregador, validação contra o manifesto e `match_terms`.
-- [ ] Integrar a lista `glossary` em `collect_public` e na fusão, com o mesmo SQL de busca por dispositivo já usado para artigos explícitos, sem duplicar consultas.
+- [x] Implementar carregador, validação contra o manifesto e `match_terms`.
+- [x] Integrar a lista `glossary` em `collect_public` e na fusão, com o mesmo SQL de busca por dispositivo já usado para artigos explícitos, sem duplicar consultas.
 - [ ] Redigir a primeira versão do glossário (alvo inicial: 40–80 termos da CF/ADCT), cada entrada com fonte. Marcar como rascunho até revisão humana.
 - [ ] Comparar com e sem glossário, mantendo E5, fusão, orçamento 30 e portão fixos: recall na coleta inicial, artigo no top 5, passagem aprovada, falsas liberações e falsas abstenções, por partição. Calibrar `glossary_weight` só na calibração. Publicar ganhos e perdas pareados, incluindo perguntas que pioraram por candidatos irrelevantes.
-- [ ] Rodar testes afetados e suíte completa; commit `feat(retrieval): add doctrinal glossary to public collection`.
+- [x] Rodar testes afetados e suíte completa; commit `feat(retrieval): add doctrinal glossary to public collection`.
+
+- [ ] Escrever perguntas novas de desenvolvimento e calibração com vocabulário doutrinário, sem consultar o glossário (idealmente pelo usuário), e incluir negativas com termos doutrinários sem dispositivo na CF.
+- [ ] Testar o significado do termo no reranker (pergunta expandida com definição na linguagem da lei) contra preservar trechos do glossário no top 5, um fator por rodada.
 
 **Aceite:** as perdas na coleta inicial diminuem sem aumentar falsas liberações; cada entrada é rastreável à sua fonte. É aceitável concluir que o ganho não compensa e manter a flag desligada.
 
