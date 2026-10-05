@@ -1,0 +1,759 @@
+{
+  "version": "2026-10-05-draft-1",
+  "note": "Rascunho: vínculos termo→dispositivo escritos sem fonte doutrinária conferida. Cada entrada precisa de source e revisão humana antes de virar reviewed.",
+  "entries": [
+    {
+      "term": "cláusulas pétreas",
+      "variants": [
+        "cláusula pétrea",
+        "limites materiais ao poder de reforma"
+      ],
+      "provisions": [
+        {
+          "norm": "cf",
+          "article_ref": "60",
+          "anchor": "Não será objeto de deliberação a proposta de emenda tendente a abolir"
+        }
+      ],
+      "source": "",
+      "review_status": "draft"
+    },
+    {
+      "term": "poder constituinte derivado reformador",
+      "variants": [
+        "poder de reforma",
+        "poder constituinte reformador"
+      ],
+      "provisions": [
+        {
+          "norm": "cf",
+          "article_ref": "60",
+          "anchor": "A Constituição poderá ser emendada mediante proposta"
+        }
+      ],
+      "source": "",
+      "review_status": "draft"
+    },
+    {
+      "term": "anterioridade nonagesimal",
+      "variants": [
+        "noventena",
+        "anterioridade mitigada"
+      ],
+      "provisions": [
+        {
+          "norm": "cf",
+          "article_ref": "150",
+          "anchor": "antes de decorridos noventa dias da data em que haja sido publicada a lei"
+        },
+        {
+          "norm": "cf",
+          "article_ref": "195",
+          "anchor": "só poderão ser exigidas após decorridos noventa dias"
+        }
+      ],
+      "source": "",
+      "review_status": "draft"
+    },
+    {
+      "term": "anterioridade anual",
+      "variants": [
+        "anterioridade do exercício",
+        "anterioridade tributária"
+      ],
+      "provisions": [
+        {
+          "norm": "cf",
+          "article_ref": "150",
+          "anchor": "no mesmo exercício financeiro em que haja sido publicada a lei"
+        }
+      ],
+      "source": "",
+      "review_status": "draft"
+    },
+    {
+      "term": "imunidade recíproca",
+      "variants": [
+        "imunidade tributária recíproca"
+      ],
+      "provisions": [
+        {
+          "norm": "cf",
+          "article_ref": "150",
+          "anchor": "patrimônio, renda ou serviços, uns dos outros"
+        }
+      ],
+      "source": "",
+      "review_status": "draft"
+    },
+    {
+      "term": "imunidade religiosa",
+      "variants": [
+        "imunidade dos templos"
+      ],
+      "provisions": [
+        {
+          "norm": "cf",
+          "article_ref": "150",
+          "anchor": "templos de qualquer culto"
+        }
+      ],
+      "source": "",
+      "review_status": "draft"
+    },
+    {
+      "term": "imunidade cultural",
+      "variants": [
+        "imunidade dos livros",
+        "imunidade de imprensa"
+      ],
+      "provisions": [
+        {
+          "norm": "cf",
+          "article_ref": "150",
+          "anchor": "livros, jornais, periódicos e o papel destinado a sua impressão"
+        }
+      ],
+      "source": "",
+      "review_status": "draft"
+    },
+    {
+      "term": "vedação ao confisco",
+      "variants": [
+        "não confisco",
+        "princípio do não confisco"
+      ],
+      "provisions": [
+        {
+          "norm": "cf",
+          "article_ref": "150",
+          "anchor": "utilizar tributo com efeito de confisco"
+        }
+      ],
+      "source": "",
+      "review_status": "draft"
+    },
+    {
+      "term": "legalidade tributária",
+      "variants": [
+        "princípio da legalidade tributária"
+      ],
+      "provisions": [
+        {
+          "norm": "cf",
+          "article_ref": "150",
+          "anchor": "exigir ou aumentar tributo sem lei que o estabeleça"
+        }
+      ],
+      "source": "",
+      "review_status": "draft"
+    },
+    {
+      "term": "irretroatividade tributária",
+      "variants": [],
+      "provisions": [
+        {
+          "norm": "cf",
+          "article_ref": "150",
+          "anchor": "em relação a fatos geradores ocorridos antes do início da vigência da lei"
+        }
+      ],
+      "source": "",
+      "review_status": "draft"
+    },
+    {
+      "term": "presunção de inocência",
+      "variants": [
+        "presunção de não culpabilidade",
+        "estado de inocência"
+      ],
+      "provisions": [
+        {
+          "norm": "cf",
+          "article_ref": "5",
+          "anchor": "ninguém será considerado culpado até o trânsito em julgado"
+        }
+      ],
+      "source": "",
+      "review_status": "draft"
+    },
+    {
+      "term": "juiz natural",
+      "variants": [
+        "princípio do juiz natural"
+      ],
+      "provisions": [
+        {
+          "norm": "cf",
+          "article_ref": "5",
+          "anchor": "não haverá juízo ou tribunal de exceção"
+        },
+        {
+          "norm": "cf",
+          "article_ref": "5",
+          "anchor": "ninguém será processado nem sentenciado senão pela autoridade competente"
+        }
+      ],
+      "source": "",
+      "review_status": "draft"
+    },
+    {
+      "term": "legalidade penal",
+      "variants": [
+        "reserva legal penal",
+        "anterioridade penal"
+      ],
+      "provisions": [
+        {
+          "norm": "cf",
+          "article_ref": "5",
+          "anchor": "não há crime sem lei anterior que o defina"
+        }
+      ],
+      "source": "",
+      "review_status": "draft"
+    },
+    {
+      "term": "irretroatividade da lei penal",
+      "variants": [
+        "retroatividade benéfica"
+      ],
+      "provisions": [
+        {
+          "norm": "cf",
+          "article_ref": "5",
+          "anchor": "a lei penal não retroagirá, salvo para beneficiar o réu"
+        }
+      ],
+      "source": "",
+      "review_status": "draft"
+    },
+    {
+      "term": "intranscendência da pena",
+      "variants": [
+        "personalidade da pena",
+        "pessoalidade da pena"
+      ],
+      "provisions": [
+        {
+          "norm": "cf",
+          "article_ref": "5",
+          "anchor": "nenhuma pena passará da pessoa do condenado"
+        }
+      ],
+      "source": "",
+      "review_status": "draft"
+    },
+    {
+      "term": "inviolabilidade de domicílio",
+      "variants": [
+        "inviolabilidade do domicílio"
+      ],
+      "provisions": [
+        {
+          "norm": "cf",
+          "article_ref": "5",
+          "anchor": "a casa é asilo inviolável do indivíduo"
+        }
+      ],
+      "source": "",
+      "review_status": "draft"
+    },
+    {
+      "term": "sigilo das comunicações",
+      "variants": [
+        "interceptação telefônica",
+        "sigilo telefônico"
+      ],
+      "provisions": [
+        {
+          "norm": "cf",
+          "article_ref": "5",
+          "anchor": "é inviolável o sigilo da correspondência e das comunicações telegráficas"
+        }
+      ],
+      "source": "",
+      "review_status": "draft"
+    },
+    {
+      "term": "liberdade de expressão",
+      "variants": [],
+      "provisions": [
+        {
+          "norm": "cf",
+          "article_ref": "5",
+          "anchor": "é livre a manifestação do pensamento, sendo vedado o anonimato"
+        },
+        {
+          "norm": "cf",
+          "article_ref": "220",
+          "anchor": "A manifestação do pensamento, a criação, a expressão"
+        }
+      ],
+      "source": "",
+      "review_status": "draft"
+    },
+    {
+      "term": "remédios constitucionais",
+      "variants": [
+        "ações constitucionais"
+      ],
+      "provisions": [
+        {
+          "norm": "cf",
+          "article_ref": "5",
+          "anchor": "conceder-se-á \"habeas-corpus\""
+        },
+        {
+          "norm": "cf",
+          "article_ref": "5",
+          "anchor": "conceder-se-á mandado de segurança"
+        },
+        {
+          "norm": "cf",
+          "article_ref": "5",
+          "anchor": "conceder-se-á mandado de injunção"
+        },
+        {
+          "norm": "cf",
+          "article_ref": "5",
+          "anchor": "conceder-se-á \"habeas-data\""
+        },
+        {
+          "norm": "cf",
+          "article_ref": "5",
+          "anchor": "qualquer cidadão é parte legítima para propor ação popular"
+        }
+      ],
+      "source": "",
+      "review_status": "draft"
+    },
+    {
+      "term": "quinto constitucional",
+      "variants": [],
+      "provisions": [
+        {
+          "norm": "cf",
+          "article_ref": "94",
+          "anchor": "Um quinto dos lugares"
+        },
+        {
+          "norm": "cf",
+          "article_ref": "111-A",
+          "anchor": "um quinto dentre advogados"
+        },
+        {
+          "norm": "cf",
+          "article_ref": "115",
+          "anchor": "um quinto dentre advogados"
+        }
+      ],
+      "source": "",
+      "review_status": "draft"
+    },
+    {
+      "term": "reserva de plenário",
+      "variants": [
+        "cláusula de reserva de plenário",
+        "full bench"
+      ],
+      "provisions": [
+        {
+          "norm": "cf",
+          "article_ref": "97",
+          "anchor": "Somente pelo voto da maioria absoluta de seus membros"
+        }
+      ],
+      "source": "",
+      "review_status": "draft"
+    },
+    {
+      "term": "adi",
+      "variants": [],
+      "provisions": [
+        {
+          "norm": "cf",
+          "article_ref": "102",
+          "anchor": "a ação direta de inconstitucionalidade de lei ou ato normativo federal ou estadual"
+        },
+        {
+          "norm": "cf",
+          "article_ref": "103",
+          "anchor": "Podem propor a ação direta de inconstitucionalidade"
+        }
+      ],
+      "source": "",
+      "review_status": "draft"
+    },
+    {
+      "term": "adc",
+      "variants": [],
+      "provisions": [
+        {
+          "norm": "cf",
+          "article_ref": "102",
+          "anchor": "ação declaratória de constitucionalidade de lei ou ato normativo federal"
+        }
+      ],
+      "source": "",
+      "review_status": "draft"
+    },
+    {
+      "term": "adpf",
+      "variants": [],
+      "provisions": [
+        {
+          "norm": "cf",
+          "article_ref": "102",
+          "anchor": "argüição de descumprimento de preceito fundamental"
+        }
+      ],
+      "source": "",
+      "review_status": "draft"
+    },
+    {
+      "term": "ado",
+      "variants": [
+        "ação direta de inconstitucionalidade por omissão"
+      ],
+      "provisions": [
+        {
+          "norm": "cf",
+          "article_ref": "103",
+          "anchor": "Declarada a inconstitucionalidade por omissão de medida"
+        }
+      ],
+      "source": "",
+      "review_status": "draft"
+    },
+    {
+      "term": "foro privilegiado",
+      "variants": [
+        "foro por prerrogativa de função",
+        "foro especial"
+      ],
+      "provisions": [
+        {
+          "norm": "cf",
+          "article_ref": "102",
+          "anchor": "nas infrações penais comuns, o Presidente da República, o Vice-Presidente"
+        }
+      ],
+      "source": "",
+      "review_status": "draft"
+    },
+    {
+      "term": "imunidade parlamentar material",
+      "variants": [
+        "inviolabilidade parlamentar"
+      ],
+      "provisions": [
+        {
+          "norm": "cf",
+          "article_ref": "53",
+          "anchor": "Os Deputados e Senadores são invioláveis, civil e penalmente"
+        }
+      ],
+      "source": "",
+      "review_status": "draft"
+    },
+    {
+      "term": "imunidade parlamentar formal",
+      "variants": [],
+      "provisions": [
+        {
+          "norm": "cf",
+          "article_ref": "53",
+          "anchor": "não poderão ser presos, salvo em flagrante de crime inafiançável"
+        }
+      ],
+      "source": "",
+      "review_status": "draft"
+    },
+    {
+      "term": "cpi",
+      "variants": [
+        "comissão parlamentar de inquérito"
+      ],
+      "provisions": [
+        {
+          "norm": "cf",
+          "article_ref": "58",
+          "anchor": "As comissões parlamentares de inquérito"
+        }
+      ],
+      "source": "",
+      "review_status": "draft"
+    },
+    {
+      "term": "impeachment",
+      "variants": [],
+      "provisions": [
+        {
+          "norm": "cf",
+          "article_ref": "52",
+          "anchor": "processar e julgar o Presidente e o Vice-Presidente da República nos crimes de responsabilidade"
+        },
+        {
+          "norm": "cf",
+          "article_ref": "86",
+          "anchor": "Admitida a acusação contra o Presidente da República, por dois terços da Câmara dos Deputados"
+        }
+      ],
+      "source": "",
+      "review_status": "draft"
+    },
+    {
+      "term": "trancamento de pauta",
+      "variants": [
+        "sobrestamento de pauta"
+      ],
+      "provisions": [
+        {
+          "norm": "cf",
+          "article_ref": "62",
+          "anchor": "sobrestadas, até que se ultime a votação"
+        }
+      ],
+      "source": "",
+      "review_status": "draft"
+    },
+    {
+      "term": "anualidade eleitoral",
+      "variants": [
+        "anterioridade eleitoral",
+        "princípio da anualidade"
+      ],
+      "provisions": [
+        {
+          "norm": "cf",
+          "article_ref": "16",
+          "anchor": "não se aplicando à eleição que ocorra até um ano da data de sua vigência"
+        }
+      ],
+      "source": "",
+      "review_status": "draft"
+    },
+    {
+      "term": "inelegibilidade reflexa",
+      "variants": [],
+      "provisions": [
+        {
+          "norm": "cf",
+          "article_ref": "14",
+          "anchor": "São inelegíveis, no território de jurisdição do titular, o cônjuge"
+        }
+      ],
+      "source": "",
+      "review_status": "draft"
+    },
+    {
+      "term": "voto obrigatório",
+      "variants": [
+        "obrigatoriedade do voto"
+      ],
+      "provisions": [
+        {
+          "norm": "cf",
+          "article_ref": "14",
+          "anchor": "O alistamento eleitoral e o voto são"
+        }
+      ],
+      "source": "",
+      "review_status": "draft"
+    },
+    {
+      "term": "teto remuneratório",
+      "variants": [
+        "teto constitucional",
+        "abate-teto"
+      ],
+      "provisions": [
+        {
+          "norm": "cf",
+          "article_ref": "37",
+          "anchor": "não poderão exceder o subsídio mensal, em espécie, dos Ministros do Supremo Tribunal Federal"
+        }
+      ],
+      "source": "",
+      "review_status": "draft"
+    },
+    {
+      "term": "estabilidade do servidor",
+      "variants": [
+        "estabilidade no serviço público"
+      ],
+      "provisions": [
+        {
+          "norm": "cf",
+          "article_ref": "41",
+          "anchor": "São estáveis após três anos de efetivo exercício"
+        }
+      ],
+      "source": "",
+      "review_status": "draft"
+    },
+    {
+      "term": "aposentadoria compulsória",
+      "variants": [],
+      "provisions": [
+        {
+          "norm": "cf",
+          "article_ref": "40",
+          "anchor": "compulsoriamente"
+        }
+      ],
+      "source": "",
+      "review_status": "draft"
+    },
+    {
+      "term": "regra de ouro",
+      "variants": [],
+      "provisions": [
+        {
+          "norm": "cf",
+          "article_ref": "167",
+          "anchor": "a realização de operações de créditos que excedam o montante das despesas de capital"
+        }
+      ],
+      "source": "",
+      "review_status": "draft"
+    },
+    {
+      "term": "dru",
+      "variants": [
+        "desvinculação de receitas da união"
+      ],
+      "provisions": [
+        {
+          "norm": "adct",
+          "article_ref": "76",
+          "anchor": "desvinculados de órgão, fundo ou despesa"
+        }
+      ],
+      "source": "",
+      "review_status": "draft"
+    },
+    {
+      "term": "licença-maternidade",
+      "variants": [
+        "licença-gestante"
+      ],
+      "provisions": [
+        {
+          "norm": "cf",
+          "article_ref": "7",
+          "anchor": "licença à gestante, sem prejuízo do emprego e do salário"
+        }
+      ],
+      "source": "",
+      "review_status": "draft"
+    },
+    {
+      "term": "décimo terceiro",
+      "variants": [
+        "13º salário",
+        "gratificação natalina"
+      ],
+      "provisions": [
+        {
+          "norm": "cf",
+          "article_ref": "7",
+          "anchor": "décimo terceiro salário com base na remuneração integral"
+        }
+      ],
+      "source": "",
+      "review_status": "draft"
+    },
+    {
+      "term": "fgts",
+      "variants": [],
+      "provisions": [
+        {
+          "norm": "cf",
+          "article_ref": "7",
+          "anchor": "fundo de garantia do tempo de serviço"
+        }
+      ],
+      "source": "",
+      "review_status": "draft"
+    },
+    {
+      "term": "terço de férias",
+      "variants": [
+        "terço constitucional de férias",
+        "um terço de férias"
+      ],
+      "provisions": [
+        {
+          "norm": "cf",
+          "article_ref": "7",
+          "anchor": "gozo de férias anuais remuneradas com, pelo menos, um terço a mais"
+        }
+      ],
+      "source": "",
+      "review_status": "draft"
+    },
+    {
+      "term": "hora extra",
+      "variants": [
+        "horas extras",
+        "adicional de horas extras"
+      ],
+      "provisions": [
+        {
+          "norm": "cf",
+          "article_ref": "7",
+          "anchor": "remuneração do serviço extraordinário superior"
+        }
+      ],
+      "source": "",
+      "review_status": "draft"
+    },
+    {
+      "term": "jornada de trabalho",
+      "variants": [],
+      "provisions": [
+        {
+          "norm": "cf",
+          "article_ref": "7",
+          "anchor": "duração do trabalho normal não superior a oito horas"
+        }
+      ],
+      "source": "",
+      "review_status": "draft"
+    },
+    {
+      "term": "usucapião especial urbana",
+      "variants": [
+        "usucapião urbana",
+        "usucapião especial urbano"
+      ],
+      "provisions": [
+        {
+          "norm": "cf",
+          "article_ref": "183",
+          "anchor": "área urbana de até duzentos e cinqüenta metros quadrados"
+        }
+      ],
+      "source": "",
+      "review_status": "draft"
+    },
+    {
+      "term": "usucapião especial rural",
+      "variants": [
+        "usucapião rural",
+        "usucapião pro labore"
+      ],
+      "provisions": [
+        {
+          "norm": "cf",
+          "article_ref": "191",
+          "anchor": "área de terra, em zona rural, não superior a cinqüenta hectares"
+        }
+      ],
+      "source": "",
+      "review_status": "draft"
+    }
+  ]
+}

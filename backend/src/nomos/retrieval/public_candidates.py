@@ -1,8 +1,9 @@
 """Shared public-only SQL; caller owns authorization and transaction isolation."""
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from sqlalchemy import text
 from sqlalchemy.engine import Connection
 from nomos.ingestion.constitution import CF_URN, ADCT_URN
+from nomos.retrieval.glossary import load_glossary, match_terms
 from nomos.retrieval.models import Candidate
 from nomos.retrieval.query import _terms, article_reference
 from nomos.retrieval.ranking import RetrievalConfig
@@ -23,9 +24,10 @@ class PublicCandidates:
     conjunctive: list[Candidate]
     lexical: list[Candidate]
     dense: list[Candidate]
+    glossary: list[Candidate] = field(default_factory=list)
 
     def union(self) -> list[Candidate]:
-        return list({item.id: item for values in (self.exact, self.conjunctive, self.lexical, self.dense)
+        return list({item.id: item for values in (self.exact, self.conjunctive, self.lexical, self.dense, self.glossary)
                      for item in values}.values())
 
 
@@ -70,6 +72,16 @@ def collect_public(conn: Connection, question: str, *, index_id: str,
     dense_items = [_public_candidate(row) for row in dense]
     for item, row in zip(dense_items, dense):
         item.similarity = float(row.similarity)
+    glossary = []
+    if config.glossary_enabled:
+        for entry in match_terms(question, load_glossary()):
+            for provision in entry.provisions:
+                glossary.extend(conn.execute(text(fields + " " + base +
+                    " AND n.urn=:norm_urn AND p.article_ref=:ref AND strpos(pc.text,:anchor)>0"
+                    " ORDER BY pc.chunk_no,pc.id LIMIT 2"),
+                    {**params, "norm_urn": CF_URN if provision.norm == "cf" else ADCT_URN,
+                     "ref": provision.article_ref, "anchor": provision.anchor}).mappings().all())
     return PublicCandidates([_public_candidate(row) for row in exact],
                             [_public_candidate(row) for row in precise],
-                            [_public_candidate(row) for row in lexical], dense_items)
+                            [_public_candidate(row) for row in lexical], dense_items,
+                            list({item.id: item for item in map(_public_candidate, glossary)}.values()))

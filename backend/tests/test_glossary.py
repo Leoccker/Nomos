@@ -1,0 +1,102 @@
+import json
+from pathlib import Path
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+
+from nomos.ingestion.constitution import CF_URN, parse_constitution
+from nomos.retrieval.glossary import load_glossary, match_terms, parse_glossary, validate_against
+from nomos.retrieval.models import Candidate
+from nomos.retrieval.public_candidates import collect_public
+from nomos.retrieval.ranking import RetrievalConfig, fuse
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def glossary(*entries, version='t'):
+    return parse_glossary(json.dumps({'version': version, 'entries': [
+        {'term': term, 'variants': variants, 'review_status': 'draft',
+         'provisions': [{'norm': 'cf', 'article_ref': '60', 'anchor': 'abolir'}]}
+        for term, variants in entries]}).encode())
+
+
+class MatchTests(unittest.TestCase):
+    def test_accent_case_and_whole_word(self):
+        terms = glossary(('cláusulas pétreas', ['cláusula pétrea']), ('adi', []))
+        self.assertEqual([e.term for e in match_terms('Quais as CLAUSULAS PETREAS?', terms)], ['cláusulas pétreas'])
+        self.assertEqual([e.term for e in match_terms('existe cláusula pétrea implícita?', terms)], ['cláusulas pétreas'])
+        self.assertEqual(match_terms('adicional de insalubridade e adiantamento', terms), [])
+        self.assertEqual([e.term for e in match_terms('Cabe ADI?', terms)], ['adi'])
+
+    def test_longest_name_wins_over_contained_term(self):
+        terms = glossary(('ado', ['ação direta de inconstitucionalidade por omissão']),
+                         ('ação direta de inconstitucionalidade', []))
+        found = match_terms('Cabe ação direta de inconstitucionalidade por omissão?', terms)
+        self.assertEqual([e.term for e in found], ['ado'])
+
+    def test_invalid_entries_are_rejected(self):
+        with self.assertRaises(ValueError):
+            glossary(('licença-maternidade', ['licença maternidade']))
+        with self.assertRaises(ValueError):
+            parse_glossary(json.dumps({'version': 't', 'entries': [{'term': 'x', 'review_status': 'reviewed', 'source': '',
+                'provisions': [{'norm': 'cf', 'article_ref': '1', 'anchor': 'a'}]}]}).encode())
+
+
+class SnapshotTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        manifest = json.loads((ROOT / 'data/manifests/constitution.json').read_text())
+        cls.parsed = parse_constitution((ROOT / 'data/raw' / manifest['source_file']).read_bytes())
+
+    def test_packaged_glossary_anchors_exist_in_snapshot(self):
+        validate_against(load_glossary(), self.parsed)
+
+    def test_anchor_outside_article_is_rejected(self):
+        bad = parse_glossary(json.dumps({'version': 't', 'entries': [{'term': 'x', 'review_status': 'draft',
+            'provisions': [{'norm': 'cf', 'article_ref': '60', 'anchor': 'texto que não existe'}]}]}).encode())
+        with self.assertRaises(ValueError):
+            validate_against(bad, self.parsed)
+
+
+class IntegrationTests(unittest.TestCase):
+    def collect(self, question, config):
+        statements = []
+        row = SimpleNamespace(id='g', source_version_id='v', content_sha256='h', text='literal', urn='urn',
+                              norm_urn=CF_URN, article_ref='60', source_url='official', similarity=.5)
+        class Connection:
+            def execute(self, query, params):
+                statements.append((str(query), params)); return self
+            def mappings(self): return self
+            def all(self): return [row]
+        return collect_public(Connection(), question, index_id='i', vector=[1.0], config=config), statements
+
+    def test_disabled_or_unmatched_glossary_adds_no_query(self):
+        for question, config in (('cláusulas pétreas', RetrievalConfig()),
+                                 ('direito de greve', RetrievalConfig(glossary_enabled=True))):
+            result, statements = self.collect(question, config)
+            self.assertEqual(result.glossary, [])
+            self.assertEqual(len(statements), 3)
+
+    def test_enabled_glossary_queries_anchor_and_joins_union(self):
+        result, statements = self.collect('Quais são as cláusulas pétreas?', RetrievalConfig(glossary_enabled=True))
+        sql, params = statements[-1]
+        self.assertIn('strpos(pc.text,:anchor)', sql)
+        self.assertIn('ns.active', sql)
+        self.assertEqual((params['ref'], params['norm_urn']), ('60', CF_URN))
+        self.assertEqual([item.id for item in result.glossary], ['g'])
+        self.assertIn('g', [item.id for item in result.union()])
+
+    def test_identity_and_fusion_change_only_when_enabled(self):
+        default = RetrievalConfig()
+        self.assertNotIn('glossary', default.identity())
+        self.assertNotIn('glossary_enabled', default.identity())
+        enabled = RetrievalConfig(glossary_enabled=True).identity()
+        self.assertEqual(enabled['glossary']['sha256'], load_glossary().sha256)
+        self.assertNotEqual(enabled['sha256'], default.identity()['sha256'])
+        item = Candidate('g', 'legislation', 'v', 'h', 'texto', 'CF', norm='cf', article_ref='60')
+        self.assertEqual(fuse([], [], glossary=[item], config=default), [])
+        self.assertEqual([c.id for c in fuse([], [], glossary=[item], config=RetrievalConfig(glossary_enabled=True))], ['g'])
+        with self.assertRaises(ValueError):
+            RetrievalConfig(glossary_weight=0)
+        with patch.dict('os.environ', {'NOMOS_GLOSSARY_ENABLED': 'true', 'NOMOS_GLOSSARY_WEIGHT': '0.5'}):
+            self.assertEqual(RetrievalConfig.from_env().glossary_weight, 0.5)

@@ -62,6 +62,8 @@ services:
       NOMOS_RERANKER_URL: http://reranker:8002
       NOMOS_RERANKER_THRESHOLDS: '${NOMOS_RERANKER_THRESHOLDS:-{}}'
       NOMOS_RERANKER_CANDIDATE_LIMIT: ${NOMOS_RERANKER_CANDIDATE_LIMIT:-30}
+      NOMOS_GLOSSARY_ENABLED: ${NOMOS_GLOSSARY_ENABLED:-false}
+      NOMOS_GLOSSARY_WEIGHT: ${NOMOS_GLOSSARY_WEIGHT:-1}
     volumes:
       - private_blobs:/app/private_blobs
       - deletion_ledger:/app/deletion_ledger

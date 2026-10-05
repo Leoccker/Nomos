@@ -89,6 +89,7 @@ def retrieve(context: RequestContext, case_id: UUID, question: str,
     dense_candidates = []
     exact_candidates = []
     precise_candidates = []
+    glossary_candidates = []
     counts = {"legislation": 0, "case_document": 0}
     reference = article_reference(question) if scope != "case" else None
     started = perf_counter()
@@ -100,6 +101,7 @@ def retrieve(context: RequestContext, case_id: UUID, question: str,
             precise_candidates.extend(public.conjunctive)
             lexical_candidates.extend(public.lexical)
             dense_candidates.extend(public.dense)
+            glossary_candidates.extend(public.glossary)
             counts['legislation'] = len(public.union())
         if scope != "public":
             base = """FROM private_chunk pc JOIN document d ON d.current_version_id=pc.version_id
@@ -130,10 +132,12 @@ def retrieve(context: RequestContext, case_id: UUID, question: str,
             counts["case_document"] = len({str(row.id) for row in precise + lexical + dense})
     if trace is not None:
         trace.timings['sql'] = perf_counter() - started
-        trace.record('initial', exact_candidates + precise_candidates + lexical_candidates + dense_candidates)
+        trace.record('initial', exact_candidates + precise_candidates + lexical_candidates + dense_candidates
+                     + glossary_candidates)
+        trace.record('glossary', glossary_candidates)
     started = perf_counter()
     results = fuse(lexical_candidates, dense_candidates, exact=exact_candidates, precise=precise_candidates,
-                   config=config, reference=reference)
+                   glossary=glossary_candidates, config=config, reference=reference)
     if trace is not None:
         trace.timings['fusion'] = perf_counter() - started
         trace.record('fusion', results)

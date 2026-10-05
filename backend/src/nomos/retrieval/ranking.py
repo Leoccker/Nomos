@@ -8,6 +8,7 @@ import os
 
 from nomos.retrieval.models import Candidate
 from nomos.retrieval.evidence_menu import build_menu
+from nomos.retrieval.glossary import load_glossary
 from nomos.retrieval.query import article_reference, coverage
 
 
@@ -25,15 +26,19 @@ class RetrievalConfig:
     reranker_enabled: bool = False
     reranker_thresholds: dict[str, dict[str, float]] = field(default_factory=dict)
     reranker_candidate_limit: int = 30
+    glossary_enabled: bool = False
+    glossary_weight: float = 1.0
 
     def __post_init__(self):
-        for name in ("lexical_weight", "vector_weight", "lexical_threshold", "lexical_floor"):
+        for name in ("lexical_weight", "vector_weight", "lexical_threshold", "lexical_floor", "glossary_weight"):
             object.__setattr__(self, name, float(getattr(self, name)))
         if self.rrf_k < 0 or self.article_limit < 1:
             raise ValueError("Invalid fusion limits")
         if type(self.reranker_candidate_limit) is not int or self.reranker_candidate_limit not in (10, 20, 30):
             raise ValueError("Reranker candidate limit must be 10, 20 or 30")
-        for value in (self.lexical_weight, self.vector_weight):
+        if not isinstance(self.glossary_enabled, bool):
+            raise ValueError("glossary_enabled must be a boolean")
+        for value in (self.lexical_weight, self.vector_weight, self.glossary_weight):
             if not math.isfinite(value) or value <= 0:
                 raise ValueError("Fusion weights must be positive and finite")
         for value in (self.lexical_threshold, self.lexical_floor):
@@ -69,11 +74,18 @@ class RetrievalConfig:
                    semantic_thresholds=json.loads(os.environ.get("NOMOS_SEMANTIC_THRESHOLDS", "{}")),
                    reranker_enabled=os.environ.get("NOMOS_RERANKER_ENABLED", "false").lower() == "true",
                    reranker_thresholds=json.loads(os.environ.get("NOMOS_RERANKER_THRESHOLDS", "{}")),
-                   reranker_candidate_limit=int(os.environ.get("NOMOS_RERANKER_CANDIDATE_LIMIT", "30")))
+                   reranker_candidate_limit=int(os.environ.get("NOMOS_RERANKER_CANDIDATE_LIMIT", "30")),
+                   glossary_enabled=os.environ.get("NOMOS_GLOSSARY_ENABLED", "false").lower() == "true",
+                   glossary_weight=float(os.environ.get("NOMOS_GLOSSARY_WEIGHT", "1")))
 
     def identity(self) -> dict:
-        # The budget keeps its historical key so the default fingerprint stays unchanged.
+        # The budget keeps its historical key and the glossary only appears when enabled,
+        # so the default fingerprint stays unchanged.
         fields = asdict(self)
+        enabled, weight = fields.pop("glossary_enabled"), fields.pop("glossary_weight")
+        if enabled:
+            glossary = load_glossary()
+            fields["glossary"] = {"version": glossary.version, "sha256": glossary.sha256, "weight": weight}
         settings = {"version": "weighted-rrf-sufficiency-v3", "evidence_limit": 5,
                     "reranker_candidates": fields.pop("reranker_candidate_limit"), "reranker_quotes_per_candidate": 6,
                     "retrieval_tiebreak": "chunk_id_ascending", **fields}
@@ -81,7 +93,7 @@ class RetrievalConfig:
         return {"sha256": fingerprint, **settings}
 
 
-def fuse(lexical: list[Candidate], dense: list[Candidate], *, exact=(), precise=(),
+def fuse(lexical: list[Candidate], dense: list[Candidate], *, exact=(), precise=(), glossary=(),
          config: RetrievalConfig | None = None, reference=None) -> list[Candidate]:
     config = config or RetrievalConfig()
     ranked: dict[str, Candidate] = {}
@@ -90,6 +102,8 @@ def fuse(lexical: list[Candidate], dense: list[Candidate], *, exact=(), precise=
     lists = [(lexical, config.lexical_weight), (dense, config.vector_weight)]
     if config.conjunctive:
         lists.append((precise, config.lexical_weight))
+    if config.glossary_enabled:
+        lists.append((glossary, config.glossary_weight))
     for items, weight in lists:
         ranks: dict[str, int] = {}
         for item in items:

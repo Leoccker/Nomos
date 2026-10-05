@@ -32,6 +32,7 @@ def main():
     parser.add_argument('--dataset', type=Path, default=ROOT/'backend/data/eval/review_queue.json')
     parser.add_argument('--output-dir', type=Path, required=True)
     parser.add_argument('--allow-draft', action='store_true')
+    parser.add_argument('--glossary', action='store_true', help='Enable the doctrinal glossary list in fusion')
     parser.add_argument('--budgets', type=int, nargs='+', default=[10,20,30], choices=[10,20,30])
     args = parser.parse_args()
     examples = load_eval_examples(args.dataset, allow_draft=args.allow_draft)
@@ -41,7 +42,7 @@ def main():
                               article_ref=article, evidence_anchor=anchor, review_status='draft')
                    for n, (question,norm,article,anchor) in enumerate(CASES,1)]
     all_examples = examples + exploratory
-    base = RetrievalConfig()
+    base = RetrievalConfig(glossary_enabled=args.glossary)
     records = {}; identity = None
     with get_engine().begin() as conn:
         conn.execute(text('SET TRANSACTION READ ONLY'))
@@ -59,8 +60,9 @@ def main():
             collected = collect_public(conn,example.question,index_id=str(index.id),vector=encoded.vectors[0],config=base)
             trace.timings['sql'] = time.perf_counter()-started
             trace.record('initial',collected.union())
+            trace.record('glossary',collected.glossary)
             started = time.perf_counter()
-            fused = fuse(collected.lexical,collected.dense,exact=collected.exact,precise=collected.conjunctive,
+            fused = fuse(collected.lexical,collected.dense,exact=collected.exact,precise=collected.conjunctive,glossary=collected.glossary,
                          config=base,reference=article_reference(example.question))
             trace.timings['fusion'] = time.perf_counter()-started
             trace.record('fusion',fused)
