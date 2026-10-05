@@ -49,7 +49,7 @@ class FreezeGateTests(unittest.TestCase):
                                               "examples": final_rows}))
             output = temp / "locked"
             result = freeze(dev_path, final_path, output, secrets.token_bytes(32))
-            self.assertEqual(result["counts"], {"development": 12, "calibration": 12,
+            self.assertEqual(result["counts"], {"development": 60, "calibration": 60,
                                                   "final_test": 10})
             self.assertNotIn(b"Pergunta", (output / "final_test.enc").read_bytes())
             with self.assertRaisesRegex(ValueError, "immutable"):

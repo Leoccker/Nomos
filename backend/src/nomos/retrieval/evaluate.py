@@ -54,6 +54,8 @@ def main() -> None:
 
 
 def compare_fusion(dataset: dict, context: RequestContext, case_id: UUID) -> None:
+    dataset = {key: [dict(row, snippet=row.get("snippet") or row.get("evidence_anchor")) for row in rows]
+               for key, rows in dataset.items() if key in {"development", "calibration"}}
     current = RetrievalConfig.from_env()
     configurations = {
         "baseline": replace(current, rrf_k=60, vector_weight=1, lexical_weight=1,
@@ -73,7 +75,7 @@ def compare_fusion(dataset: dict, context: RequestContext, case_id: UUID) -> Non
     configurations = {name: config if name == "default-runtime" else replace(
         config, reranker_enabled=False, reranker_thresholds={}) for name, config in configurations.items()}
     for name, config in configurations.items():
-        hits = reaches = 0
+        hits = reaches = passage_hits = passage_reaches = passage_count = 0
         groups: dict[str, dict[str, int]] = {}
         for row in dataset["development"]:
             found, meta = retrieve(context, case_id, row["question"], "public", config=config)
@@ -85,6 +87,10 @@ def compare_fusion(dataset: dict, context: RequestContext, case_id: UUID) -> Non
                               for quote in literal_options(item, limit=6)) for item in matching)
             passed = bool(found) and (coverage(row["question"], found) >= config.lexical_threshold
                                      if name == "baseline" else meta["sufficient"])
+            if row.get("snippet") or row.get("evidence_anchor"):
+                passage_count += 1
+                passage_hits += hit
+                passage_reaches += in_menu and passed
             hits += hit
             reaches += in_menu and passed
             group = groups.setdefault(row.get("vocabulary", "unlabelled"), {"questions": 0, "hits": 0, "reaches": 0})
@@ -95,7 +101,9 @@ def compare_fusion(dataset: dict, context: RequestContext, case_id: UUID) -> Non
                           "gate": "lexical-top3-v0" if name == "baseline" else (
                               "reranker-passage-v1" if config.reranker_enabled else "weighted-rrf-sufficiency-v2"),
                           "development_questions": len(dataset["development"]), "recall_at_5_hits": hits,
-                          "evidence_reaches_generator": reaches, "vocabulary": groups}))
+                          "evidence_reaches_generator": reaches, "metric_unit": "article_or_explicit_anchor",
+                          "passage_questions": passage_count, "passage_hits": passage_hits if passage_count else None,
+                          "passage_reaches": passage_reaches if passage_count else None, "vocabulary": groups}))
         calibration = []
         for row in dataset["calibration"]:
             found, meta = retrieve(context, case_id, row["question"], "public", config=config)
