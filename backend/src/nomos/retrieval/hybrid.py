@@ -1,6 +1,10 @@
 """Authorized CF/ADCT + current-case retrieval with lexical/dense RRF."""
 
 from uuid import UUID, uuid4
+from time import perf_counter
+from nomos.retrieval.public_candidates import collect_public, _public_candidate
+from nomos.retrieval.trace import RetrievalTrace
+from nomos.retrieval.answer import literal_options
 
 from sqlalchemy import text
 
@@ -14,14 +18,6 @@ from nomos.security.context import RequestContext, require_case, transaction
 
 def _vector(value: list[float]) -> str:
     return "[" + ",".join(f"{item:.8g}" for item in value) + "]"
-
-
-def _public_candidate(row) -> Candidate:
-    norm = "cf" if row.norm_urn == CF_URN else "adct"
-    return Candidate(id=str(row.id), source_type="legislation", source_version_id=str(row.source_version_id),
-                     content_sha256=row.content_sha256, text=row.text,
-                     label=f"{'CF/1988' if norm == 'cf' else 'ADCT'}, Art. {row.article_ref}",
-                     urn=row.urn, norm=norm, article_ref=row.article_ref, source_url=row.source_url)
 
 
 def _private_candidate(row) -> Candidate:
@@ -66,13 +62,16 @@ def _ensure_private_vectors(context: RequestContext, case_id: UUID, identity: Em
 
 def retrieve(context: RequestContext, case_id: UUID, question: str,
              scope: str = "all", limit: int = 8, *,
-             config: RetrievalConfig | None = None) -> tuple[list[Candidate], dict]:
+             config: RetrievalConfig | None = None, trace: RetrievalTrace | None = None) -> tuple[list[Candidate], dict]:
     if scope not in {"all", "public", "case"}:
         raise ValueError("Unknown retrieval scope")
     config = config or RetrievalConfig.from_env()
     with transaction(context=context, case_id=case_id) as conn:
         require_case(conn, case_id)
+    started = perf_counter()
     encoded = embed([question], kind="query")
+    if trace is not None:
+        trace.timings["embedding"] = perf_counter() - started
     with transaction(context=context, case_id=case_id) as conn:
         require_case(conn, case_id)
         index = conn.execute(text("""SELECT id FROM retrieval_index WHERE active
@@ -92,46 +91,16 @@ def retrieve(context: RequestContext, case_id: UUID, question: str,
     precise_candidates = []
     counts = {"legislation": 0, "case_document": 0}
     reference = article_reference(question) if scope != "case" else None
+    started = perf_counter()
     with transaction(context=context, case_id=case_id) as conn:
         require_case(conn, case_id)
         if scope != "case":
-            base = """FROM public_chunk pc JOIN retrieval_index ri ON ri.id=pc.index_id AND ri.active
-                JOIN provision_version pv ON pv.id=pc.provision_version_id
-                JOIN provision p ON p.id=pv.provision_id JOIN norm n ON n.id=p.norm_id
-                JOIN norm_snapshot ns ON ns.id=pv.snapshot_id AND ns.active
-                WHERE ri.id=:index AND pv.source_status='texto_consolidado'
-                  AND n.urn IN (:cf,:adct)"""
-            fields = """SELECT pc.id,pc.text,pc.content_sha256,pv.id AS source_version_id,
-                p.urn,p.article_ref,n.urn AS norm_urn,ns.source_url"""
-            params = {"index": index, "cf": CF_URN, "adct": ADCT_URN,
-                      "query": lexical_query, "conjunctive": conjunctive_query, "vector": vector}
-            if reference is not None:
-                ref, norm = reference
-                norm_filter = " AND n.urn=:norm_urn" if norm else ""
-                exact = conn.execute(text(fields + " " + base +
-                    " AND p.article_ref=:ref" + norm_filter + " ORDER BY pc.chunk_no,pc.id LIMIT 8"),
-                    {**params, "ref": ref, **({"norm_urn": CF_URN if norm == "cf" else ADCT_URN}
-                                             if norm else {})}).mappings().all()
-                exact_candidates.extend(_public_candidate(row) for row in exact)
-            else:
-                exact = []
-            precise = conn.execute(text(fields + " " + base + " AND to_tsvector('portuguese',pc.text) "
-                "@@ websearch_to_tsquery('portuguese',:conjunctive) ORDER BY ts_rank_cd("
-                "to_tsvector('portuguese',pc.text),websearch_to_tsquery('portuguese',:conjunctive)) DESC,pc.id LIMIT 30"),
-                params).mappings().all() if config.conjunctive else []
-            lexical = conn.execute(text(fields + " " + base + " AND to_tsvector('portuguese',pc.text) "
-                "@@ websearch_to_tsquery('portuguese',:query) ORDER BY ts_rank_cd(" 
-                "to_tsvector('portuguese',pc.text),websearch_to_tsquery('portuguese',:query)) DESC,pc.id LIMIT 30"),
-                params).mappings().all()
-            dense = conn.execute(text(fields + ",1 - (pc.embedding <=> CAST(:vector AS vector)) AS similarity " + base +
-                " ORDER BY pc.embedding <=> CAST(:vector AS vector),pc.id LIMIT 30"), params).mappings().all()
-            lexical_candidates.extend(_public_candidate(row) for row in lexical)
-            precise_candidates.extend(_public_candidate(row) for row in precise)
-            for row in dense:
-                candidate = _public_candidate(row)
-                candidate.similarity = float(row.similarity)
-                dense_candidates.append(candidate)
-            counts["legislation"] = len({str(row.id) for row in exact + precise + lexical + dense})
+            public = collect_public(conn, question, index_id=str(index), vector=encoded.vectors[0], config=config)
+            exact_candidates.extend(public.exact)
+            precise_candidates.extend(public.conjunctive)
+            lexical_candidates.extend(public.lexical)
+            dense_candidates.extend(public.dense)
+            counts['legislation'] = len(public.union())
         if scope != "public":
             base = """FROM private_chunk pc JOIN document d ON d.current_version_id=pc.version_id
                 JOIN document_version dv ON dv.id=pc.version_id AND dv.processing_status IN ('ready','partial')
@@ -159,12 +128,32 @@ def retrieve(context: RequestContext, case_id: UUID, question: str,
                 candidate.similarity = float(row.similarity)
                 dense_candidates.append(candidate)
             counts["case_document"] = len({str(row.id) for row in precise + lexical + dense})
+    if trace is not None:
+        trace.timings['sql'] = perf_counter() - started
+        trace.record('initial', exact_candidates + precise_candidates + lexical_candidates + dense_candidates)
+    started = perf_counter()
     results = fuse(lexical_candidates, dense_candidates, exact=exact_candidates, precise=precise_candidates,
                    config=config, reference=reference)
+    if trace is not None:
+        trace.timings['fusion'] = perf_counter() - started
+        trace.record('fusion', results)
+        trace.record('reranker_input', results[:30])
+    started = perf_counter()
     if config.reranker_enabled:
         results = rerank(question, results)
+    if trace is not None:
+        trace.timings['reranking'] = perf_counter() - started
+        trace.record('reranker_output', results)
+        trace.record('top5', results[:5])
+        started = perf_counter()
+        trace.record_menu(results[:5], {item.id: literal_options(item, limit=6) for item in results[:5]})
+        trace.timings['menu'] = perf_counter() - started
     results = results[:limit]
+    started = perf_counter()
+    decision = sufficiency(question, results, model=encoded.model, revision=encoded.revision, scope=scope, config=config)
+    if trace is not None:
+        trace.timings['sufficiency'] = perf_counter() - started
+        trace.decision = decision
     return results, {"counts": counts, "embedding_model": encoded.model,
                      "embedding_revision": encoded.revision, "configuration": config.identity(),
-                     **sufficiency(question, results, model=encoded.model, revision=encoded.revision,
-                                   scope=scope, config=config)}
+                     **decision}

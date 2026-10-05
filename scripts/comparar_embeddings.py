@@ -24,6 +24,8 @@ from nomos.ingestion.constitution import ADCT_URN, CF_URN
 from nomos.retrieval.answer import literal_options
 from nomos.retrieval.embedding_client import embed
 from nomos.retrieval.hybrid import _public_candidate, _vector
+from nomos.retrieval.public_candidates import collect_public
+from nomos.retrieval.models import Candidate
 from nomos.retrieval.ranking import RetrievalConfig, fuse as fuse_candidates, sufficiency
 from nomos.retrieval.reranker import rerank
 from nomos.retrieval.query import _terms, article_reference, coverage
@@ -75,7 +77,7 @@ def fuse(lists, exact=(), *, config=None, question=""):
     dense = []
     for row in dense_rows:
         candidate = _public_candidate(row)
-        candidate.similarity = row.get("similarity")
+        candidate.similarity = row.similarity if isinstance(row, Candidate) else row.get("similarity")
         dense.append(candidate)
     result = fuse_candidates([_public_candidate(row) for row in lexical_rows], dense,
                            exact=[_public_candidate(row) for row in exact],
@@ -171,6 +173,7 @@ def main():
     baseline_config = RetrievalConfig(rrf_k=60, vector_weight=1, conjunctive=True, article_limit=30)
 
     with get_engine().begin() as conn:
+        conn.execute(text("SET TRANSACTION READ ONLY"))
         e5 = embed(["identidade"], kind="query")
         index = conn.execute(text("""SELECT id FROM retrieval_index WHERE active
             AND embedding_model=:model AND embedding_revision=:revision"""),
@@ -183,11 +186,11 @@ def main():
 
         rows = []
         for (question, norm, ref, snippet), query_vector in zip(CASES, query_vectors):
-            exact, conj, disj = lexical(conn, params, question)
-            e5_vector = _vector(embed([question], kind="query").vectors[0])
-            e5_dense = conn.execute(text(FIELDS + ",1 - (pc.embedding <=> CAST(:vector AS vector)) AS similarity " + BASE +
-                " ORDER BY pc.embedding <=> CAST(:vector AS vector),pc.id LIMIT 30"),
-                {**params, "vector": e5_vector}).mappings().all()
+            encoded = embed([question], kind="query")
+            if (encoded.model, encoded.revision) != (e5.model, e5.revision):
+                raise RuntimeError('Embedding identity changed during evaluation')
+            collected = collect_public(conn, question, index_id=str(index), vector=encoded.vectors[0], config=baseline_config)
+            exact, conj, disj, e5_dense = collected.exact, collected.conjunctive, collected.lexical, collected.dense
             closest = sorted(hosted, key=lambda key: (-sum(a * b for a, b in zip(query_vector, hosted[key])), key))[:30] if gemini else []
             gemini_dense = [by_id[key] for key in closest]
             rank = lambda rows_: rank_of([_public_candidate(row) for row in rows_], norm, ref, snippet)

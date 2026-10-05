@@ -15,6 +15,7 @@ from nomos.ingestion.constitution import CF_URN, ADCT_URN
 from nomos.retrieval.answer import literal_options
 from nomos.retrieval.embedding_client import embed
 from nomos.retrieval.hybrid import _vector
+from nomos.retrieval.public_candidates import collect_public
 from nomos.retrieval.ranking import RetrievalConfig, sufficiency
 from nomos.retrieval.reranker import rerank
 from nomos.retrieval.reranker_evaluate import choose_threshold
@@ -46,15 +47,11 @@ def main():
         params = {"index": index, "cf": CF_URN, "adct": ADCT_URN}
         def retrieve(question):
             nonlocal reranker_identity
-            exact, precise, disjunctive = lexical(conn, params, question)
             query_embedding = embed([question], kind="query")
             if (query_embedding.model, query_embedding.revision) != (encoded.model, encoded.revision):
                 raise RuntimeError("Embedding identity changed during evaluation")
-            vector = _vector(query_embedding.vectors[0])
-            dense = conn.execute(text(FIELDS + ",1-(pc.embedding <=> CAST(:vector AS vector)) AS similarity "
-                                       + BASE + " ORDER BY pc.embedding <=> CAST(:vector AS vector),pc.id LIMIT 30"),
-                                 {**params, "vector": vector}).mappings().all()
-            baseline = fuse([precise, disjunctive, dense], exact, config=base_config, question=question)
+            collected = collect_public(conn, question, index_id=str(index), vector=query_embedding.vectors[0], config=base_config)
+            baseline = fuse([collected.conjunctive, collected.lexical, collected.dense], collected.exact, config=base_config, question=question)
             started = time.perf_counter()
             ranked = rerank(question, baseline)
             identities = {(item.rerank_model, item.rerank_revision) for item in ranked if item.rerank_score is not None}
