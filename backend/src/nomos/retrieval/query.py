@@ -27,14 +27,14 @@ def article_reference(query: str) -> tuple[str, str | None] | None:
     return ref, norm
 
 
-def coverage(query: str, candidates: list[Candidate]) -> float:
+def coverage(query: str, candidates: list[Candidate], *, window: int = 3) -> float:
     terms = _terms(query)
-    evidence = _terms(" ".join(item.text for item in candidates[:3]))
+    evidence = _terms(" ".join(item.text for item in candidates[:window]))
     reference = article_reference(query)
     if reference is None:
         return len(terms & evidence) / len(terms) if terms else 0.0
     ref, norm = reference
-    if norm is None and not any(item.source_type == "legislation" for item in candidates[:3]):
+    if norm is None and not any(item.source_type == "legislation" for item in candidates[:window]):
         return len(terms & evidence) / len(terms) if terms else 0.0
     # Article and edition numbers identify the source; they are not topical support.
     terms.discard(ref.casefold())
@@ -42,9 +42,8 @@ def coverage(query: str, candidates: list[Candidate]) -> float:
         terms.discard("1988")
     # A different article must never satisfy a question naming a specific article.
     matched = any(item.source_type == "legislation" and item.article_ref == ref
-                  and (norm is None or item.norm == norm) for item in candidates[:3])
+                  and (norm is None or item.norm == norm) for item in candidates[:window])
     if not matched:
         return 0.0
     return (len(terms & evidence) + 1) / (len(terms) + 1)
-
 

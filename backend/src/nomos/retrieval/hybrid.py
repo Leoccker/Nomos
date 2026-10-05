@@ -7,11 +7,10 @@ from sqlalchemy import text
 from nomos.ingestion.constitution import ADCT_URN, CF_URN
 from nomos.retrieval.embedding_client import Embeddings, embed
 from nomos.retrieval.models import Candidate
-from nomos.retrieval.query import _terms, article_reference, coverage
+from nomos.retrieval.query import _terms, article_reference
+from nomos.retrieval.ranking import RetrievalConfig, fuse, sufficiency
+from nomos.retrieval.reranker import rerank
 from nomos.security.context import RequestContext, require_case, transaction
-
-RRF_K = 60
-
 
 def _vector(value: list[float]) -> str:
     return "[" + ",".join(f"{item:.8g}" for item in value) + "]"
@@ -66,9 +65,11 @@ def _ensure_private_vectors(context: RequestContext, case_id: UUID, identity: Em
 
 
 def retrieve(context: RequestContext, case_id: UUID, question: str,
-             scope: str = "all", limit: int = 8) -> tuple[list[Candidate], dict]:
+             scope: str = "all", limit: int = 8, *,
+             config: RetrievalConfig | None = None) -> tuple[list[Candidate], dict]:
     if scope not in {"all", "public", "case"}:
         raise ValueError("Unknown retrieval scope")
+    config = config or RetrievalConfig.from_env()
     with transaction(context=context, case_id=case_id) as conn:
         require_case(conn, case_id)
     encoded = embed([question], kind="query")
@@ -85,7 +86,10 @@ def retrieve(context: RequestContext, case_id: UUID, question: str,
     terms = sorted(_terms(question))
     lexical_query = " OR ".join(terms) or question
     conjunctive_query = " ".join(terms) or question
-    ranked: dict[str, Candidate] = {}
+    lexical_candidates = []
+    dense_candidates = []
+    exact_candidates = []
+    precise_candidates = []
     counts = {"legislation": 0, "case_document": 0}
     reference = article_reference(question) if scope != "case" else None
     with transaction(context=context, case_id=case_id) as conn:
@@ -105,27 +109,28 @@ def retrieve(context: RequestContext, case_id: UUID, question: str,
                 ref, norm = reference
                 norm_filter = " AND n.urn=:norm_urn" if norm else ""
                 exact = conn.execute(text(fields + " " + base +
-                    " AND p.article_ref=:ref" + norm_filter + " ORDER BY pc.chunk_no LIMIT 8"),
+                    " AND p.article_ref=:ref" + norm_filter + " ORDER BY pc.chunk_no,pc.id LIMIT 8"),
                     {**params, "ref": ref, **({"norm_urn": CF_URN if norm == "cf" else ADCT_URN}
                                              if norm else {})}).mappings().all()
-                for row in exact:
-                    ranked.setdefault(str(row.id), _public_candidate(row)).score += 1.0
+                exact_candidates.extend(_public_candidate(row) for row in exact)
             else:
                 exact = []
             precise = conn.execute(text(fields + " " + base + " AND to_tsvector('portuguese',pc.text) "
                 "@@ websearch_to_tsquery('portuguese',:conjunctive) ORDER BY ts_rank_cd("
-                "to_tsvector('portuguese',pc.text),websearch_to_tsquery('portuguese',:conjunctive)) DESC LIMIT 30"),
-                params).mappings().all()
+                "to_tsvector('portuguese',pc.text),websearch_to_tsquery('portuguese',:conjunctive)) DESC,pc.id LIMIT 30"),
+                params).mappings().all() if config.conjunctive else []
             lexical = conn.execute(text(fields + " " + base + " AND to_tsvector('portuguese',pc.text) "
                 "@@ websearch_to_tsquery('portuguese',:query) ORDER BY ts_rank_cd(" 
-                "to_tsvector('portuguese',pc.text),websearch_to_tsquery('portuguese',:query)) DESC LIMIT 30"),
+                "to_tsvector('portuguese',pc.text),websearch_to_tsquery('portuguese',:query)) DESC,pc.id LIMIT 30"),
                 params).mappings().all()
-            dense = conn.execute(text(fields + " " + base +
-                " ORDER BY pc.embedding <=> CAST(:vector AS vector) LIMIT 30"), params).mappings().all()
-            for rows in (precise, lexical, dense):
-                for rank, row in enumerate(rows, 1):
-                    candidate = ranked.setdefault(str(row.id), _public_candidate(row))
-                    candidate.score += 1 / (RRF_K + rank)
+            dense = conn.execute(text(fields + ",1 - (pc.embedding <=> CAST(:vector AS vector)) AS similarity " + base +
+                " ORDER BY pc.embedding <=> CAST(:vector AS vector),pc.id LIMIT 30"), params).mappings().all()
+            lexical_candidates.extend(_public_candidate(row) for row in lexical)
+            precise_candidates.extend(_public_candidate(row) for row in precise)
+            for row in dense:
+                candidate = _public_candidate(row)
+                candidate.similarity = float(row.similarity)
+                dense_candidates.append(candidate)
             counts["legislation"] = len({str(row.id) for row in exact + precise + lexical + dense})
         if scope != "public":
             base = """FROM private_chunk pc JOIN document d ON d.current_version_id=pc.version_id
@@ -137,21 +142,29 @@ def retrieve(context: RequestContext, case_id: UUID, question: str,
                       "model": encoded.model, "revision": encoded.revision}
             precise = conn.execute(text(fields + " " + base + " AND to_tsvector('portuguese',pc.text) "
                 "@@ websearch_to_tsquery('portuguese',:conjunctive) ORDER BY ts_rank_cd("
-                "to_tsvector('portuguese',pc.text),websearch_to_tsquery('portuguese',:conjunctive)) DESC LIMIT 30"),
-                params).mappings().all()
+                "to_tsvector('portuguese',pc.text),websearch_to_tsquery('portuguese',:conjunctive)) DESC,pc.id LIMIT 30"),
+                params).mappings().all() if config.conjunctive else []
             lexical = conn.execute(text(fields + " " + base + " AND to_tsvector('portuguese',pc.text) "
                 "@@ websearch_to_tsquery('portuguese',:query) ORDER BY ts_rank_cd(" 
-                "to_tsvector('portuguese',pc.text),websearch_to_tsquery('portuguese',:query)) DESC LIMIT 30"),
+                "to_tsvector('portuguese',pc.text),websearch_to_tsquery('portuguese',:query)) DESC,pc.id LIMIT 30"),
                 params).mappings().all()
             dense_base = base.replace("FROM private_chunk pc", "FROM private_chunk pc JOIN private_vector v ON v.chunk_id=pc.id")
-            dense = conn.execute(text(fields + " " + dense_base +
+            dense = conn.execute(text(fields + ",1 - (v.embedding <=> CAST(:vector AS vector)) AS similarity " + dense_base +
                 " AND v.embedding_model=:model AND v.embedding_revision=:revision "
-                "ORDER BY v.embedding <=> CAST(:vector AS vector) LIMIT 30"), params).mappings().all()
-            for rows in (precise, lexical, dense):
-                for rank, row in enumerate(rows, 1):
-                    candidate = ranked.setdefault(str(row.id), _private_candidate(row))
-                    candidate.score += 1 / (RRF_K + rank)
+                "ORDER BY v.embedding <=> CAST(:vector AS vector),pc.id LIMIT 30"), params).mappings().all()
+            lexical_candidates.extend(_private_candidate(row) for row in lexical)
+            precise_candidates.extend(_private_candidate(row) for row in precise)
+            for row in dense:
+                candidate = _private_candidate(row)
+                candidate.similarity = float(row.similarity)
+                dense_candidates.append(candidate)
             counts["case_document"] = len({str(row.id) for row in precise + lexical + dense})
-    results = sorted(ranked.values(), key=lambda value: (-value.score, value.id))[:limit]
+    results = fuse(lexical_candidates, dense_candidates, exact=exact_candidates, precise=precise_candidates,
+                   config=config, reference=reference)
+    if config.reranker_enabled:
+        results = rerank(question, results)
+    results = results[:limit]
     return results, {"counts": counts, "embedding_model": encoded.model,
-                     "embedding_revision": encoded.revision, "coverage": coverage(question, results)}
+                     "embedding_revision": encoded.revision, "configuration": config.identity(),
+                     **sufficiency(question, results, model=encoded.model, revision=encoded.revision,
+                                   scope=scope, config=config)}

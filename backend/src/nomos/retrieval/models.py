@@ -19,6 +19,10 @@ class Candidate:
     document_version_id: str | None = None
     page_no: int | None = None
     score: float = 0.0
+    similarity: float | None = None
+    rerank_score: float | None = None
+    rerank_model: str | None = None
+    rerank_revision: str | None = None
 
     def citable_text(self) -> str:
         """Chunk text a citation may quote: legislation chunks drop the retrieval-only header."""

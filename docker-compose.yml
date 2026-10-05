@@ -51,6 +51,16 @@ services:
       NOMOS_LLM_MODEL: ${NOMOS_LLM_MODEL:-}
       NOMOS_HOSTED_EGRESS_APPROVED: ${NOMOS_HOSTED_EGRESS_APPROVED:-false}
       NOMOS_COVERAGE_THRESHOLD: ${NOMOS_COVERAGE_THRESHOLD:-0.60}
+      NOMOS_RRF_K: ${NOMOS_RRF_K:-60}
+      NOMOS_RRF_LEXICAL_WEIGHT: ${NOMOS_RRF_LEXICAL_WEIGHT:-1}
+      NOMOS_RRF_VECTOR_WEIGHT: ${NOMOS_RRF_VECTOR_WEIGHT:-1}
+      NOMOS_FTS_CONJUNCTIVE: ${NOMOS_FTS_CONJUNCTIVE:-true}
+      NOMOS_ARTICLE_CHUNK_LIMIT: ${NOMOS_ARTICLE_CHUNK_LIMIT:-30}
+      NOMOS_SEMANTIC_LEXICAL_FLOOR: ${NOMOS_SEMANTIC_LEXICAL_FLOOR:-0.10}
+      NOMOS_SEMANTIC_THRESHOLDS: '${NOMOS_SEMANTIC_THRESHOLDS:-{}}'
+      NOMOS_RERANKER_ENABLED: ${NOMOS_RERANKER_ENABLED:-false}
+      NOMOS_RERANKER_URL: http://reranker:8002
+      NOMOS_RERANKER_THRESHOLDS: '${NOMOS_RERANKER_THRESHOLDS:-{}}'
     volumes:
       - private_blobs:/app/private_blobs
       - deletion_ledger:/app/deletion_ledger
@@ -103,6 +113,21 @@ services:
       NOMOS_EMBEDDING_REVISION: ${NOMOS_EMBEDDING_REVISION:-main}
     volumes:
       - embedding_cache:/models
+
+  reranker:
+    profiles: ["reranker"]
+    build:
+      context: ./backend
+      target: embeddings
+    mem_limit: 6g
+    cpus: 4
+    environment:
+      HF_HOME: /models
+      NOMOS_RERANKER_REVISION: ${NOMOS_RERANKER_REVISION:-1427fd652930e4ba29e8149678df786c240d8825}
+      OMP_NUM_THREADS: 4
+    volumes:
+      - embedding_cache:/models
+    command: ["uvicorn", "nomos.retrieval.reranker_service:app", "--host", "0.0.0.0", "--port", "8002", "--no-access-log"]
 
   index-public:
     profiles: ["tools"]

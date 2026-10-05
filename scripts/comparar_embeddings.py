@@ -23,7 +23,9 @@ from nomos.db import get_engine
 from nomos.ingestion.constitution import ADCT_URN, CF_URN
 from nomos.retrieval.answer import literal_options
 from nomos.retrieval.embedding_client import embed
-from nomos.retrieval.hybrid import RRF_K, _public_candidate, _vector
+from nomos.retrieval.hybrid import _public_candidate, _vector
+from nomos.retrieval.ranking import RetrievalConfig, fuse as fuse_candidates, sufficiency
+from nomos.retrieval.reranker import rerank
 from nomos.retrieval.query import _terms, article_reference, coverage
 
 # (question, norm, article_ref, text that identifies the expected provision)
@@ -56,7 +58,7 @@ BASE = """FROM public_chunk pc JOIN retrieval_index ri ON ri.id=pc.index_id AND 
 FIELDS = """SELECT pc.id,pc.text,pc.content_sha256,pv.id AS source_version_id,
     p.urn,p.article_ref,n.urn AS norm_urn,ns.source_url"""
 FTS = (" {base} AND to_tsvector('portuguese',pc.text) @@ websearch_to_tsquery('portuguese',:{q}) "
-       "ORDER BY ts_rank_cd(to_tsvector('portuguese',pc.text),websearch_to_tsquery('portuguese',:{q})) DESC LIMIT 30")
+       "ORDER BY ts_rank_cd(to_tsvector('portuguese',pc.text),websearch_to_tsquery('portuguese',:{q})) DESC,pc.id LIMIT 30")
 CACHE_DIR = Path(__file__).resolve().parent / ".cache"
 
 
@@ -68,14 +70,18 @@ def rank_of(items, norm, ref, snippet):
     return next((i for i, item in enumerate(items, 1) if hit(item, norm, ref, snippet)), None)
 
 
-def fuse(lists, exact=()):
-    ranked = {}
-    for row in exact:
-        ranked.setdefault(str(row.id), _public_candidate(row)).score += 1.0
-    for rows in lists:
-        for rank, row in enumerate(rows, 1):
-            ranked.setdefault(str(row.id), _public_candidate(row)).score += 1 / (RRF_K + rank)
-    return sorted(ranked.values(), key=lambda value: (-value.score, value.id))
+def fuse(lists, exact=(), *, config=None, question=""):
+    precise, lexical_rows, dense_rows = lists
+    dense = []
+    for row in dense_rows:
+        candidate = _public_candidate(row)
+        candidate.similarity = row.get("similarity")
+        dense.append(candidate)
+    result = fuse_candidates([_public_candidate(row) for row in lexical_rows], dense,
+                           exact=[_public_candidate(row) for row in exact],
+                           precise=[_public_candidate(row) for row in precise],
+                           config=config, reference=article_reference(question))
+    return rerank(question, result) if config and config.reranker_enabled else result
 
 
 def lexical(conn, params, question):
@@ -88,7 +94,7 @@ def lexical(conn, params, question):
         ref, norm = reference
         extra = {"ref": ref, **({"norm_urn": CF_URN if norm == "cf" else ADCT_URN} if norm else {})}
         exact = conn.execute(text(FIELDS + " " + BASE + " AND p.article_ref=:ref" +
-                                  (" AND n.urn=:norm_urn" if norm else "") + " ORDER BY pc.chunk_no LIMIT 8"),
+                                  (" AND n.urn=:norm_urn" if norm else "") + " ORDER BY pc.chunk_no,pc.id LIMIT 8"),
                              {**params, **extra}).mappings().all()
     conj = conn.execute(text(FIELDS + FTS.format(base=BASE, q="conjunctive")), params).mappings().all()
     disj = conn.execute(text(FIELDS + FTS.format(base=BASE, q="query")), params).mappings().all()
@@ -142,20 +148,27 @@ def index_corpus(gemini, chunks):
     return {key: cache[key] for key in (str(row.id) for row in chunks)}
 
 
-def outcome(fused, question, norm, ref, snippet):
+def outcome(fused, question, norm, ref, snippet, *, model="", revision="", config=None, baseline=False):
     target = next((item for item in fused[:5] if hit(item, norm, ref, snippet)), None)
     in_menu = bool(target) and any(snippet in quote for quote in literal_options(target, limit=6))
-    score = coverage(question, fused[:8])
-    return {"rrf": rank_of(fused, norm, ref, snippet), "coverage": score,
-            "top5": in_menu, "reaches": in_menu and score >= 0.60}
+    gate = sufficiency(question, fused[:8], model=model, revision=revision, scope="public",
+                       config=config or RetrievalConfig.from_env())
+    if baseline:
+        gate["coverage"] = coverage(question, fused[:8])
+        gate["sufficient"] = gate["coverage"] >= 0.60
+    return {"rrf": rank_of(fused, norm, ref, snippet), "coverage": gate["coverage"],
+            "top5": in_menu, "reaches": in_menu and gate["sufficient"]}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--model", default="gemini-embedding-001")
     parser.add_argument("--dimensions", type=int, default=768)
+    parser.add_argument("--local-only", action="store_true", help="Skip Gemini calls and use only the local E5")
     args = parser.parse_args()
-    gemini = Gemini(args.model, args.dimensions)
+    gemini = None if args.local_only else Gemini(args.model, args.dimensions)
+    config = RetrievalConfig.from_env()
+    baseline_config = RetrievalConfig(rrf_k=60, vector_weight=1, conjunctive=True, article_limit=30)
 
     with get_engine().begin() as conn:
         e5 = embed(["identidade"], kind="query")
@@ -165,27 +178,49 @@ def main():
         params = {"index": index, "cf": CF_URN, "adct": ADCT_URN}
         chunks = conn.execute(text(FIELDS + " " + BASE + " ORDER BY pc.id"), params).mappings().all()
         by_id = {str(row.id): row for row in chunks}
-        hosted = index_corpus(gemini, chunks)
-        query_vectors = gemini.embed([case[0] for case in CASES], "RETRIEVAL_QUERY")
+        hosted = index_corpus(gemini, chunks) if gemini else {}
+        query_vectors = gemini.embed([case[0] for case in CASES], "RETRIEVAL_QUERY") if gemini else [None] * len(CASES)
 
         rows = []
         for (question, norm, ref, snippet), query_vector in zip(CASES, query_vectors):
             exact, conj, disj = lexical(conn, params, question)
-            e5_dense = conn.execute(text(FIELDS + " " + BASE +
-                " ORDER BY pc.embedding <=> CAST(:vector AS vector) LIMIT 30"),
-                {**params, "vector": _vector(embed([question], kind="query").vectors[0])}).mappings().all()
-            closest = sorted(hosted, key=lambda key: -sum(a * b for a, b in zip(query_vector, hosted[key])))[:30]
+            e5_vector = _vector(embed([question], kind="query").vectors[0])
+            e5_dense = conn.execute(text(FIELDS + ",1 - (pc.embedding <=> CAST(:vector AS vector)) AS similarity " + BASE +
+                " ORDER BY pc.embedding <=> CAST(:vector AS vector),pc.id LIMIT 30"),
+                {**params, "vector": e5_vector}).mappings().all()
+            closest = sorted(hosted, key=lambda key: (-sum(a * b for a, b in zip(query_vector, hosted[key])), key))[:30] if gemini else []
             gemini_dense = [by_id[key] for key in closest]
             rank = lambda rows_: rank_of([_public_candidate(row) for row in rows_], norm, ref, snippet)
             rows.append({"question": question, "target": f"{norm.upper()} {ref}",
                          "e5_dense": rank(e5_dense), "gemini_dense": rank(gemini_dense),
-                         "e5": outcome(fuse([conj, disj, e5_dense], exact), question, norm, ref, snippet),
-                         "gemini": outcome(fuse([conj, disj, gemini_dense], exact), question, norm, ref, snippet),
+                         "e5_baseline": outcome(fuse([conj, disj, e5_dense], exact, config=baseline_config, question=question),
+                                                question, norm, ref, snippet, baseline=True),
+                         "e5": outcome(fuse([conj, disj, e5_dense], exact, config=config, question=question),
+                                       question, norm, ref, snippet, model=e5.model, revision=e5.revision, config=config),
+                         "gemini": outcome(fuse([conj, disj, gemini_dense], exact, config=config, question=question),
+                                           question, norm, ref, snippet, config=config),
                          "gemini_top3": [_public_candidate(row).label for row in gemini_dense[:3]]})
 
     show = lambda value: "—" if value is None else str(value)
     mark = lambda value: "✅" if value else "❌"
-    print(f"\nModelo hospedado: {gemini.model} ({gemini.dimensions} dimensões)\n")
+    print(f"\nModelo local: {e5.model}@{e5.revision}\n")
+    if gemini:
+        print(f"Modelo hospedado: {gemini.model} ({gemini.dimensions} dimensões)")
+    print("Configuração: " + json.dumps(config.identity(), sort_keys=True))
+    if not gemini:
+        print("| # | Pergunta | Vetorial | RRF antes | RRF depois | Cobertura depois | Chega antes | Chega depois |")
+        print("|---|---|---|---|---|---|---|---|")
+        for number, row in enumerate(rows, 1):
+            print(f"| {number} | {row['question']} | {show(row['e5_dense'])} | {show(row['e5_baseline']['rrf'])} | "
+                  f"{show(row['e5']['rrf'])} | {row['e5']['coverage']:.2f} | {mark(row['e5_baseline']['reaches'])} | "
+                  f"{mark(row['e5']['reaches'])} |")
+        count = lambda model, key: sum(1 for row in rows if row[model][key])
+        print(f"E5 antes/depois: top 5 e menu {count('e5_baseline', 'top5')}/{count('e5', 'top5')}; "
+              f"chega ao gerador {count('e5_baseline', 'reaches')}/{count('e5', 'reaches')}")
+        print("Verificação rápida, não conjunto de avaliação; nenhuma chamada ao Gemini.")
+        return
+    if gemini:
+        print("Gemini sem portão semântico calibrado: esta comparação aplica apenas o sinal lexical a ele.")
     print("| # | Pergunta | Alvo | vet. E5 | vet. Gemini | RRF E5 | RRF Gemini | cobertura | chega E5 | chega Gemini |")
     print("|---|---|---|---|---|---|---|---|---|---|")
     for number, row in enumerate(rows, 1):
@@ -197,11 +232,13 @@ def main():
         print(f"{number}. vetorial Gemini, 3 primeiros: {row['gemini_top3']}")
     within = lambda key, limit: sum(1 for row in rows if row[key] is not None and row[key] <= limit)
     count = lambda model, key: sum(1 for row in rows if row[model][key])
+    print(f"\nE5 antes/depois: top 5 e menu {count('e5_baseline', 'top5')}/{count('e5', 'top5')}; "
+          f"chega ao gerador {count('e5_baseline', 'reaches')}/{count('e5', 'reaches')}")
     print(f"\nResumo ({len(rows)} perguntas)         E5   Gemini")
     print(f"  vetorial em 1º lugar          {within('e5_dense', 1):>3}  {within('gemini_dense', 1):>6}")
     print(f"  vetorial no top 5             {within('e5_dense', 5):>3}  {within('gemini_dense', 5):>6}")
     print(f"  RRF no top 5 e trecho no menu {count('e5', 'top5'):>3}  {count('gemini', 'top5'):>6}")
-    print(f"  chega ao modelo (gate 0,60)   {count('e5', 'reaches'):>3}  {count('gemini', 'reaches'):>6}")
+    print(f"  chega ao modelo (gate atual) {count('e5', 'reaches'):>3}  {count('gemini', 'reaches'):>6}")
 
 
 if __name__ == "__main__":

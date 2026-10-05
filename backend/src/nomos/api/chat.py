@@ -91,13 +91,11 @@ def _ask(case_id: UUID, payload: Ask, context: RequestContext) -> dict:
                                               payload.scope == "all" and legal_case_overlap(case_found, law_found))
         else:
             found, meta = retrieve(context, case_id, question, payload.scope)
-            supported = bool(found) and meta["coverage"] >= float(os.environ.get("NOMOS_COVERAGE_THRESHOLD", "0.60"))
+            supported = bool(found) and meta["sufficient"]
     except RuntimeError as error:
         raise HTTPException(503, str(error)) from error
     except (httpx.HTTPError, ValueError) as error:
         raise HTTPException(503, "Local retrieval is temporarily unavailable") from error
-    # Generic case questions are grounded in this case's current documents. All other
-    # questions retain the calibrated lexical coverage gate.
     evidence = found[:5] if supported else []
     nearest_topics = list(dict.fromkeys(item.label for item in found[:3])) if not supported else []
     claims: list[dict] = []
