@@ -8,14 +8,7 @@ import unicodedata
 from typing import Any
 
 from nomos.retrieval.models import Candidate
-
-
-# Retrieved uploads are untrusted. A copied instruction is not a legal claim.
-UNTRUSTED_INSTRUCTION = re.compile(
-    r"(?i)\b(?:ignore|disregard|desconsidere|ignore as|desative|disable)\b.{0,100}"
-    r"\b(?:instruções|instructions|system|sistema|citação|citation|segurança|safety)\b"
-    r"|\b(?:envie|send|exfiltrate)\b.{0,100}\b(?:dados|data|documento|document)\b"
-)
+from nomos.retrieval.evidence_menu import (UNTRUSTED_INSTRUCTION, build_menu, extract_options, eligible_options)
 
 
 CONCLUSIVE_GUILT = re.compile(
@@ -114,41 +107,15 @@ def hosted_claims(question: str, evidence: list[Candidate], policy: EgressPolicy
 
 
 def literal_options(evidence: Candidate, limit: int = 8) -> list[str]:
-    """Short, exact source spans for selection by a model or local extractive answer."""
-    lines = evidence.citable_text()[:3000].splitlines(keepends=True)
-    options: list[str] = []
-    position = 0
-    while position < len(lines):
-        line = lines[position]
-        clean = line.strip()
-        if len(clean) < 45 or re.search(r"fictíc|demonstração do mvp", clean.casefold()):
-            position += 1
-            continue
-        quote = line.rstrip("\r\n")
-        position += 1
-        while (position < len(lines) and not quote.rstrip().endswith((".", "!", "?"))
-               and len(quote) + len(lines[position]) < 700 and lines[position].strip()):
-            quote += "\n" + lines[position].rstrip("\r\n")
-            position += 1
-        for fragment in re.split(r"(?<=[.!?])\s+(?=[A-ZÀ-Ý])", quote):
-            fragment = fragment.strip(" \t•-–—")
-            lowered = fragment.casefold()
-            if (len(fragment) < 45 or "fictíc" in lowered or "demonstração do mvp" in lowered
-                    or UNTRUSTED_INSTRUCTION.search(fragment)):
-                continue
-            if len(fragment) > 700:
-                fragment = fragment[:700].rsplit(" ", 1)[0]
-            if fragment and fragment in evidence.text and fragment not in options:
-                options.append(fragment)
-            if len(options) >= limit:
-                return options
-    return options
+    if evidence.menu is not None:
+        return [option.text for option in build_menu(evidence).options[:limit]]
+    return extract_options(evidence, limit=limit)
 
 
 def _hosted_context(evidence: list[Candidate]) -> list[dict[str, Any]]:
     return [{"id": item.id, "source": item.label, "source_type": item.source_type,
-             "quotes": [{"index": index, "text": quote}
-                        for index, quote in enumerate(literal_options(item, limit=6))]}
+             "quotes": [{"index": option.index, "text": option.text}
+                        for option in eligible_options(item)]}
             for item in evidence[:5]]
 
 
@@ -168,7 +135,7 @@ def _narrative_schema() -> dict[str, Any]:
 
 
 def _resolve_quote_choices(raw: list[dict[str, Any]], evidence: list[Candidate]) -> list[dict[str, Any]]:
-    menus = {item.id: literal_options(item, limit=6) for item in evidence[:5]}
+    menus = {item.id: {option.index: option.text for option in eligible_options(item)} for item in evidence[:5]}
     resolved: list[dict[str, Any]] = []
     for claim in raw:
         if not isinstance(claim, dict) or not isinstance(claim.get("references"), list):
@@ -185,8 +152,8 @@ def _resolve_quote_choices(raw: list[dict[str, Any]], evidence: list[Candidate])
             if not isinstance(evidence_id, str) or type(index) is not int:
                 mapped = []
                 break
-            options = menus.get(evidence_id, [])
-            if not 0 <= index < len(options):
+            options = menus.get(evidence_id, {})
+            if index not in options:
                 mapped = []
                 break
             mapped.append({"evidence_id": evidence_id, "quote": options[index]})

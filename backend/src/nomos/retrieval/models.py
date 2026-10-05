@@ -1,6 +1,9 @@
 """Citation candidates shared by retrieval and validation."""
 
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
+if TYPE_CHECKING:
+    from nomos.retrieval.evidence_menu import EvidenceMenu, PassageScore
 
 
 @dataclass
@@ -23,6 +26,10 @@ class Candidate:
     rerank_score: float | None = None
     rerank_model: str | None = None
     rerank_revision: str | None = None
+
+    menu: "EvidenceMenu | None" = None
+    passage_scores: "tuple[PassageScore, ...]" = ()
+    approved_quote_indices: tuple[int, ...] | None = None
 
     def citable_text(self) -> str:
         """Chunk text a citation may quote: legislation chunks drop the retrieval-only header."""

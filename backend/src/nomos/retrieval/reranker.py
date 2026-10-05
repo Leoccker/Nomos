@@ -7,7 +7,7 @@ from urllib.parse import urlsplit
 
 import httpx
 
-from nomos.retrieval.answer import literal_options
+from nomos.retrieval.evidence_menu import build_menu, PassageScore
 from nomos.retrieval.models import Candidate
 from nomos.retrieval.query import article_reference
 
@@ -50,22 +50,23 @@ def score_passages(question: str, passages: list[str]) -> Scores:
 
 
 def rerank(question: str, candidates: list[Candidate]) -> list[Candidate]:
-    items = [replace(item, rerank_score=None, rerank_model=None, rerank_revision=None)
+    items = [replace(item, rerank_score=None, rerank_model=None, rerank_revision=None, passage_scores=(), approved_quote_indices=None)
              for item in candidates[:30]]
     owners = []
     passages = []
     for index, item in enumerate(items):
-        for quote in literal_options(item, limit=6):
-            owners.append(index)
-            passages.append(quote)
+        for option in build_menu(item).options:
+            owners.append((index, option))
+            passages.append(option.text)
     if passages:
         scores = score_passages(question, passages)
         if len(scores.values) != len(passages):
             raise ValueError("Invalid number of passage scores")
-        for index, value in zip(owners, scores.values):
+        for (index, option), value in zip(owners, scores.values):
             item = items[index]
             item.rerank_score = max(item.rerank_score, value) if item.rerank_score is not None else value
             item.rerank_model, item.rerank_revision = scores.model, scores.revision
+            item.passage_scores += (PassageScore(item.id, option.index, option.sha256, value, scores.model, scores.revision),)
     reference = article_reference(question)
     def key(item):
         exact = reference and item.source_type == "legislation" and item.article_ref == reference[0] and (

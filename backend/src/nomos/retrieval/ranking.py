@@ -7,6 +7,7 @@ import math
 import os
 
 from nomos.retrieval.models import Candidate
+from nomos.retrieval.evidence_menu import build_menu
 from nomos.retrieval.query import article_reference, coverage
 
 
@@ -20,6 +21,7 @@ class RetrievalConfig:
     lexical_threshold: float = 0.60
     lexical_floor: float = 0.10
     semantic_thresholds: dict[str, dict[str, float]] = field(default_factory=dict)
+    passage_gate: bool = False
     reranker_enabled: bool = False
     reranker_thresholds: dict[str, dict[str, float]] = field(default_factory=dict)
 
@@ -117,6 +119,25 @@ def sufficiency(query: str, candidates: list[Candidate], *, model: str, revision
         evidence = [item for item in evidence if item.source_type == "legislation"
                     and item.article_ref == reference[0] and (reference[1] is None or item.norm == reference[1])]
     lexical = coverage(query, evidence, window=5)
+    if config.reranker_enabled and config.passage_gate:
+        approved = {}
+        values = []
+        for item in evidence:
+            menu = build_menu(item)
+            for passage in item.passage_scores:
+                if (passage.candidate_id != item.id or not 0 <= passage.quote_index < len(menu.options)
+                        or menu.options[passage.quote_index].sha256 != passage.quote_sha256
+                        or not math.isfinite(passage.score)):
+                    raise ValueError('Passage score does not match literal menu')
+                values.append(passage.score)
+                threshold = config.reranker_thresholds.get(f'{passage.model}@{passage.revision}', {}).get(scope)
+                if threshold is not None and passage.score >= threshold:
+                    approved.setdefault(item.id, []).append(passage.quote_index)
+        return {'coverage': lexical if matched else 0.0, 'semantic_similarity': None,
+                'semantic_threshold': None, 'explicit_article_match': bool(matched),
+                'gate': 'reranker-passage-v2', 'approved_quotes': approved,
+                'reranker_score': max(values, default=None), 'sufficient': bool(matched and approved),
+                'reason': 'approved_quote' if matched and approved else 'no_eligible_quote'}
     if config.reranker_enabled:
         scored = [item for item in evidence if item.rerank_score is not None and math.isfinite(item.rerank_score)]
         passed = [item for item in scored if (threshold := config.reranker_thresholds.get(

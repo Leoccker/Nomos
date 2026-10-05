@@ -173,7 +173,7 @@ def main():
     baseline_config = RetrievalConfig(rrf_k=60, vector_weight=1, conjunctive=True, article_limit=30)
 
     with get_engine().begin() as conn:
-        conn.execute(text("SET TRANSACTION READ ONLY"))
+        conn.execute(text("SET TRANSACTION READ ONLY"), {})
         e5 = embed(["identidade"], kind="query")
         index = conn.execute(text("""SELECT id FROM retrieval_index WHERE active
             AND embedding_model=:model AND embedding_revision=:revision"""),
