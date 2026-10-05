@@ -64,6 +64,7 @@ services:
       NOMOS_RERANKER_CANDIDATE_LIMIT: ${NOMOS_RERANKER_CANDIDATE_LIMIT:-30}
       NOMOS_GLOSSARY_ENABLED: ${NOMOS_GLOSSARY_ENABLED:-false}
       NOMOS_GLOSSARY_WEIGHT: ${NOMOS_GLOSSARY_WEIGHT:-1}
+      NOMOS_GLOSSARY_PIN: ${NOMOS_GLOSSARY_PIN:-false}
     volumes:
       - private_blobs:/app/private_blobs
       - deletion_ledger:/app/deletion_ledger

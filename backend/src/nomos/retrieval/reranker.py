@@ -49,7 +49,7 @@ def score_passages(question: str, passages: list[str]) -> Scores:
     return Scores(*identity, values)
 
 
-def rerank(question: str, candidates: list[Candidate], *, limit: int = 30) -> list[Candidate]:
+def rerank(question: str, candidates: list[Candidate], *, limit: int = 30, pinned=frozenset()) -> list[Candidate]:
     items = [replace(item, rerank_score=None, rerank_model=None, rerank_revision=None, passage_scores=(), approved_quote_indices=None)
              for item in candidates[:limit]]
     owners = []
@@ -71,5 +71,6 @@ def rerank(question: str, candidates: list[Candidate], *, limit: int = 30) -> li
     def key(item):
         exact = reference and item.source_type == "legislation" and item.article_ref == reference[0] and (
             reference[1] is None or item.norm == reference[1])
-        return (not bool(exact), -(item.rerank_score if item.rerank_score is not None else -math.inf), item.id)
+        # Pinned glossary hits keep their place ahead of model scores, like explicit articles.
+        return (not (bool(exact) or item.id in pinned), -(item.rerank_score if item.rerank_score is not None else -math.inf), item.id)
     return sorted(items, key=key)

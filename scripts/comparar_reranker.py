@@ -33,6 +33,7 @@ def main():
     parser.add_argument('--output-dir', type=Path, required=True)
     parser.add_argument('--allow-draft', action='store_true')
     parser.add_argument('--glossary', action='store_true', help='Enable the doctrinal glossary list in fusion')
+    parser.add_argument('--glossary-pin', action='store_true', help='Keep glossary hits ahead of reranker scores (implies --glossary)')
     parser.add_argument('--budgets', type=int, nargs='+', default=[10,20,30], choices=[10,20,30])
     args = parser.parse_args()
     examples = load_eval_examples(args.dataset, allow_draft=args.allow_draft)
@@ -42,7 +43,7 @@ def main():
                               article_ref=article, evidence_anchor=anchor, review_status='draft')
                    for n, (question,norm,article,anchor) in enumerate(CASES,1)]
     all_examples = examples + exploratory
-    base = RetrievalConfig(glossary_enabled=args.glossary)
+    base = RetrievalConfig(glossary_enabled=args.glossary or args.glossary_pin, glossary_pin=args.glossary_pin)
     records = {}; identity = None
     with get_engine().begin() as conn:
         conn.execute(text('SET TRANSACTION READ ONLY'))
@@ -75,7 +76,8 @@ def main():
             if len(identities)>1 or identity and identities and identities!={identity}:
                 raise RuntimeError('Reranker identity changed')
             if identities: identity = next(iter(identities))
-            records[example.id] = (example,scored,trace)
+            pinned = frozenset(item.id for item in collected.glossary) if base.glossary_pin else frozenset()
+            records[example.id] = (example,scored,trace,pinned)
             print(f'Measured {number}/{len(all_examples)}',file=sys.stderr,flush=True)
     if identity is None: raise ValueError('No scored calibration candidates')
     policies = [ExperimentPolicy(order,gate,budget) for budget in args.budgets
@@ -86,9 +88,9 @@ def main():
         # Each policy has its own score distribution and calibration. Exploration never enters this loop.
         samples = []
         if policy.gate=='passage':
-            for example,scored,_ in records.values():
+            for example,scored,_,pinned in records.values():
                 if example.split != 'calibration': continue
-                result = evaluate_policy(example,scored,policy=policy,config=cfg)
+                result = evaluate_policy(example,scored,policy=policy,config=cfg,pinned=pinned)
                 samples.append((example.supported,result['decision']['reranker_score']))
             threshold = choose_threshold(samples)
             cfg = replace(cfg, reranker_thresholds={f'{identity[0]}@{identity[1]}': {'public':threshold}})
@@ -96,8 +98,8 @@ def main():
                 'closest_negative_margin': min((threshold-score for supported,score in samples
                                                 if not supported and score is not None),default=None)}
         configurations[policy.name] = {'policy':asdict(policy),'configuration':cfg.identity()}
-        for example,scored,trace in records.values():
-            result = evaluate_policy(example,scored,policy=policy,config=cfg)
+        for example,scored,trace,pinned in records.values():
+            result = evaluate_policy(example,scored,policy=policy,config=cfg,pinned=pinned)
             result['partition'] = 'exploratory' if example.id.startswith('exploratory-') else example.split
             output.append(result)
             trace.record('reranker_input',scored[:policy.candidate_limit])
@@ -122,7 +124,7 @@ def main():
         'scores':[{'id':example.id,'timings_seconds':trace.timings,'candidates':[
             {'id':item.id,'version':item.source_version_id,'menu':asdict(build_menu(item)),
              'scores':[asdict(score) for score in item.passage_scores]} for item in scored]}
-            for example,scored,trace in records.values()],
+            for example,scored,trace,_ in records.values()],
         'summary':{policy.name:{split:summarize([row for row in output if row['policy']==policy.name and row['partition']==split])
                                for split in ('development','calibration','exploratory')} for policy in policies}}
     report['index']['id']=str(report['index']['id'])

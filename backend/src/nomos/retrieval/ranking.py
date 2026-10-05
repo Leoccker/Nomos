@@ -28,6 +28,7 @@ class RetrievalConfig:
     reranker_candidate_limit: int = 30
     glossary_enabled: bool = False
     glossary_weight: float = 1.0
+    glossary_pin: bool = False
 
     def __post_init__(self):
         for name in ("lexical_weight", "vector_weight", "lexical_threshold", "lexical_floor", "glossary_weight"):
@@ -36,8 +37,10 @@ class RetrievalConfig:
             raise ValueError("Invalid fusion limits")
         if type(self.reranker_candidate_limit) is not int or self.reranker_candidate_limit not in (10, 20, 30):
             raise ValueError("Reranker candidate limit must be 10, 20 or 30")
-        if not isinstance(self.glossary_enabled, bool):
-            raise ValueError("glossary_enabled must be a boolean")
+        if not isinstance(self.glossary_enabled, bool) or not isinstance(self.glossary_pin, bool):
+            raise ValueError("Glossary flags must be booleans")
+        if self.glossary_pin and not self.glossary_enabled:
+            raise ValueError("glossary_pin requires glossary_enabled")
         for value in (self.lexical_weight, self.vector_weight, self.glossary_weight):
             if not math.isfinite(value) or value <= 0:
                 raise ValueError("Fusion weights must be positive and finite")
@@ -76,16 +79,17 @@ class RetrievalConfig:
                    reranker_thresholds=json.loads(os.environ.get("NOMOS_RERANKER_THRESHOLDS", "{}")),
                    reranker_candidate_limit=int(os.environ.get("NOMOS_RERANKER_CANDIDATE_LIMIT", "30")),
                    glossary_enabled=os.environ.get("NOMOS_GLOSSARY_ENABLED", "false").lower() == "true",
-                   glossary_weight=float(os.environ.get("NOMOS_GLOSSARY_WEIGHT", "1")))
+                   glossary_weight=float(os.environ.get("NOMOS_GLOSSARY_WEIGHT", "1")),
+                   glossary_pin=os.environ.get("NOMOS_GLOSSARY_PIN", "false").lower() == "true")
 
     def identity(self) -> dict:
         # The budget keeps its historical key and the glossary only appears when enabled,
         # so the default fingerprint stays unchanged.
         fields = asdict(self)
-        enabled, weight = fields.pop("glossary_enabled"), fields.pop("glossary_weight")
+        enabled, weight, pin = fields.pop("glossary_enabled"), fields.pop("glossary_weight"), fields.pop("glossary_pin")
         if enabled:
             glossary = load_glossary()
-            fields["glossary"] = {"version": glossary.version, "sha256": glossary.sha256, "weight": weight}
+            fields["glossary"] = {"version": glossary.version, "sha256": glossary.sha256, "weight": weight, "pin": pin}
         settings = {"version": "weighted-rrf-sufficiency-v3", "evidence_limit": 5,
                     "reranker_candidates": fields.pop("reranker_candidate_limit"), "reranker_quotes_per_candidate": 6,
                     "retrieval_tiebreak": "chunk_id_ascending", **fields}

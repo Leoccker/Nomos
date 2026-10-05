@@ -200,7 +200,7 @@ Cada tarefa deve terminar com revisão do diff, testes específicos e commit pr�
 - [x] Rodar testes afetados e suíte completa; commit `feat(retrieval): add doctrinal glossary to public collection`.
 
 - [ ] Escrever perguntas novas de desenvolvimento e calibração com vocabulário doutrinário, sem consultar o glossário (idealmente pelo usuário), e incluir negativas com termos doutrinários sem dispositivo na CF.
-- [ ] Testar o significado do termo no reranker (pergunta expandida com definição na linguagem da lei) contra preservar trechos do glossário no top 5, um fator por rodada.
+- [ ] (Código da segunda opção pronto: `glossary_pin`/`--glossary-pin` mantém os trechos do glossário à frente das notas do reranker; medição aguarda as perguntas novas, cujo prompt está em `backend/data/eval/prompt-perguntas-doutrinarias.md`.) Testar o significado do termo no reranker (pergunta expandida com definição na linguagem da lei) contra preservar trechos do glossário no top 5, um fator por rodada.
 
 **Aceite:** as perdas na coleta inicial diminuem sem aumentar falsas liberações; cada entrada é rastreável à sua fonte. É aceitável concluir que o ganho não compensa e manter a flag desligada.
 

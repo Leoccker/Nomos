@@ -100,3 +100,24 @@ class IntegrationTests(unittest.TestCase):
             RetrievalConfig(glossary_weight=0)
         with patch.dict('os.environ', {'NOMOS_GLOSSARY_ENABLED': 'true', 'NOMOS_GLOSSARY_WEIGHT': '0.5'}):
             self.assertEqual(RetrievalConfig.from_env().glossary_weight, 0.5)
+
+
+class PinTests(unittest.TestCase):
+    def test_pinned_hits_stay_ahead_of_model_scores(self):
+        from nomos.retrieval.experiments import order_scored
+        from nomos.retrieval.reranker import Scores, rerank
+        items = [Candidate(f'{i}', 'legislation', 'v', 'h', 'A educação é direito de todos e dever do Estado.' + str(i),
+                           'CF', norm='cf', article_ref='6') for i in range(6)]
+        with patch('nomos.retrieval.reranker.score_passages', return_value=Scores('m', 'r', [9, 8, 7, 6, 5, -9])):
+            plain = rerank('educação', items)
+            pinned = rerank('educação', items, pinned={'5'})
+        self.assertEqual(plain[0].id, '0')
+        self.assertEqual([c.id for c in pinned[:2]], ['5', '0'])
+        self.assertEqual(order_scored('educação', plain, frozenset({'5'}))[0].id, '5')
+
+    def test_pin_requires_glossary_and_enters_identity(self):
+        with self.assertRaises(ValueError):
+            RetrievalConfig(glossary_pin=True)
+        pinned = RetrievalConfig(glossary_enabled=True, glossary_pin=True).identity()
+        self.assertTrue(pinned['glossary']['pin'])
+        self.assertNotEqual(pinned['sha256'], RetrievalConfig(glossary_enabled=True).identity()['sha256'])

@@ -144,7 +144,8 @@ def retrieve(context: RequestContext, case_id: UUID, question: str,
         trace.record('reranker_input', results[:config.reranker_candidate_limit])
     started = perf_counter()
     if config.reranker_enabled:
-        results = rerank(question, results, limit=config.reranker_candidate_limit)
+        results = rerank(question, results, limit=config.reranker_candidate_limit,
+                         pinned={item.id for item in glossary_candidates} if config.glossary_pin else frozenset())
     if trace is not None:
         trace.timings['reranking'] = perf_counter() - started
         trace.record('reranker_output', results)

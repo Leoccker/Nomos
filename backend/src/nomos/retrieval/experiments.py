@@ -27,20 +27,20 @@ class ExperimentPolicy:
         return f'{self.ordering}-{self.gate}-{self.candidate_limit}'
 
 
-def order_scored(question: str, candidates: list[Candidate]) -> list[Candidate]:
+def order_scored(question: str, candidates: list[Candidate], pinned=frozenset()) -> list[Candidate]:
     reference = article_reference(question)
     def key(item):
         exact = reference and item.source_type == 'legislation' and item.article_ref == reference[0] and (
             reference[1] is None or item.norm == reference[1])
-        return (not bool(exact), -(item.rerank_score if item.rerank_score is not None else float('-inf')), item.id)
+        return (not (bool(exact) or item.id in pinned), -(item.rerank_score if item.rerank_score is not None else float('-inf')), item.id)
     return sorted(candidates, key=key)
 
 
 def evaluate_policy(example: EvalExample, candidates: list[Candidate], *,
-                    policy: ExperimentPolicy, config: RetrievalConfig) -> dict:
+                    policy: ExperimentPolicy, config: RetrievalConfig, pinned=frozenset()) -> dict:
     selected = candidates[:policy.candidate_limit]
     if policy.ordering == 'reranker':
-        selected = order_scored(example.question, selected)
+        selected = order_scored(example.question, selected, pinned)
     selected = selected[:5]
     cfg = replace(config, reranker_enabled=policy.gate == 'passage', passage_gate=policy.gate == 'passage',
                   semantic_thresholds={})
