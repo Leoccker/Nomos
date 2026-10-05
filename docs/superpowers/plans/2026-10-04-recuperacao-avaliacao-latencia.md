@@ -22,7 +22,8 @@ Este registro distingue código implementado de aceite completo. **As sete etapa
 | 2 — Coleta e diagnóstico | Base implementada e testada | `f833a42` | Provar paridade completa entre avaliador/runtime e executar em banco descartável |
 | 3 — Menu e scores | Componentes implementados e testados | `04a3af6` | Ligar opções aprovadas ao fluxo real do chat na etapa 7 e completar cobertura |
 | 4 — Experimentos e artefatos | Comparador implementado; testes unitários aprovados | `2d35848` | Testar a matriz completa e produzir relatórios persistentes com execução real |
-| 5 — Orçamento e perdas | Parâmetro de orçamento implementado e testado (111 testes) | `feat(retrieval): make reranking budget measurable` | Rodar suíte completa, medir 10/20/30 e diagnosticar as seis falhas |
+| 5 — Orçamento e perdas | Parâmetro de orçamento implementado e testado (111 testes) | `1521d29`, `2c29ff6` | Concluída: 30 candidatos mantidos; perdas exploratórias concentradas na coleta e no portão |
+| 5B — Glossário doutrinário | Planejada | — | Mapear termos doutrinários para dispositivos e medir recuperação |
 | 6 — Latência e operação | Não iniciada | — | Deadline, fila, deduplicação, readiness e benchmarks |
 | 7 — Integração e aceite | Não iniciada | — | Escopos, perfis por política, integração, documentação final e revisão |
 
@@ -68,7 +69,7 @@ Os checkboxes marcados indicam apenas passos comprovadamente executados. Passos 
 
 ## Ordem e entregas
 
-`1 → 2 → 3 → 4 → 5 → 6 → 7`. Preparação de exemplos humanos pode prosseguir enquanto a instrumentação é implementada. A tarefa 5 começa por diagnóstico e só modifica a etapa apontada pelos resultados.
+`1 → 2 → 3 → 4 → 5 → 5B → 6 → 7`. A 5B não depende da 6 e pode correr em paralelo a ela. Preparação de exemplos humanos pode prosseguir enquanto a instrumentação é implementada. A tarefa 5 começa por diagnóstico e só modifica a etapa apontada pelos resultados.
 
 Cada tarefa deve terminar com revisão do diff, testes específicos e commit próprio. Não modificar arquitetura ou corpus por conveniência durante a implementação. Não criar subagentes automaticamente.
 
@@ -154,7 +155,7 @@ Cada tarefa deve terminar com revisão do diff, testes específicos e commit pr�
 
 **Situação em 05/10:** `reranker_candidate_limit` (10/20/30, padrão 30) adicionado a `RetrievalConfig`, `from_env` (`NOMOS_RERANKER_CANDIDATE_LIMIT`), `rerank(..., limit=)`, `hybrid.retrieve`, trilha, `comparar_embeddings.py`, `.env.example` e Compose. A identidade mantém a chave histórica `reranker_candidates`, então o fingerprint padrão não muda. Candidatos além do orçamento são descartados, sem score. `test_reranker_budget.py` cobre limite, ordem determinística, artigo explícito, identidade e env. Suíte completa: **111 testes** aprovados em contêiner Python 3.12. Commit `feat(retrieval): make reranking budget measurable`; comparação real 10/20/30 e diagnóstico das falhas executados em [docs/experiments/2026-10-05-orcamento](../../experiments/2026-10-05-orcamento/README.md): reranker + trecho aprova 17/30 (10 e 20) e 18/30 (30) no desenvolvimento, sem falsas liberações; custo estimado de 2,5 s com 10 contra 7,4 s medidos com 30. As oito falhas exploratórias estão na coleta (4), no portão (3) e além dos 30 (1), não no orçamento. Decisão do usuário em 05/10: manter 30 candidatos (padrão) para os testes seguintes; 10 fica como alternativa a medir na etapa 6.
 
-**Falta:** todo o código do orçamento, testes restantes, diagnóstico por pergunta, comparação real dos orçamentos e commit. O comparador da etapa 4 já simula cortes 10/20/30 sobre scores; o runtime ainda conserva o limite fixo de 30.
+**Falta:** nada nesta tarefa. As quatro perdas na coleta inicial seguem para a tarefa 5B; as três no portão ficam para a avaliação ponta a ponta da tarefa 7.
 
 **Arquivos principais:** `ranking.py`, `reranker.py`, `public_candidates.py`, `.env.example`, `docker-compose.yml`, `backend/tests/test_ranking.py`, `backend/tests/test_hybrid.py` e `backend/tests/test_reranker.py`. `evidence_menu.py` só muda se houver perda de menu demonstrada. `chunking.py`/`index_corpus.py` não mudam nesta entrega.
 
@@ -165,9 +166,38 @@ Cada tarefa deve terminar com revisão do diff, testes específicos e commit pr�
 - [x] Comparar 10/20/30 candidatos no desenvolvimento e recalibrar os cortes por variante. Publicar recall na entrada do reranker, no top 5/menu e aprovação correta, junto com custo.
 - [ ] Se a perda ocorrer antes do reranker, preparar um experimento separado de limite de coleta ou diversidade, mudando um fator por rodada. Se ocorrer no menu, criar primeiro um teste com a âncora omitida e comparar uma política alternativa de extração mantendo literalidade e índices coerentes. Não aplicar as duas alterações juntas.
 - [ ] Se a evidência exigir mudança de chunking, encerrar esta tarefa com diagnóstico e um plano separado de índice sombra/rollback; não reindexar o corpus ativo.
-- [ ] Selecionar somente uma variante com benefício medido ou manter o padrão. Registrar os casos que pioraram, rodar os testes afetados e commit `feat(retrieval): make reranking budget measurable`.
+- [x] Selecionar somente uma variante com benefício medido ou manter o padrão. Registrar os casos que pioraram, rodar os testes afetados e commit `feat(retrieval): make reranking budget measurable`.
 
 **Aceite:** cada mudança comportamental tem uma perda demonstrada, um teste de regressão e comparação pareada. É aceitável concluir que reduzir o orçamento não compensa.
+
+## Tarefa 5B — Glossário doutrinário para a coleta (P1)
+
+**Motivação:** metade das falhas exploratórias da tarefa 5 ocorre antes da fusão: o trecho com a âncora não entra em nenhuma das quatro listas. A causa provável é vocabulário. Advogados perguntam com o termo da doutrina e a CF usa outra redação: "cláusulas pétreas" (art. 60, § 4º: "não será objeto de deliberação"), "anterioridade nonagesimal" (art. 150, III, c: "noventa dias"), "imunidade recíproca" (art. 150, VI, a: "uns dos outros"). Nenhum ajuste de portão ou orçamento recupera um trecho ausente da coleta.
+
+**Abordagem:** um glossário curado, versionado e determinístico que liga termos doutrinários a dispositivos. Quando a pergunta contém um termo, os chunks dos dispositivos mapeados entram como lista própria na fusão. Funciona sem modelo hospedado, portanto também no modo confidencial. Reescrita da pergunta por LLM fica fora desta tarefa; pode ser comparada depois como alternativa.
+
+**Arquivos:** criar `backend/data/glossary/cf.json`, `backend/src/nomos/retrieval/glossary.py` e `backend/tests/test_glossary.py`; modificar `public_candidates.py`, `ranking.py`, `trace.py`, `scripts/comparar_reranker.py`, `backend/tests/test_public_candidates.py` e `backend/tests/test_hybrid.py`.
+
+**Contratos:**
+- Entrada do glossário: `term`, `variants` (lista), `provisions` (identificadores do manifesto, ex. `cf!art60_par4`), `source` (obra ou critério doutrinário que justifica o vínculo) e `review_status`. O arquivo carrega `version` e SHA-256.
+- `match_terms(question: str, glossary: Glossary) -> list[GlossaryHit]`: comparação sem acento e sem caixa, por palavra inteira; o termo mais longo prevalece quando há sobreposição.
+- `PublicCandidates` ganha a lista `glossary`. Na fusão ela entra com peso próprio `glossary_weight`, como as demais listas RRF; não recebe o bônus fixo dos artigos explícitos.
+- `RetrievalConfig` ganha `glossary_enabled: bool = False` e `glossary_weight: float = 1.0`. A versão e o hash do glossário entram na identidade apenas quando habilitado, preservando o fingerprint padrão.
+
+**Restrições específicas:**
+- As entradas não podem ser escritas a partir das perguntas de avaliação. Fonte primária: índice remissivo de manual ou lista doutrinária independente, citada em `source`. Termos sugeridos pelas falhas exploratórias podem entrar somente se constarem dessa fonte, e esses exemplos ficam marcados como "motivaram a entrada" no relatório.
+- Toda entrada aponta para dispositivo existente no manifesto do snapshot; teste falha se não apontar.
+- Somente escopo `public`. O glossário não toca documentos privados nem altera a busca de caso.
+- Termos ambíguos (que a doutrina usa para mais de um instituto) apontam para todos os dispositivos ou ficam fora; nunca escolher um sentido por conveniência.
+
+- [ ] Criar testes: normalização (acento, caixa, plural simples), palavra inteira ("pétreas" não casa dentro de outra palavra), sobreposição de termos, pergunta sem termo mantém candidatos idênticos, flag desligada mantém identidade e resultado idênticos, entrada com dispositivo inexistente é rejeitada, trilha registra a etapa `glossary`. Rodar para confirmar falha.
+- [ ] Implementar carregador, validação contra o manifesto e `match_terms`.
+- [ ] Integrar a lista `glossary` em `collect_public` e na fusão, com o mesmo SQL de busca por dispositivo já usado para artigos explícitos, sem duplicar consultas.
+- [ ] Redigir a primeira versão do glossário (alvo inicial: 40–80 termos da CF/ADCT), cada entrada com fonte. Marcar como rascunho até revisão humana.
+- [ ] Comparar com e sem glossário, mantendo E5, fusão, orçamento 30 e portão fixos: recall na coleta inicial, artigo no top 5, passagem aprovada, falsas liberações e falsas abstenções, por partição. Calibrar `glossary_weight` só na calibração. Publicar ganhos e perdas pareados, incluindo perguntas que pioraram por candidatos irrelevantes.
+- [ ] Rodar testes afetados e suíte completa; commit `feat(retrieval): add doctrinal glossary to public collection`.
+
+**Aceite:** as perdas na coleta inicial diminuem sem aumentar falsas liberações; cada entrada é rastreável à sua fonte. É aceitável concluir que o ganho não compensa e manter a flag desligada.
 
 ## Tarefa 6 — Deadline, fila e otimização de CPU (P1)
 

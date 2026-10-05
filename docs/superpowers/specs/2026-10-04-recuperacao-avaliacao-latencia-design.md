@@ -81,6 +81,10 @@ Remover pontuações duplicadas dentro da mesma pergunta, preservando mapeamento
 
 Parâmetros iniciais propostos para ensaio: deadline total de 30 segundos por pergunta, espera máxima de fila de dois segundos, uma inferência ativa e até quatro requisições aguardando por processo. Ao exceder o limite, retornar indisponibilidade controlada sem liberar evidências por um fallback lexical.
 
+### Glossário doutrinário
+
+Acrescentado em 05/10 após a comparação de orçamento: quatro das oito falhas exploratórias ocorrem na coleta inicial, por diferença entre o termo doutrinário da pergunta e a redação da CF. Um glossário curado, versionado e com fonte por entrada liga termos a dispositivos do manifesto e entra na fusão como lista RRF própria, desligado por padrão. É determinístico e funciona no modo confidencial. Detalhes na tarefa 5B do plano.
+
 ### Integração gradual
 
 As ablações ficam no avaliador até a seleção. No runtime, habilitar a política nova explicitamente por escopo, começando por `public`. `case` e `all` mantêm a política atual quando não selecionados; escopo selecionado sem perfil válido se abstém. Falha de serviço em escopo selecionado gera erro controlado.
