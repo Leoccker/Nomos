@@ -49,9 +49,9 @@ def score_passages(question: str, passages: list[str]) -> Scores:
     return Scores(*identity, values)
 
 
-def rerank(question: str, candidates: list[Candidate]) -> list[Candidate]:
+def rerank(question: str, candidates: list[Candidate], *, limit: int = 30) -> list[Candidate]:
     items = [replace(item, rerank_score=None, rerank_model=None, rerank_revision=None, passage_scores=(), approved_quote_indices=None)
-             for item in candidates[:30]]
+             for item in candidates[:limit]]
     owners = []
     passages = []
     for index, item in enumerate(items):

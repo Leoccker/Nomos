@@ -137,10 +137,10 @@ def retrieve(context: RequestContext, case_id: UUID, question: str,
     if trace is not None:
         trace.timings['fusion'] = perf_counter() - started
         trace.record('fusion', results)
-        trace.record('reranker_input', results[:30])
+        trace.record('reranker_input', results[:config.reranker_candidate_limit])
     started = perf_counter()
     if config.reranker_enabled:
-        results = rerank(question, results)
+        results = rerank(question, results, limit=config.reranker_candidate_limit)
     if trace is not None:
         trace.timings['reranking'] = perf_counter() - started
         trace.record('reranker_output', results)

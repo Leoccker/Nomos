@@ -24,12 +24,15 @@ class RetrievalConfig:
     passage_gate: bool = False
     reranker_enabled: bool = False
     reranker_thresholds: dict[str, dict[str, float]] = field(default_factory=dict)
+    reranker_candidate_limit: int = 30
 
     def __post_init__(self):
         for name in ("lexical_weight", "vector_weight", "lexical_threshold", "lexical_floor"):
             object.__setattr__(self, name, float(getattr(self, name)))
         if self.rrf_k < 0 or self.article_limit < 1:
             raise ValueError("Invalid fusion limits")
+        if type(self.reranker_candidate_limit) is not int or self.reranker_candidate_limit not in (10, 20, 30):
+            raise ValueError("Reranker candidate limit must be 10, 20 or 30")
         for value in (self.lexical_weight, self.vector_weight):
             if not math.isfinite(value) or value <= 0:
                 raise ValueError("Fusion weights must be positive and finite")
@@ -65,12 +68,15 @@ class RetrievalConfig:
                    lexical_floor=float(os.environ.get("NOMOS_SEMANTIC_LEXICAL_FLOOR", "0.10")),
                    semantic_thresholds=json.loads(os.environ.get("NOMOS_SEMANTIC_THRESHOLDS", "{}")),
                    reranker_enabled=os.environ.get("NOMOS_RERANKER_ENABLED", "false").lower() == "true",
-                   reranker_thresholds=json.loads(os.environ.get("NOMOS_RERANKER_THRESHOLDS", "{}")))
+                   reranker_thresholds=json.loads(os.environ.get("NOMOS_RERANKER_THRESHOLDS", "{}")),
+                   reranker_candidate_limit=int(os.environ.get("NOMOS_RERANKER_CANDIDATE_LIMIT", "30")))
 
     def identity(self) -> dict:
+        # The budget keeps its historical key so the default fingerprint stays unchanged.
+        fields = asdict(self)
         settings = {"version": "weighted-rrf-sufficiency-v3", "evidence_limit": 5,
-                    "reranker_candidates": 30, "reranker_quotes_per_candidate": 6,
-                    "retrieval_tiebreak": "chunk_id_ascending", **asdict(self)}
+                    "reranker_candidates": fields.pop("reranker_candidate_limit"), "reranker_quotes_per_candidate": 6,
+                    "retrieval_tiebreak": "chunk_id_ascending", **fields}
         fingerprint = hashlib.sha256(json.dumps(settings, sort_keys=True).encode()).hexdigest()
         return {"sha256": fingerprint, **settings}
 

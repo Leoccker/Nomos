@@ -1,6 +1,6 @@
 # Recuperação, avaliação e latência — plano de implementação
 
-> **Para execução:** usar `superpowers:executing-plans` para executar este plano tarefa por tarefa. Os passos usam checkboxes. Este documento é uma proposta; sua criação não inicia implementação nem ativa experimentos.
+> **Para execução:** usar `superpowers:executing-plans` para executar este plano tarefa por tarefa. Os passos usam checkboxes. Execução autorizada pelo usuário em 05/10/2026. Implementação parcial na branch abaixo; experimentos continuam desligados por padrão.
 
 **Objetivo:** melhorar evidências entregues ao chat e reduzir latência com avaliação reproduzível, sem enfraquecer isolamento e citações.
 
@@ -10,7 +10,41 @@
 
 **Especificação:** [proposta de desenho](../specs/2026-10-04-recuperacao-avaliacao-latencia-design.md).
 
-**Base:** commit `4a7826d`, branch `experimento/reranker-por-trecho`. Escopo confirmado pelo usuário: recuperação, avaliação e latência do chat. Sem estimativa de ganho garantido.
+**Base do planejamento:** commit `4a7826d`, branch `experimento/reranker-por-trecho`. **Base da implementação:** merge `45a1ecb` da `main`. **Branch de trabalho:** `melhoria/recuperacao-avaliacao-latencia`. Escopo confirmado pelo usuário: recuperação, avaliação e latência do chat. Sem estimativa de ganho garantido.
+
+## Progresso registrado em 05/10/2026
+
+Este registro distingue código implementado de aceite completo. **As sete etapas ainda não estão concluídas.** Existem quatro commits locais; ainda faltam verificações das etapas 1–4, implementação das etapas 5–7 e medições reais. Nenhum push ou merge desta branch foi feito.
+
+| Etapa | Estado atual | Commit | Pendência principal |
+|---|---|---|---|
+| 1 — Dataset e métricas | Base implementada e testada | `8e09477` | Completar integração/rotulagem dos avaliadores e revisão humana dos 120 rascunhos |
+| 2 — Coleta e diagnóstico | Base implementada e testada | `f833a42` | Provar paridade completa entre avaliador/runtime e executar em banco descartável |
+| 3 — Menu e scores | Componentes implementados e testados | `04a3af6` | Ligar opções aprovadas ao fluxo real do chat na etapa 7 e completar cobertura |
+| 4 — Experimentos e artefatos | Comparador implementado; testes unitários aprovados | `2d35848` | Testar a matriz completa e produzir relatórios persistentes com execução real |
+| 5 — Orçamento e perdas | Parâmetro de orçamento implementado e testado (111 testes) | `feat(retrieval): make reranking budget measurable` | Rodar suíte completa, medir 10/20/30 e diagnosticar as seis falhas |
+| 6 — Latência e operação | Não iniciada | — | Deadline, fila, deduplicação, readiness e benchmarks |
+| 7 — Integração e aceite | Não iniciada | — | Escopos, perfis por política, integração, documentação final e revisão |
+
+### Evidência disponível
+
+- Baseline: **93 testes** aprovados em contêiner Python 3.12.
+- Etapa 1: **11 testes específicos** de dataset, congelamento e comparação aprovados. Fila ampliada para **120 rascunhos**, com 60 por partição e 30 positivos/30 negativos em cada; âncoras positivas verificadas no snapshot. Isso não constitui revisão jurídica.
+- Após a etapa 2: **100 testes** na suíte completa aprovados.
+- Após a etapa 3: **103 testes** na suíte completa aprovados.
+- Após a etapa 4: **106 testes** na suíte completa aprovados. Esta é a última suíte completa verde executada, anterior ao teste novo da etapa 5.
+- Etapa 5: `backend/tests/test_reranker_budget.py` existe apenas localmente, sem commit. Foi executado e falhou por `RetrievalConfig` ainda não aceitar `reranker_candidate_limit`. A implementação seguinte foi interrompida antes de alterar os arquivos. Portanto, a árvore atual contém um teste que ainda falha; não declarar a suíte atual verde.
+- Não foram executados nesta branch: inferência real, benchmark de latência, paridade real em banco descartável, smoke integrado das alterações, revisão final independente ou teste final privado. Não há ganho de qualidade ou velocidade novo demonstrado.
+- `.env` e serviços de aplicação não foram alterados para ativar experimentos. Os testes usaram contêineres temporários; o reranker permanece desligado por padrão.
+
+### Ponto de retomada
+
+1. Ler as pendências por etapa abaixo e preservar os quatro commits existentes.
+2. Retomar o teste local `test_reranker_budget.py`: implementar orçamento em configuração, reranker, runtime, identidade e Compose; executar o teste e a suíte completa antes de registrar a etapa 5.
+3. Implementar etapas 6 e 7; completar a cobertura e integrações pendentes das etapas 1–4.
+4. Executar avaliação/benchmarks e registrar resultados duráveis. Promover uma política somente com evidência suficiente; revisão humana e teste independente continuam pendentes.
+
+Os checkboxes marcados indicam apenas passos comprovadamente executados. Passos que combinam trabalho feito com uma verificação ainda ausente permanecem abertos, com a distinção descrita em cada etapa.
 
 ## Restrições globais
 
@@ -40,45 +74,57 @@ Cada tarefa deve terminar com revisão do diff, testes específicos e commit pr�
 
 ## Tarefa 1 — Dataset e métricas sem ambiguidade (prioridade P0)
 
+**Situação em 05/10:** commit `8e09477`. Implementados `EvalExample`, carregamento de formatos histórico/revisão/lista, rejeição de partição final, controle de rascunhos, validação de grupos e métricas com `passage_hit=None` sem âncora. `freeze_eval.py` usa validação de grupos. Os 24 IDs antigos foram preservados na fila ampliada.
+
+**Falta para fechar:** conferir integração do carregador também na entrada de `evaluate.py` (o novo comparador já o usa); tornar inequívocos todos os rótulos legados por artigo; testar denominadores agregados e congelamento com grupo cruzando partições; produzir uma lista de revisão por exemplo e obter revisão humana. As âncoras foram verificadas automaticamente, mas todos os exemplos continuam rascunhos.
+
 **Arquivos:** criar `backend/src/nomos/retrieval/eval_dataset.py` e `backend/tests/test_eval_dataset.py`; modificar `backend/src/nomos/retrieval/evaluate.py`, `scripts/comparar_reranker.py`, `backend/tests/test_retrieval_evaluate.py`, `scripts/freeze_eval.py`, `backend/tests/test_eval_freeze.py` e `backend/data/eval/review_queue.json`.
 
 **Contratos:** `load_eval_examples(path: Path, *, allow_draft: bool = False) -> list[EvalExample]`. `EvalExample` carrega `id`, `split`, `question`, `supported`, `scope`, `vocabulary`, `group_id`, `review_status`, norma/artigo e âncora opcionais para compatibilidade histórica. Aceitar a fixture histórica, a fila revisada e as listas de desenvolvimento/calibração emitidas por `freeze_eval.py`. Rejeitar `final_test` e `.enc` nesse carregador.
 
 - [ ] Criar testes: exemplo histórico sem âncora tem `passage_hit=None`; não entra no denominador de passagem; positivo novo aprovado exige âncora; negativo não recebe acerto por artigo; rascunho requer opção explícita; partição final é rejeitada.
-- [ ] Executar `PYTHONPATH=backend/src python3 -m unittest discover -s backend/tests -p 'test_eval_dataset.py' -v`; confirmar falhas dos contratos novos antes de implementá-los.
-- [ ] Implementar carregador/normalização; preservar os resultados históricos sob rótulos corretos. Dar IDs estáveis aos exemplos antigos na normalização, sem reescrever a fixture original.
+- [x] Executar `PYTHONPATH=backend/src python3 -m unittest discover -s backend/tests -p 'test_eval_dataset.py' -v`; confirmar falhas dos contratos novos antes de implementá-los.
+- [x] Implementar carregador/normalização; preservar os resultados históricos sob rótulos corretos. Dar IDs estáveis aos exemplos antigos na normalização, sem reescrever a fixture original.
 - [ ] Estender validação de congelamento para `group_id` quando presente, mantendo a separação existente por dispositivo e compatibilidade do formato antigo. Testar que paráfrases do mesmo grupo não cruzam partições.
-- [ ] Preparar fila pública de 60 exemplos de desenvolvimento e 60 de calibração, 30 positivos/30 negativos por partição, sem marcar aprovação automática. Distribuir positivos entre formulação literal, paráfrase e vocabulário técnico; negativos entre fora do domínio, legislação ausente e assunto constitucional próximo sem resposta suficiente. Reconciliar com os 24 exemplos existentes; preservar IDs e revisão.
+- [x] Preparar fila pública de 60 exemplos de desenvolvimento e 60 de calibração, 30 positivos/30 negativos por partição, sem marcar aprovação automática. Distribuir positivos entre formulação literal, paráfrase e vocabulário técnico; negativos entre fora do domínio, legislação ausente e assunto constitucional próximo sem resposta suficiente. Reconciliar com os 24 exemplos existentes; preservar IDs e revisão.
 - [ ] Validar âncoras no snapshot e produzir lista de pendências para revisão humana. As seis negativas jurídicas existentes continuam rascunhos até revisão; não inventar resultados de suporte.
-- [ ] Rodar testes de dataset, avaliação e congelamento; revisar e fazer commit `feat(eval): distinguish article and passage metrics`.
+- [x] Rodar testes de dataset, avaliação e congelamento; revisar e fazer commit `feat(eval): distinguish article and passage metrics`.
 
 **Aceite:** `5/6` histórico identificado como artigo; denominadores por passagem explícitos; nenhum rascunho apresentado como validado. Falta de revisão humana impede promoção, não impede implementar as tarefas técnicas seguintes.
 
 ## Tarefa 2 — Coleta pública compartilhada e trilha de perdas (P0)
+
+**Situação em 05/10:** commit `f833a42`. `collect_public` reúne as consultas públicas; runtime e comparadores E5 o utilizam. `RetrievalTrace` registra etapas, tempos e primeira perda sem exportar o texto-fonte na serialização. Testes novos cobrem coleta e classificação de perdas; testes anteriores de autorização e ordenação continuam passando.
+
+**Falta para fechar:** teste explícito de paridade fim a fim entre runtime e avaliador sobre as mesmas entradas; execução de paridade em banco descartável; diagnóstico real das perguntas. O commit foi feito antes da verificação real prevista: essa verificação permanece pendente, não foi substituída pelos testes com conexões simuladas.
 
 **Arquivos:** criar `backend/src/nomos/retrieval/public_candidates.py`, `backend/src/nomos/retrieval/trace.py`, `backend/tests/test_public_candidates.py` e `backend/tests/test_retrieval_trace.py`; modificar `hybrid.py`, `scripts/comparar_embeddings.py`, `scripts/comparar_reranker.py` e `backend/tests/test_hybrid.py`.
 
 **Contratos:** `collect_public(conn: Connection, question: str, *, index_id: str, vector: list[float], config: RetrievalConfig) -> PublicCandidates`; `PublicCandidates` contém listas `exact`, `conjunctive`, `lexical`, `dense`. `RetrievalTrace` registra etapas com IDs ordenados, hashes e tempos; `retrieve(..., trace: RetrievalTrace | None = None)` mantém retorno e comportamento atuais quando omitido.
 
 - [ ] Criar teste de paridade: mesmos registros SQL e configuração produzem listas, fusão e decisão iguais no avaliador e runtime. Testar que `require_case` continua antes da inferência e que consultas privadas continuam sob RLS.
-- [ ] Rodar os testes novos e observar a falha por ausência do contrato; extrair SQL público sem alterar filtros, limites, desempate ou conversão de similaridade.
-- [ ] Adaptar os dois comparadores para a coleta compartilhada; manter transação pública somente-leitura. A normalização não pode depender de `.env` para decidir o baseline.
-- [ ] Registrar união inicial, ordem pós-fusão, entrada do reranker, saída do reranker, top 5, menu e decisão. Tempos separados: embedding, SQL, fusão, menu, reranking e suficiência. Não inserir diagnóstico completo no JSON público do chat.
-- [ ] Testar perdas distintas com fixtures: âncora ausente da união; fora dos 30; presente nos 30 mas fora do top 5; presente no chunk mas fora do menu; presente no menu mas bloqueada. Resultado sem âncora permanece indeterminado.
+- [x] Rodar os testes novos e observar a falha por ausência do contrato; extrair SQL público sem alterar filtros, limites, desempate ou conversão de similaridade.
+- [x] Adaptar os dois comparadores para a coleta compartilhada; manter transação pública somente-leitura. A normalização não pode depender de `.env` para decidir o baseline.
+- [x] Registrar união inicial, ordem pós-fusão, entrada do reranker, saída do reranker, top 5, menu e decisão. Tempos separados: embedding, SQL, fusão, menu, reranking e suficiência. Não inserir diagnóstico completo no JSON público do chat.
+- [x] Testar perdas distintas com fixtures: âncora ausente da união; fora dos 30; presente nos 30 mas fora do top 5; presente no chunk mas fora do menu; presente no menu mas bloqueada. Resultado sem âncora permanece indeterminado.
 - [ ] Executar testes específicos e `test_hybrid.py`; registrar paridade real em banco descartável antes do commit `refactor(retrieval): share public candidate collection and trace stages`.
 
 **Aceite:** refatoração preserva IDs/ordem/decisão para entradas fixas; cada falha das 18 perguntas pode receber uma etapa comprovada, sem inferir ausência inicial apenas pelo top 5.
 
 ## Tarefa 3 — Menu único e scores por opção literal (P0)
 
+**Situação em 05/10:** commit `04a3af6`. Criados menu imutável, identidade/hash, scores por opção, portão experimental `passage_gate` e `approved_quotes`. Os helpers de geração/resolução respeitam `approved_quote_indices` quando informado. Testes cobrem opção aprovada, índice preservado, rejeição de opção não aprovada, menu desatualizado e limites de extração.
+
+**Falta para fechar:** o chat ainda não transfere automaticamente `approved_quotes` para `approved_quote_indices`; essa ligação é da etapa 7. Completar testes de âncora correta com nota baixa e outra opção com nota alta, artigo explícito com tema errado no portão novo e identidades distintas com texto igual. O portão legado continua disponível; perfis vinculados à nova política ainda não foram implementados.
+
 **Arquivos:** criar `backend/src/nomos/retrieval/evidence_menu.py` e `backend/tests/test_evidence_menu.py`; modificar `models.py`, `answer.py`, `reranker.py`, `ranking.py`, `backend/tests/test_answer.py`, `backend/tests/test_reranker.py` e `backend/tests/test_ranking.py`.
 
 **Contratos:** `QuoteOption(index: int, text: str, sha256: str)` e `EvidenceMenu(candidate_id: str, source_version_id: str, options: tuple[QuoteOption, ...])`; `build_menu(candidate: Candidate) -> EvidenceMenu` preserva inicialmente as regras atuais de seis opções. `PassageScore(candidate_id: str, quote_index: int, quote_sha256: str, score: float, model: str, revision: str)` identifica exatamente o trecho pontuado. Manter os campos agregados antigos de `Candidate` durante a migração.
 
 - [ ] Testar que menu enviado ao modelo, menu do gerador e resolução de `quote_index` são idênticos. Testar hash/versão divergente, menu vazio, fragmento curto, opção após a sexta posição e mesmo texto em dois documentos distintos.
-- [ ] Executar `test_evidence_menu.py` para confirmar falha; extrair a construção de opções para o módulo sem importar `answer.py` de volta. Manter `literal_options` como adaptador compatível para consumidores existentes.
-- [ ] Preservar todos os scores e índices, sem mutar candidatos originais. O resumo pode continuar exibindo o máximo, mas a decisão detalhada identifica as opções aprovadas.
-- [ ] Implementar decisão experimental por trecho que devolve `approved_quotes` e motivo de abstenção; artigos explícitos filtram elegibilidade antes do score. A métrica exige que a âncora esteja em uma opção aprovada, além de manter a métrica histórica de presença + portão aberto separadamente.
+- [x] Executar `test_evidence_menu.py` para confirmar falha; extrair a construção de opções para o módulo sem importar `answer.py` de volta. Manter `literal_options` como adaptador compatível para consumidores existentes.
+- [x] Preservar todos os scores e índices, sem mutar candidatos originais. O resumo pode continuar exibindo o máximo, mas a decisão detalhada identifica as opções aprovadas.
+- [x] Implementar decisão experimental por trecho que devolve `approved_quotes` e motivo de abstenção; artigos explícitos filtram elegibilidade antes do score. A métrica exige que a âncora esteja em uma opção aprovada, além de manter a métrica histórica de presença + portão aberto separadamente.
 - [ ] Para geração experimental, manter índices estáveis e restringir opções elegíveis ao conjunto aprovado. Resolver as citações contra o menu original e rejeitar seleção de opção não aprovada. Não alterar o caminho padrão desligado.
 - [ ] Testar que score alto de opção errada não dá crédito à opção esperada de score baixo; número correto de artigo com tema errado não passa sem score elegível. Rodar testes de menu, resposta, ranking e reranker; commit `feat(retrieval): track scored and approved quote options`.
 
@@ -86,12 +132,16 @@ Cada tarefa deve terminar com revisão do diff, testes específicos e commit pr�
 
 ## Tarefa 4 — Comparação controlada e artefatos duráveis (P0)
 
+**Situação em 05/10:** commit `2d35848`. Implementados `ExperimentPolicy`, `evaluate_policy`, agregação de métricas, escrita sem sobrescrita e hashes dos relatórios. O CLI aceita dataset, diretório de saída, rascunhos e orçamentos; usa somente a calibração para escolher cortes. Testes conferem independência de ordenação no portão por trecho, ausência de âncora, imutabilidade e hash sem tempos.
+
+**Falta para fechar:** cobertura explícita das quatro combinações, crédito por opção aprovada e identidade de configuração por orçamento; executar o CLI completo, produzir relatório sintético persistente e relatório real em `docs/experiments/<run-id>/`; conferir metadados completos de hardware/threads, ganhos e perdas. A escrita foi testada em diretório temporário, mas ainda não há relatório persistente de execução desta branch. A suíte verde não comprova que o CLI completo com serviços reais passou.
+
 **Arquivos:** criar `backend/src/nomos/retrieval/experiments.py`, `backend/tests/test_retrieval_experiments.py` e `docs/experiments/README.md`; modificar `scripts/comparar_reranker.py`, `reranker_evaluate.py` e `backend/tests/test_reranker.py`.
 
 **Contratos:** `ExperimentPolicy(ordering: Literal['fusion','reranker'], gate: Literal['lexical','passage'], candidate_limit: int)`; `evaluate_policy(example: EvalExample, candidates: list[Candidate], *, policy: ExperimentPolicy, config: RetrievalConfig) -> dict`. `write_report(report: dict, output_dir: Path) -> Path` gera JSON e manifesto sem sobrescrever uma execução anterior.
 
 - [ ] Criar testes das quatro ablações, reaproveitando a mesma coleta e os mesmos scores. Testar que modo `fusion/passage` preserva a ordem da fusão e só avalia os trechos das cinco evidências selecionadas.
-- [ ] Rodar testes novos para confirmar falha; implementar a matriz fusão/lexical, reranker/lexical, fusão/trecho e reranker/trecho. Calibrar apenas na calibração; nunca ajustar a partir de desenvolvimento ou das 18 perguntas dentro do algoritmo de limiar.
+- [x] Rodar testes novos para confirmar falha; implementar a matriz fusão/lexical, reranker/lexical, fusão/trecho e reranker/trecho. Calibrar apenas na calibração; nunca ajustar a partir de desenvolvimento ou das 18 perguntas dentro do algoritmo de limiar.
 - [ ] Preservar o critério explícito de `choose_threshold`: minimizar falsas liberações, depois falsas abstenções, depois limiar. Publicar distribuição de scores, negativos mais próximos e distância ao corte. Não adicionar uma margem arbitrária como se fosse calibrada.
 - [ ] Acrescentar `--dataset`, `--output-dir` e `--allow-draft` ao comparador. Identificar resultados com rascunhos como exploratórios. Para orçamento alterado, recalibrar e registrar novo fingerprint.
 - [ ] Salvar em `docs/experiments/<run-id>/` apenas experimentos públicos/sintéticos: commit e indicador de árvore suja, SHA-256 do manifesto e do snapshot em campos distintos, índice, chunker, modelos/revisões, dataset, política/menu, hardware/threads, tempos, scores, ganhos e perdas por pergunta. Hash canônico de conteúdo determinístico exclui tempos e data.
@@ -102,12 +152,16 @@ Cada tarefa deve terminar com revisão do diff, testes específicos e commit pr�
 
 ## Tarefa 5 — Corrigir perdas comprovadas na seleção (P1)
 
+**Situação em 05/10:** `reranker_candidate_limit` (10/20/30, padrão 30) adicionado a `RetrievalConfig`, `from_env` (`NOMOS_RERANKER_CANDIDATE_LIMIT`), `rerank(..., limit=)`, `hybrid.retrieve`, trilha, `comparar_embeddings.py`, `.env.example` e Compose. A identidade mantém a chave histórica `reranker_candidates`, então o fingerprint padrão não muda. Candidatos além do orçamento são descartados, sem score. `test_reranker_budget.py` cobre limite, ordem determinística, artigo explícito, identidade e env. Suíte completa: **111 testes** aprovados em contêiner Python 3.12. Commit `feat(retrieval): make reranking budget measurable`; comparação real 10/20/30 e diagnóstico das falhas continuam pendentes.
+
+**Falta:** todo o código do orçamento, testes restantes, diagnóstico por pergunta, comparação real dos orçamentos e commit. O comparador da etapa 4 já simula cortes 10/20/30 sobre scores; o runtime ainda conserva o limite fixo de 30.
+
 **Arquivos principais:** `ranking.py`, `reranker.py`, `public_candidates.py`, `.env.example`, `docker-compose.yml`, `backend/tests/test_ranking.py`, `backend/tests/test_hybrid.py` e `backend/tests/test_reranker.py`. `evidence_menu.py` só muda se houver perda de menu demonstrada. `chunking.py`/`index_corpus.py` não mudam nesta entrega.
 
 **Contrato:** adicionar `reranker_candidate_limit: int = 30` a `RetrievalConfig`, validado inicialmente em 10, 20 e 30 para os ensaios; o valor participa da identidade. Manter seis opções completas por candidato.
 
 - [ ] Gerar uma tabela das seis falhas exploratórias restantes com sua primeira etapa de perda e trecho esperado. Se o gabarito for ambíguo, registrar necessidade de revisão em vez de alterar ranking para satisfazê-lo.
-- [ ] Criar testes de orçamento: limite respeitado, ordem determinística, artigo explícito preservado e nenhum candidato além do orçamento recebe score fictício. Rodar para confirmar falha e implementar o parâmetro.
+- [x] Criar testes de orçamento: limite respeitado, ordem determinística, artigo explícito preservado e nenhum candidato além do orçamento recebe score fictício. Rodar para confirmar falha e implementar o parâmetro.
 - [ ] Comparar 10/20/30 candidatos no desenvolvimento e recalibrar os cortes por variante. Publicar recall na entrada do reranker, no top 5/menu e aprovação correta, junto com custo.
 - [ ] Se a perda ocorrer antes do reranker, preparar um experimento separado de limite de coleta ou diversidade, mudando um fator por rodada. Se ocorrer no menu, criar primeiro um teste com a âncora omitida e comparar uma política alternativa de extração mantendo literalidade e índices coerentes. Não aplicar as duas alterações juntas.
 - [ ] Se a evidência exigir mudança de chunking, encerrar esta tarefa com diagnóstico e um plano separado de índice sombra/rollback; não reindexar o corpus ativo.
@@ -116,6 +170,10 @@ Cada tarefa deve terminar com revisão do diff, testes específicos e commit pr�
 **Aceite:** cada mudança comportamental tem uma perda demonstrada, um teste de regressão e comparação pareada. É aceitável concluir que reduzir o orçamento não compensa.
 
 ## Tarefa 6 — Deadline, fila e otimização de CPU (P1)
+
+**Situação em 05/10:** não iniciada. Nenhum deadline total, deduplicação, limite de fila, readiness novo ou benchmark foi implementado nesta branch.
+
+**Correção do diagnóstico:** a leitura completa de `_ask` mostrou que o código já captura `httpx.HTTPError` e `ValueError` depois de `RuntimeError`. A análise inicial, baseada em saída truncada, omitiu esse trecho. Os testes devem comprovar o contrato existente e cobrir payloads malformados e normalização; não partir da premissa de que todo erro HTTP hoje vira 500.
 
 **Arquivos:** `reranker.py`, `reranker_service.py`, `api/chat.py`, `.env.example`, `docker-compose.yml`, `scripts/benchmark_mvp.py`, `backend/tests/test_reranker.py`, `backend/tests/test_reranker_service.py`; criar `backend/tests/test_chat_retrieval_errors.py` e `backend/tests/test_benchmark_mvp.py`.
 
@@ -133,6 +191,10 @@ Cada tarefa deve terminar com revisão do diff, testes específicos e commit pr�
 **Aceite:** carga limitada e falhas previsíveis mesmo que a meta de velocidade não seja atingida. Não usar apenas tempo do primeiro evento SSE como tempo de resposta.
 
 ## Tarefa 7 — Integração por escopo, validação e documentação (P1)
+
+**Situação em 05/10:** não iniciada. Não há seleção nova por escopo, perfil vinculado a menu/orçamento, integração das opções aprovadas no chat, smoke atualizado ou revisão final da branch.
+
+**Falta:** todos os passos abaixo. Documentos históricos de resultados não foram atualizados com ganhos novos, pois nenhuma medição real nova existe. A atualização atual registra progresso do plano e do desenho, não substitui o relatório final de implementação.
 
 **Arquivos:** `ranking.py`, `hybrid.py`, `api/chat.py`, `.env.example`, `docker-compose.yml`, `backend/tests/test_hybrid.py`, `backend/tests/test_contextual.py`, `backend/tests/test_answer.py`, `scripts/smoke_stage45.py`, `.github/workflows/mvp.yml`, `docs/ajuste-recuperacao.md` e `docs/avaliacao-mvp.md`.
 
@@ -162,4 +224,4 @@ Executar `scripts/smoke_stage45.py --project <projeto-descartavel>` após prepar
 
 Não executar testes com inferência real para aprovar uma refatoração pura se a paridade determinística já foi verificada; usar modelos reais nas comparações de qualidade e latência. O pipeline simulado comprova funcionamento, não relevância.
 
-Este plano foi produzido por inspeção de código, testes e documentos. Nenhuma inferência, benchmark, teste final ou suíte completa foi executada para criar o plano. As metas de amostra e latência são propostas de trabalho, não resultados alcançados.
+O planejamento original foi feito por inspeção. Na execução parcial de 05/10/2026, foram rodados os testes registrados no início deste documento. Nenhuma inferência real, benchmark novo ou teste final foi executado nesta branch. A fila de 120 rascunhos foi preparada; as metas de qualidade e latência não foram demonstradas.

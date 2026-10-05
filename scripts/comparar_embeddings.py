@@ -83,7 +83,7 @@ def fuse(lists, exact=(), *, config=None, question=""):
                            exact=[_public_candidate(row) for row in exact],
                            precise=[_public_candidate(row) for row in precise],
                            config=config, reference=article_reference(question))
-    return rerank(question, result) if config and config.reranker_enabled else result
+    return rerank(question, result, limit=config.reranker_candidate_limit) if config and config.reranker_enabled else result
 
 
 def lexical(conn, params, question):
