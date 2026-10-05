@@ -31,4 +31,4 @@ O glossário resolve a coleta: os trechos certos agora entram. Mas o reranker os
 
 Próximo passo indicado: dar ao reranker o significado do termo (consulta expandida com uma definição na linguagem da lei) ou preservar no top 5 os trechos vindos do glossário. Medir separadamente, com perguntas novas.
 
-`results.json` (≈60 MB) não está no git.
+`results.json.gz` (comprimido) não está no git; o hash do manifesto vale para o JSON descomprimido.

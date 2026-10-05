@@ -1,5 +1,6 @@
 """The evaluation holdout cannot be frozen from a draft or read as plaintext."""
 
+from collections import Counter
 import json
 from pathlib import Path
 import secrets
@@ -36,8 +37,11 @@ class FreezeGateTests(unittest.TestCase):
             dev_path = temp / "reviewed.json"
             dev_path.write_text(json.dumps(reviewed))
             final_rows = []
-            for number, ref in enumerate(("4", "8", "9", "10", "11", "12", "13", "14", "15", "16"), 1):
-                article = next(item for item in self.parsed["cf"] if item.ref == ref)
+            used = {row["article_ref"] for row in self.queue["examples"] if row.get("norm") == "cf"}
+            free = [item for item in self.parsed["cf"]
+                    if item.ref not in used and item.source_status == "texto_consolidado"][:10]
+            for number, article in enumerate(free, 1):
+                ref = article.ref
                 final_rows.append({"id": f"SYN-{number}", "split": "final_test",
                                    "question": f"Pergunta sintética sobre o artigo {ref} da Constituição?",
                                    "supported": True, "norm": "cf", "article_ref": ref,
@@ -49,8 +53,8 @@ class FreezeGateTests(unittest.TestCase):
                                               "examples": final_rows}))
             output = temp / "locked"
             result = freeze(dev_path, final_path, output, secrets.token_bytes(32))
-            self.assertEqual(result["counts"], {"development": 60, "calibration": 60,
-                                                  "final_test": 10})
+            expected = Counter(row["split"] for row in self.queue["examples"])
+            self.assertEqual(result["counts"], {**expected, "final_test": 10})
             self.assertNotIn(b"Pergunta", (output / "final_test.enc").read_bytes())
             with self.assertRaisesRegex(ValueError, "immutable"):
                 freeze(dev_path, final_path, output, secrets.token_bytes(32))

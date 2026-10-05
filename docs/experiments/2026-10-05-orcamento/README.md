@@ -43,4 +43,4 @@ Para 10 e 20, **estimativa** proporcional aos trechos pontuados (26,1 e 51,4): c
 
 Nenhuma falha é causada por orçamento abaixo de 30: metade está na coleta inicial e três no portão. Pela regra do plano, a próxima mudança seria um experimento separado de coleta, não de orçamento.
 
-`results.json` (61 MB) contém linhas, trilhas, menus e scores completos.
+`results.json.gz` (comprimido, fora do git) contém linhas, trilhas, menus e scores completos; o hash do manifesto vale para o JSON descomprimido.
