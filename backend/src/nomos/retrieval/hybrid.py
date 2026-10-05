@@ -10,6 +10,7 @@ from sqlalchemy import text
 
 from nomos.ingestion.constitution import ADCT_URN, CF_URN
 from nomos.retrieval.embedding_client import Embeddings, embed
+from nomos.retrieval.glossary import expand_for_scoring, load_glossary
 from nomos.retrieval.models import Candidate
 from nomos.retrieval.query import _terms, article_reference
 from nomos.retrieval.ranking import RetrievalConfig, fuse, sufficiency
@@ -145,7 +146,8 @@ def retrieve(context: RequestContext, case_id: UUID, question: str,
     started = perf_counter()
     if config.reranker_enabled:
         results = rerank(question, results, limit=config.reranker_candidate_limit,
-                         pinned={item.id for item in glossary_candidates} if config.glossary_pin else frozenset())
+                         pinned={item.id for item in glossary_candidates} if config.glossary_pin else frozenset(),
+                         scoring_query=expand_for_scoring(question, load_glossary()) if config.glossary_meaning else None)
     if trace is not None:
         trace.timings['reranking'] = perf_counter() - started
         trace.record('reranker_output', results)

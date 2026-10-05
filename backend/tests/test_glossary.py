@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import patch
 
 from nomos.ingestion.constitution import CF_URN, parse_constitution
-from nomos.retrieval.glossary import load_glossary, match_terms, parse_glossary, validate_against
+from nomos.retrieval.glossary import expand_for_scoring, load_glossary, match_terms, parse_glossary, validate_against
 from nomos.retrieval.models import Candidate
 from nomos.retrieval.public_candidates import collect_public
 from nomos.retrieval.ranking import RetrievalConfig, fuse
@@ -121,3 +121,26 @@ class PinTests(unittest.TestCase):
         pinned = RetrievalConfig(glossary_enabled=True, glossary_pin=True).identity()
         self.assertTrue(pinned['glossary']['pin'])
         self.assertNotEqual(pinned['sha256'], RetrievalConfig(glossary_enabled=True).identity()['sha256'])
+
+
+class MeaningTests(unittest.TestCase):
+    def test_expansion_appends_statutory_wording_only_on_match(self):
+        terms = glossary(('cláusulas pétreas', []))
+        self.assertEqual(expand_for_scoring('Quais são as cláusulas pétreas?', terms),
+                         'Quais são as cláusulas pétreas? [cláusulas pétreas: abolir]')
+        self.assertEqual(expand_for_scoring('Direito de greve', terms), 'Direito de greve')
+
+    def test_reranker_scores_with_expanded_query_but_orders_by_original(self):
+        from nomos.retrieval.reranker import Scores, rerank
+        items = [Candidate('1', 'legislation', 'v', 'h', 'A educação é direito de todos e dever do Estado.',
+                           'CF', norm='cf', article_ref='6')]
+        with patch('nomos.retrieval.reranker.score_passages', return_value=Scores('m', 'r', [1])) as scorer:
+            rerank('art. 6 educação', items, scoring_query='art. 6 educação [x: y]')
+        self.assertEqual(scorer.call_args.args[0], 'art. 6 educação [x: y]')
+
+    def test_meaning_requires_glossary_and_enters_identity(self):
+        with self.assertRaises(ValueError):
+            RetrievalConfig(glossary_meaning=True)
+        identity = RetrievalConfig(glossary_enabled=True, glossary_meaning=True).identity()
+        self.assertTrue(identity['glossary']['meaning'])
+        self.assertNotEqual(identity['sha256'], RetrievalConfig(glossary_enabled=True).identity()['sha256'])

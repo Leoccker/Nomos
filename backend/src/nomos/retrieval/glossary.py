@@ -74,6 +74,13 @@ def validate_against(glossary: Glossary, parsed: dict) -> None:
                 raise ValueError(f"{entry.term}: anchor not found in {item.norm} art. {item.article_ref}")
 
 
+def expand_for_scoring(question: str, glossary: Glossary) -> str:
+    """Appends each matched term's statutory wording so the reranker sees the meaning in the law's own words."""
+    meanings = [f"{entry.term}: " + "; ".join(item.anchor for item in entry.provisions)
+                for entry in match_terms(question, glossary)]
+    return f"{question} [{' | '.join(meanings)}]" if meanings else question
+
+
 def match_terms(question: str, glossary: Glossary) -> list[Entry]:
     text = f" {normalize(question)} "
     found = []

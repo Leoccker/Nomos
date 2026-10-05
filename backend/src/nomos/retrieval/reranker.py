@@ -49,7 +49,8 @@ def score_passages(question: str, passages: list[str]) -> Scores:
     return Scores(*identity, values)
 
 
-def rerank(question: str, candidates: list[Candidate], *, limit: int = 30, pinned=frozenset()) -> list[Candidate]:
+def rerank(question: str, candidates: list[Candidate], *, limit: int = 30, pinned=frozenset(),
+           scoring_query: str | None = None) -> list[Candidate]:
     items = [replace(item, rerank_score=None, rerank_model=None, rerank_revision=None, passage_scores=(), approved_quote_indices=None)
              for item in candidates[:limit]]
     owners = []
@@ -59,7 +60,7 @@ def rerank(question: str, candidates: list[Candidate], *, limit: int = 30, pinne
             owners.append((index, option))
             passages.append(option.text)
     if passages:
-        scores = score_passages(question, passages)
+        scores = score_passages(scoring_query or question, passages)
         if len(scores.values) != len(passages):
             raise ValueError("Invalid number of passage scores")
         for (index, option), value in zip(owners, scores.values):

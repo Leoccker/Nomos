@@ -14,6 +14,7 @@ from sqlalchemy import text
 from comparar_embeddings import CASES
 from nomos.db import get_engine
 from nomos.retrieval.embedding_client import embed
+from nomos.retrieval.glossary import expand_for_scoring, load_glossary
 from nomos.retrieval.eval_dataset import EvalExample, load_eval_examples
 from nomos.retrieval.evidence_menu import build_menu
 from nomos.retrieval.experiments import ExperimentPolicy, evaluate_policy, summarize, write_report
@@ -34,6 +35,7 @@ def main():
     parser.add_argument('--allow-draft', action='store_true')
     parser.add_argument('--glossary', action='store_true', help='Enable the doctrinal glossary list in fusion')
     parser.add_argument('--glossary-pin', action='store_true', help='Keep glossary hits ahead of reranker scores (implies --glossary)')
+    parser.add_argument('--glossary-meaning', action='store_true', help='Append glossary statutory wording to the reranker query (implies --glossary)')
     parser.add_argument('--budgets', type=int, nargs='+', default=[10,20,30], choices=[10,20,30])
     args = parser.parse_args()
     examples = load_eval_examples(args.dataset, allow_draft=args.allow_draft)
@@ -43,7 +45,8 @@ def main():
                               article_ref=article, evidence_anchor=anchor, review_status='draft')
                    for n, (question,norm,article,anchor) in enumerate(CASES,1)]
     all_examples = examples + exploratory
-    base = RetrievalConfig(glossary_enabled=args.glossary or args.glossary_pin, glossary_pin=args.glossary_pin)
+    base = RetrievalConfig(glossary_enabled=args.glossary or args.glossary_pin or args.glossary_meaning,
+                           glossary_pin=args.glossary_pin, glossary_meaning=args.glossary_meaning)
     records = {}; identity = None
     with get_engine().begin() as conn:
         conn.execute(text('SET TRANSACTION READ ONLY'))
@@ -68,7 +71,8 @@ def main():
             trace.timings['fusion'] = time.perf_counter()-started
             trace.record('fusion',fused)
             started = time.perf_counter()
-            ranked = rerank(example.question,fused)
+            ranked = rerank(example.question,fused,scoring_query=expand_for_scoring(example.question,load_glossary())
+                            if base.glossary_meaning else None)
             trace.timings['reranking'] = time.perf_counter()-started
             by_id = {item.id:item for item in ranked}
             scored = [by_id[item.id] for item in fused if item.id in by_id]
