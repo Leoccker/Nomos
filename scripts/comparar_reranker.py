@@ -36,6 +36,7 @@ def main():
     parser.add_argument('--glossary', action='store_true', help='Enable the doctrinal glossary list in fusion')
     parser.add_argument('--glossary-pin', action='store_true', help='Keep glossary hits ahead of reranker scores (implies --glossary)')
     parser.add_argument('--glossary-meaning', action='store_true', help='Append glossary statutory wording to the reranker query (implies --glossary)')
+    parser.add_argument('--glossary-approval', action='store_true', help='Approve options holding the statutory anchor of a glossary term in the question (implies --glossary)')
     parser.add_argument('--quote-rule', action='store_true', help='Pin and approve options containing a quoted expression')
     parser.add_argument('--budgets', type=int, nargs='+', default=[10,20,30], choices=[10,20,30])
     args = parser.parse_args()
@@ -46,8 +47,9 @@ def main():
                               article_ref=article, evidence_anchor=anchor, review_status='draft')
                    for n, (question,norm,article,anchor) in enumerate(CASES,1)]
     all_examples = examples + exploratory
-    base = RetrievalConfig(glossary_enabled=args.glossary or args.glossary_pin or args.glossary_meaning,
+    base = RetrievalConfig(glossary_enabled=args.glossary or args.glossary_pin or args.glossary_meaning or args.glossary_approval,
                            glossary_pin=args.glossary_pin, glossary_meaning=args.glossary_meaning,
+                           glossary_approval=args.glossary_approval,
                            quote_rule=args.quote_rule)
     records = {}; identity = None
     with get_engine().begin() as conn:

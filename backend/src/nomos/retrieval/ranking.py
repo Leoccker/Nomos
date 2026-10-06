@@ -8,7 +8,7 @@ import os
 
 from nomos.retrieval.models import Candidate
 from nomos.retrieval.evidence_menu import build_menu
-from nomos.retrieval.glossary import load_glossary
+from nomos.retrieval.glossary import load_glossary, match_terms
 from nomos.retrieval.query import article_reference, contains_expression, coverage, quoted_expressions
 
 
@@ -36,6 +36,7 @@ class RetrievalConfig:
     glossary_weight: float = 1.0
     glossary_pin: bool = False
     glossary_meaning: bool = False
+    glossary_approval: bool = False
     quote_rule: bool = False
 
     def __post_init__(self):
@@ -49,9 +50,9 @@ class RetrievalConfig:
         if type(self.reranker_candidate_limit) is not int or self.reranker_candidate_limit not in (10, 20, 30):
             raise ValueError("Reranker candidate limit must be 10, 20 or 30")
         if not all(isinstance(value, bool) for value in (self.glossary_enabled, self.glossary_pin,
-                                                         self.glossary_meaning, self.quote_rule)):
+                                                         self.glossary_meaning, self.glossary_approval, self.quote_rule)):
             raise ValueError("Glossary and quote flags must be booleans")
-        if (self.glossary_pin or self.glossary_meaning) and not self.glossary_enabled:
+        if (self.glossary_pin or self.glossary_meaning or self.glossary_approval) and not self.glossary_enabled:
             raise ValueError("Glossary options require glossary_enabled")
         for value in (self.lexical_weight, self.vector_weight, self.glossary_weight):
             if not math.isfinite(value) or value <= 0:
@@ -100,6 +101,7 @@ class RetrievalConfig:
                    glossary_weight=float(os.environ.get("NOMOS_GLOSSARY_WEIGHT", "1")),
                    glossary_pin=os.environ.get("NOMOS_GLOSSARY_PIN", "false").lower() == "true",
                    glossary_meaning=os.environ.get("NOMOS_GLOSSARY_MEANING", "false").lower() == "true",
+                   glossary_approval=os.environ.get("NOMOS_GLOSSARY_APPROVAL", "false").lower() == "true",
                    quote_rule=os.environ.get("NOMOS_QUOTE_RULE", "false").lower() == "true")
 
     def identity(self) -> dict:
@@ -112,12 +114,13 @@ class RetrievalConfig:
             fields["reranker_scopes"] = sorted(scopes)
         enabled, weight = fields.pop("glossary_enabled"), fields.pop("glossary_weight")
         pin, meaning = fields.pop("glossary_pin"), fields.pop("glossary_meaning")
+        approval = fields.pop("glossary_approval")
         if fields.pop("quote_rule"):
             fields["quote_rule"] = "quoted-expression-v1"
         if enabled:
             glossary = load_glossary()
             fields["glossary"] = {"version": glossary.version, "sha256": glossary.sha256, "weight": weight, "pin": pin,
-                                  "meaning": meaning}
+                                  "meaning": meaning, **({"approval": True} if approval else {})}
         settings = {"version": "weighted-rrf-sufficiency-v3", "evidence_limit": 5,
                     "reranker_candidates": fields.pop("reranker_candidate_limit"), "reranker_quotes_per_candidate": 6,
                     "retrieval_tiebreak": "chunk_id_ascending", **fields}
@@ -186,8 +189,12 @@ def sufficiency(query: str, candidates: list[Candidate], *, model: str, revision
         approved = {}
         values = []
         policy = gate_policy(config)
-        # A quoted expression found verbatim in an option is direct evidence, whatever its score.
+        # A quoted expression found verbatim in an option is direct evidence, whatever its score;
+        # so is the statutory anchor of a glossary term the question uses, in the article the glossary names.
         expressions = quoted_expressions(query) if config.quote_rule else []
+        anchors = [(provision.norm, provision.article_ref, provision.anchor)
+                   for entry in match_terms(query, load_glossary()) for provision in entry.provisions
+                   ] if config.glossary_approval else []
         calibrated = False
         for item in evidence:
             menu = build_menu(item)
@@ -202,8 +209,10 @@ def sufficiency(query: str, candidates: list[Candidate], *, model: str, revision
                 if not isinstance(profile, dict) or profile['policy'] != policy:
                     continue
                 calibrated = True
-                if (passage.score >= profile['threshold']
-                        or contains_expression(menu.options[passage.quote_index].text, expressions)):
+                option = menu.options[passage.quote_index].text
+                if (passage.score >= profile['threshold'] or contains_expression(option, expressions)
+                        or any(item.norm == norm and item.article_ref == ref and anchor in option
+                               for norm, ref, anchor in anchors)):
                     approved.setdefault(item.id, []).append(passage.quote_index)
         return {'coverage': lexical if matched else 0.0, 'semantic_similarity': None,
                 'semantic_threshold': None, 'explicit_article_match': bool(matched),
