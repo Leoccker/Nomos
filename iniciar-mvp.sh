@@ -10,6 +10,7 @@ Uso: ./iniciar-mvp.sh [--email endereco@example.com | --stop]
 
 Sem argumentos, prepara e inicia o MVP. Se ainda não houver contas, pede e-mail
 e senha no terminal. --email cria essa conta se ela ainda não existir.
+Com NOMOS_RERANKER_ENABLED=true no .env, também inicia o reranker local.
 --stop encerra os serviços sem apagar os dados.
 EOF
 }
@@ -43,7 +44,8 @@ docker compose version >/dev/null 2>&1 || die 'O plugin Docker Compose não est�
 docker info >/dev/null 2>&1 || die 'O daemon Docker não está acessível. Inicie-o com: sudo systemctl start docker'
 
 if [[ "$action" == stop ]]; then
-  docker compose --profile semantic down
+  # Inclui o reranker mesmo que o .env o tenha desligado depois de iniciá-lo.
+  docker compose --profile semantic --profile reranker down
   echo 'Nomos parado. Os volumes de dados foram preservados.'
   exit 0
 fi
@@ -94,8 +96,15 @@ if len({values[key] for key in keys}) != len(keys):
     raise SystemExit('Use uma senha diferente para cada papel do banco no .env.')
 PY
 
+profiles=(--profile semantic)
+reranker=false
+if grep -qiE '^[[:space:]]*NOMOS_RERANKER_ENABLED[[:space:]]*=[[:space:]]*"?true"?[[:space:]]*$' .env; then
+  reranker=true
+  profiles+=(--profile reranker)
+fi
+
 echo 'Iniciando banco, API, worker, modelo local e interface...'
-docker compose --profile semantic up -d --build
+docker compose "${profiles[@]}" up -d --build
 
 echo 'Aguardando a API...'
 api_ready=false
@@ -120,6 +129,24 @@ for _ in {1..60}; do
   sleep 1
 done
 [[ "$embeddings_ready" == true ]] || die 'O serviço de embeddings não ficou pronto. Confira: docker compose logs embeddings'
+
+if [[ "$reranker" == true ]]; then
+  echo 'Aguardando o reranker local...'
+  reranker_ready=false
+  for _ in {1..60}; do
+    if docker compose --profile reranker exec -T reranker python -c \
+      'import urllib.request; urllib.request.urlopen("http://127.0.0.1:8002/health/live", timeout=2)' \
+      >/dev/null 2>&1; then reranker_ready=true; break; fi
+    sleep 1
+  done
+  [[ "$reranker_ready" == true ]] || die 'O reranker não ficou pronto. Confira: docker compose --profile reranker logs reranker'
+  # Carrega o modelo agora; sem isso, a primeira pergunta paga o carregamento.
+  docker compose --profile reranker exec -T reranker python -c '
+import json, urllib.request
+body = json.dumps({"question": "aquecimento", "passages": ["Texto curto para carregar o modelo local."]}).encode()
+request = urllib.request.Request("http://127.0.0.1:8002/rerank", data=body, headers={"Content-Type": "application/json"})
+urllib.request.urlopen(request, timeout=600)' >/dev/null || die 'O reranker não carregou o modelo. Confira: docker compose --profile reranker logs reranker'
+fi
 
 echo 'Importando a Constituição e o ADCT...'
 docker compose run -T --rm ingest
