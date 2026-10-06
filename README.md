@@ -10,7 +10,7 @@ Requer Docker Engine com o plugin Compose em execução. Na pasta `Projeto/`, ex
 ./iniciar-mvp.sh
 ```
 
-O script gera `.env` com senhas e chave aleatórias se ele não existir, inicia os serviços, importa CF/ADCT, cria o índice E5 e pede e-mail/senha da primeira conta. Se o `.env` já existir, valida e preserva seus valores; execuções seguintes reutilizam volumes e conta. Ele usa o daemon Docker. Se não estiver acessível, inicie-o com `sudo systemctl start docker`. `./iniciar-mvp.sh --email pessoa@example.org` cria uma conta específica se ela ainda não existir. Para parar sem apagar os dados, use `./iniciar-mvp.sh --stop`. Não use `docker compose down -v` a menos que queira excluir os volumes. Se preferir os comandos separados, configure o `.env` antes:
+O script gera `.env` com senhas e chave aleatórias se ele não existir, inicia os serviços, importa CF/ADCT, cria o índice E5 e pede e-mail/senha da primeira conta. Se o `.env` já existir, valida e preserva seus valores; execuções seguintes reutilizam volumes e conta. Ele usa o daemon Docker. Se não estiver acessível, inicie-o com `sudo systemctl start docker`. `./iniciar-mvp.sh --email pessoa@example.org` cria uma conta específica se ela ainda não existir. Com `NOMOS_RERANKER_ENABLED=true` no `.env`, o script também inicia o reranker local e carrega o modelo antes da primeira pergunta. Para parar sem apagar os dados, use `./iniciar-mvp.sh --stop`, que encerra também o reranker. Não use `docker compose down -v` a menos que queira excluir os volumes. Se preferir os comandos separados, configure o `.env` antes:
 
 ```sh
 docker compose --profile semantic up -d --build
