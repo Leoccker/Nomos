@@ -7,7 +7,9 @@ import math
 import os
 
 from nomos.retrieval.models import Candidate
-from nomos.retrieval.query import article_reference, coverage
+from nomos.retrieval.evidence_menu import build_menu
+from nomos.retrieval.glossary import load_glossary
+from nomos.retrieval.query import article_reference, contains_expression, coverage, quoted_expressions
 
 
 @dataclass(frozen=True)
@@ -20,15 +22,29 @@ class RetrievalConfig:
     lexical_threshold: float = 0.60
     lexical_floor: float = 0.10
     semantic_thresholds: dict[str, dict[str, float]] = field(default_factory=dict)
+    passage_gate: bool = False
     reranker_enabled: bool = False
     reranker_thresholds: dict[str, dict[str, float]] = field(default_factory=dict)
+    reranker_candidate_limit: int = 30
+    glossary_enabled: bool = False
+    glossary_weight: float = 1.0
+    glossary_pin: bool = False
+    glossary_meaning: bool = False
+    quote_rule: bool = False
 
     def __post_init__(self):
-        for name in ("lexical_weight", "vector_weight", "lexical_threshold", "lexical_floor"):
+        for name in ("lexical_weight", "vector_weight", "lexical_threshold", "lexical_floor", "glossary_weight"):
             object.__setattr__(self, name, float(getattr(self, name)))
         if self.rrf_k < 0 or self.article_limit < 1:
             raise ValueError("Invalid fusion limits")
-        for value in (self.lexical_weight, self.vector_weight):
+        if type(self.reranker_candidate_limit) is not int or self.reranker_candidate_limit not in (10, 20, 30):
+            raise ValueError("Reranker candidate limit must be 10, 20 or 30")
+        if not all(isinstance(value, bool) for value in (self.glossary_enabled, self.glossary_pin,
+                                                         self.glossary_meaning, self.quote_rule)):
+            raise ValueError("Glossary and quote flags must be booleans")
+        if (self.glossary_pin or self.glossary_meaning) and not self.glossary_enabled:
+            raise ValueError("Glossary options require glossary_enabled")
+        for value in (self.lexical_weight, self.vector_weight, self.glossary_weight):
             if not math.isfinite(value) or value <= 0:
                 raise ValueError("Fusion weights must be positive and finite")
         for value in (self.lexical_threshold, self.lexical_floor):
@@ -63,17 +79,34 @@ class RetrievalConfig:
                    lexical_floor=float(os.environ.get("NOMOS_SEMANTIC_LEXICAL_FLOOR", "0.10")),
                    semantic_thresholds=json.loads(os.environ.get("NOMOS_SEMANTIC_THRESHOLDS", "{}")),
                    reranker_enabled=os.environ.get("NOMOS_RERANKER_ENABLED", "false").lower() == "true",
-                   reranker_thresholds=json.loads(os.environ.get("NOMOS_RERANKER_THRESHOLDS", "{}")))
+                   reranker_thresholds=json.loads(os.environ.get("NOMOS_RERANKER_THRESHOLDS", "{}")),
+                   reranker_candidate_limit=int(os.environ.get("NOMOS_RERANKER_CANDIDATE_LIMIT", "30")),
+                   glossary_enabled=os.environ.get("NOMOS_GLOSSARY_ENABLED", "false").lower() == "true",
+                   glossary_weight=float(os.environ.get("NOMOS_GLOSSARY_WEIGHT", "1")),
+                   glossary_pin=os.environ.get("NOMOS_GLOSSARY_PIN", "false").lower() == "true",
+                   glossary_meaning=os.environ.get("NOMOS_GLOSSARY_MEANING", "false").lower() == "true",
+                   quote_rule=os.environ.get("NOMOS_QUOTE_RULE", "false").lower() == "true")
 
     def identity(self) -> dict:
+        # The budget keeps its historical key and the glossary only appears when enabled,
+        # so the default fingerprint stays unchanged.
+        fields = asdict(self)
+        enabled, weight = fields.pop("glossary_enabled"), fields.pop("glossary_weight")
+        pin, meaning = fields.pop("glossary_pin"), fields.pop("glossary_meaning")
+        if fields.pop("quote_rule"):
+            fields["quote_rule"] = "quoted-expression-v1"
+        if enabled:
+            glossary = load_glossary()
+            fields["glossary"] = {"version": glossary.version, "sha256": glossary.sha256, "weight": weight, "pin": pin,
+                                  "meaning": meaning}
         settings = {"version": "weighted-rrf-sufficiency-v3", "evidence_limit": 5,
-                    "reranker_candidates": 30, "reranker_quotes_per_candidate": 6,
-                    "retrieval_tiebreak": "chunk_id_ascending", **asdict(self)}
+                    "reranker_candidates": fields.pop("reranker_candidate_limit"), "reranker_quotes_per_candidate": 6,
+                    "retrieval_tiebreak": "chunk_id_ascending", **fields}
         fingerprint = hashlib.sha256(json.dumps(settings, sort_keys=True).encode()).hexdigest()
         return {"sha256": fingerprint, **settings}
 
 
-def fuse(lexical: list[Candidate], dense: list[Candidate], *, exact=(), precise=(),
+def fuse(lexical: list[Candidate], dense: list[Candidate], *, exact=(), precise=(), glossary=(),
          config: RetrievalConfig | None = None, reference=None) -> list[Candidate]:
     config = config or RetrievalConfig()
     ranked: dict[str, Candidate] = {}
@@ -82,6 +115,8 @@ def fuse(lexical: list[Candidate], dense: list[Candidate], *, exact=(), precise=
     lists = [(lexical, config.lexical_weight), (dense, config.vector_weight)]
     if config.conjunctive:
         lists.append((precise, config.lexical_weight))
+    if config.glossary_enabled:
+        lists.append((glossary, config.glossary_weight))
     for items, weight in lists:
         ranks: dict[str, int] = {}
         for item in items:
@@ -117,6 +152,28 @@ def sufficiency(query: str, candidates: list[Candidate], *, model: str, revision
         evidence = [item for item in evidence if item.source_type == "legislation"
                     and item.article_ref == reference[0] and (reference[1] is None or item.norm == reference[1])]
     lexical = coverage(query, evidence, window=5)
+    if config.reranker_enabled and config.passage_gate:
+        approved = {}
+        values = []
+        # A quoted expression found verbatim in an option is direct evidence, whatever its score.
+        expressions = quoted_expressions(query) if config.quote_rule else []
+        for item in evidence:
+            menu = build_menu(item)
+            for passage in item.passage_scores:
+                if (passage.candidate_id != item.id or not 0 <= passage.quote_index < len(menu.options)
+                        or menu.options[passage.quote_index].sha256 != passage.quote_sha256
+                        or not math.isfinite(passage.score)):
+                    raise ValueError('Passage score does not match literal menu')
+                values.append(passage.score)
+                threshold = config.reranker_thresholds.get(f'{passage.model}@{passage.revision}', {}).get(scope)
+                if (threshold is not None and passage.score >= threshold
+                        or contains_expression(menu.options[passage.quote_index].text, expressions)):
+                    approved.setdefault(item.id, []).append(passage.quote_index)
+        return {'coverage': lexical if matched else 0.0, 'semantic_similarity': None,
+                'semantic_threshold': None, 'explicit_article_match': bool(matched),
+                'gate': 'reranker-passage-v2', 'approved_quotes': approved,
+                'reranker_score': max(values, default=None), 'sufficient': bool(matched and approved),
+                'reason': 'approved_quote' if matched and approved else 'no_eligible_quote'}
     if config.reranker_enabled:
         scored = [item for item in evidence if item.rerank_score is not None and math.isfinite(item.rerank_score)]
         passed = [item for item in scored if (threshold := config.reranker_thresholds.get(

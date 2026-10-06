@@ -20,6 +20,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend/src"))
+from nomos.retrieval.eval_dataset import validate_groups
 from nomos.ingestion.constitution import parse_constitution  # noqa: E402
 
 
@@ -81,6 +82,7 @@ def freeze(reviewed, final, output, key):
     questions = [normalized(row["question"]) for row in rows]
     if len(set(ids)) != len(ids) or len(set(questions)) != len(questions):
         raise ValueError("Duplicate id or question across partitions")
+    validate_groups(rows)
     # Keep all examples about a provision in one partition to avoid easy leakage.
     source_splits = {}
     for row in rows:

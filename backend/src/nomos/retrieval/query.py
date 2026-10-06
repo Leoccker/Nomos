@@ -2,6 +2,7 @@
 
 import re
 
+from nomos.retrieval.glossary import normalize
 from nomos.retrieval.models import Candidate
 
 STOP = {"a", "ao", "aos", "as", "de", "da", "das", "do", "dos", "e", "em", "na", "nas", "no",
@@ -13,6 +14,16 @@ STOP = {"a", "ao", "aos", "as", "de", "da", "das", "do", "dos", "e", "em", "na",
 
 def _terms(value: str) -> set[str]:
     return {term for term in re.findall(r"[\wÀ-ÿ]+", value.casefold()) if len(term) > 2 and term not in STOP}
+
+
+def quoted_expressions(question: str) -> list[str]:
+    """Expressions the user quoted; a provision containing one verbatim is direct evidence."""
+    return [value for value in (normalize(match) for match in re.findall(r'[“"]([^”"]{4,200})[”"]', question)) if value]
+
+
+def contains_expression(text: str, expressions: list[str]) -> bool:
+    padded = f" {normalize(text)} "
+    return any(f" {value} " in padded for value in expressions)
 
 
 def article_reference(query: str) -> tuple[str, str | None] | None:

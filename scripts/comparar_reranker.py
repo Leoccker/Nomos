@@ -1,124 +1,145 @@
-"""Read-only CF/ADCT experiment; draft legal negatives, no final dataset or hosted inference."""
-
-from dataclasses import replace
-import hashlib
+"""Read-only public retrieval ablations; never loads the final holdout or calls generation."""
+import argparse
+from dataclasses import asdict, replace
+from hashlib import sha256
 import json
+import os
 from pathlib import Path
-import time
+import platform
+import subprocess
 import sys
+import time
 
 from sqlalchemy import text
-
-from comparar_embeddings import BASE, FIELDS, CASES, lexical, fuse
+from comparar_embeddings import CASES
 from nomos.db import get_engine
-from nomos.ingestion.constitution import CF_URN, ADCT_URN
-from nomos.retrieval.answer import literal_options
 from nomos.retrieval.embedding_client import embed
-from nomos.retrieval.hybrid import _vector
-from nomos.retrieval.ranking import RetrievalConfig, sufficiency
+from nomos.retrieval.glossary import expand_for_scoring, load_glossary
+from nomos.retrieval.eval_dataset import EvalExample, load_eval_examples
+from nomos.retrieval.evidence_menu import build_menu
+from nomos.retrieval.experiments import ExperimentPolicy, evaluate_policy, summarize, write_report
+from nomos.retrieval.public_candidates import collect_public
+from nomos.retrieval.query import article_reference, contains_expression, quoted_expressions
+from nomos.retrieval.ranking import RetrievalConfig, fuse
 from nomos.retrieval.reranker import rerank
-from nomos.retrieval.reranker_evaluate import choose_threshold
+from nomos.retrieval.reranker_evaluate import choose_threshold, topical_threshold
+from nomos.retrieval.trace import RetrievalTrace
 
-
-LEGAL_NEGATIVES = [
-    "Qual o prazo de contestação previsto no Código de Processo Civil?",
-    "Quais os requisitos da usucapião extraordinária segundo o Código Civil?",
-    "Qual a pena mínima e máxima do furto simples no Código Penal?",
-    "Como a CLT calcula o aviso prévio proporcional por ano de serviço?",
-    "Qual o prazo decadencial para impetrar mandado de segurança segundo a Lei 12.016?",
-    "Qual o prazo prescricional para repetição de indébito segundo o Código Tributário Nacional?",
-]
+ROOT = Path(__file__).resolve().parents[1]
 
 
 def main():
-    dataset_path = Path(__file__).resolve().parents[1] / "backend/data/eval/retrieval_dev.json"
-    dataset_bytes = dataset_path.read_bytes()
-    dataset = json.loads(dataset_bytes)
-    base_config = RetrievalConfig()
-    records = []
-    reranker_identity = None
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--dataset', type=Path, default=ROOT/'backend/data/eval/review_queue.json')
+    parser.add_argument('--output-dir', type=Path, required=True)
+    parser.add_argument('--allow-draft', action='store_true')
+    parser.add_argument('--glossary', action='store_true', help='Enable the doctrinal glossary list in fusion')
+    parser.add_argument('--glossary-pin', action='store_true', help='Keep glossary hits ahead of reranker scores (implies --glossary)')
+    parser.add_argument('--glossary-meaning', action='store_true', help='Append glossary statutory wording to the reranker query (implies --glossary)')
+    parser.add_argument('--quote-rule', action='store_true', help='Pin and approve options containing a quoted expression')
+    parser.add_argument('--budgets', type=int, nargs='+', default=[10,20,30], choices=[10,20,30])
+    args = parser.parse_args()
+    examples = load_eval_examples(args.dataset, allow_draft=args.allow_draft)
+    if any(row.scope != 'public' for row in examples):
+        raise ValueError('This comparator only exports public examples')
+    exploratory = [EvalExample(f'exploratory-{n}', 'development', question, True, norm=norm,
+                              article_ref=article, evidence_anchor=anchor, review_status='draft')
+                   for n, (question,norm,article,anchor) in enumerate(CASES,1)]
+    all_examples = examples + exploratory
+    base = RetrievalConfig(glossary_enabled=args.glossary or args.glossary_pin or args.glossary_meaning,
+                           glossary_pin=args.glossary_pin, glossary_meaning=args.glossary_meaning,
+                           quote_rule=args.quote_rule)
+    records = {}; identity = None
     with get_engine().begin() as conn:
-        conn.execute(text("SET TRANSACTION READ ONLY"))
-        encoded = embed(["identidade"], kind="query")
-        index = conn.execute(text("SELECT id FROM retrieval_index WHERE active AND embedding_model=:model "
-                                  "AND embedding_revision=:revision"),
-                             {"model": encoded.model, "revision": encoded.revision}).scalar_one()
-        params = {"index": index, "cf": CF_URN, "adct": ADCT_URN}
-        def retrieve(question):
-            nonlocal reranker_identity
-            exact, precise, disjunctive = lexical(conn, params, question)
-            query_embedding = embed([question], kind="query")
-            if (query_embedding.model, query_embedding.revision) != (encoded.model, encoded.revision):
-                raise RuntimeError("Embedding identity changed during evaluation")
-            vector = _vector(query_embedding.vectors[0])
-            dense = conn.execute(text(FIELDS + ",1-(pc.embedding <=> CAST(:vector AS vector)) AS similarity "
-                                       + BASE + " ORDER BY pc.embedding <=> CAST(:vector AS vector),pc.id LIMIT 30"),
-                                 {**params, "vector": vector}).mappings().all()
-            baseline = fuse([precise, disjunctive, dense], exact, config=base_config, question=question)
+        conn.execute(text('SET TRANSACTION READ ONLY'))
+        embedding = embed(['identidade'], kind='query')
+        index = conn.execute(text('SELECT id,chunker_version,source_sha256 FROM retrieval_index WHERE active '
+                                  'AND embedding_model=:model AND embedding_revision=:revision'),
+                             {'model':embedding.model,'revision':embedding.revision}).mappings().one()
+        for number, example in enumerate(all_examples,1):
+            trace = RetrievalTrace(); started = time.perf_counter()
+            encoded = embed([example.question], kind='query')
+            trace.timings['embedding'] = time.perf_counter()-started
+            if (encoded.model,encoded.revision) != (embedding.model,embedding.revision):
+                raise RuntimeError('Embedding identity changed')
             started = time.perf_counter()
-            ranked = rerank(question, baseline)
-            identities = {(item.rerank_model, item.rerank_revision) for item in ranked if item.rerank_score is not None}
-            if len(identities) > 1:
-                raise RuntimeError("Reranker identity changed during evaluation")
-            if identities:
-                identity = identities.pop()
-                if reranker_identity is not None and identity != reranker_identity:
-                    raise RuntimeError("Reranker identity changed during evaluation")
-                reranker_identity = identity
-            records.append({"question": question, "seconds": time.perf_counter() - started,
-                            "candidates": [{"id": item.id, "label": item.label, "score": item.rerank_score,
-                                            "model": item.rerank_model, "revision": item.rerank_revision}
-                                           for item in ranked]})
-            print(f"Measured query {len(records)}", file=sys.stderr, flush=True)
-            return baseline, ranked
-        calibration = []
-        for row in dataset["calibration"] + [{"question": question, "supported": False} for question in LEGAL_NEGATIVES]:
-            baseline, ranked = retrieve(row["question"])
-            calibration.append((row, baseline, ranked))
-        identities = {(item.rerank_model, item.rerank_revision) for _, _, ranked in calibration
-                      for item in ranked if item.rerank_score is not None}
-        if len(identities) != 1:
-            raise RuntimeError("Reranker identity changed during calibration")
-        model, revision = identities.pop()
-        threshold = choose_threshold([(row["supported"], sufficiency(
-            row["question"], ranked, model=encoded.model, revision=encoded.revision, scope="public",
-            config=replace(base_config, reranker_enabled=True))["reranker_score"])
-            for row, _, ranked in calibration])
-        experiment = replace(base_config, reranker_enabled=True,
-                             reranker_thresholds={f"{model}@{revision}": {"public": threshold}})
-        def gate(question, items, config):
-            return sufficiency(question, items, model=encoded.model, revision=encoded.revision,
-                               scope="public", config=config)["sufficient"]
-        calibration_summary = {}
-        for name, config, position in (("current", base_config, 1), ("reranker", experiment, 2)):
-            false_passes = false_abstentions = 0
-            for record in calibration:
-                row = record[0]
-                passed = gate(row["question"], record[position], config)
-                false_passes += not row["supported"] and passed
-                false_abstentions += row["supported"] and not passed
-            calibration_summary[name] = {"false_passes": false_passes, "false_abstentions": false_abstentions}
-        results = {}
-        for split, cases in (("development", [(row["question"], row["norm"], row["article_ref"], row.get("snippet", ""))
-                                               for row in dataset["development"]]), ("exploratory_18", CASES)):
-            rows = []
-            for question, norm, article, snippet in cases:
-                baseline, ranked = retrieve(question)
-                def result(items, config):
-                    matching = [item for item in items[:5] if item.norm == norm and item.article_ref == article]
-                    in_menu = any(any(snippet in quote for quote in literal_options(item, limit=6)) for item in matching)
-                    return {"top5_menu": in_menu, "reaches": in_menu and gate(question, items, config)}
-                rows.append({"question": question, "current": result(baseline, base_config),
-                             "reranker": result(ranked, experiment)})
-            results[split] = {name: {key: sum(row[name][key] for row in rows) for key in ("top5_menu", "reaches")}
-                              for name in ("current", "reranker")}
-            results[split]["rows"] = rows
-    print(json.dumps({"status": "exploratory; legal negatives require human review; final untouched",
-                      "index": str(index), "embedding": f"{encoded.model}@{encoded.revision}",
-                      "dataset_sha256": hashlib.sha256(dataset_bytes).hexdigest(),
-                      "calibration_questions": len(calibration), "calibration": calibration_summary,
-                      "settings": experiment.identity(), "results": results, "records": records}, ensure_ascii=False))
+            collected = collect_public(conn,example.question,index_id=str(index.id),vector=encoded.vectors[0],config=base)
+            trace.timings['sql'] = time.perf_counter()-started
+            trace.record('initial',collected.union())
+            trace.record('glossary',collected.glossary)
+            started = time.perf_counter()
+            fused = fuse(collected.lexical,collected.dense,exact=collected.exact,precise=collected.conjunctive,glossary=collected.glossary,
+                         config=base,reference=article_reference(example.question))
+            trace.timings['fusion'] = time.perf_counter()-started
+            trace.record('fusion',fused)
+            started = time.perf_counter()
+            ranked = rerank(example.question,fused,scoring_query=expand_for_scoring(example.question,load_glossary())
+                            if base.glossary_meaning else None)
+            trace.timings['reranking'] = time.perf_counter()-started
+            by_id = {item.id:item for item in ranked}
+            scored = [by_id[item.id] for item in fused if item.id in by_id]
+            identities = {(score.model,score.revision) for item in scored for score in item.passage_scores}
+            if len(identities)>1 or identity and identities and identities!={identity}:
+                raise RuntimeError('Reranker identity changed')
+            if identities: identity = next(iter(identities))
+            expressions = quoted_expressions(example.question) if base.quote_rule else []
+            pinned = frozenset({item.id for item in collected.glossary} if base.glossary_pin else set()) | {
+                item.id for item in fused if contains_expression(item.citable_text(), expressions)}
+            records[example.id] = (example,scored,trace,pinned)
+            print(f'Measured {number}/{len(all_examples)}',file=sys.stderr,flush=True)
+    if identity is None: raise ValueError('No scored calibration candidates')
+    policies = [ExperimentPolicy(order,gate,budget,calibration) for budget in args.budgets
+                for order in ('fusion','reranker') for gate, calibration in
+                (('lexical','strict'),('passage','strict'),('passage','topical'))]
+    output = []; configurations = {}; calibrations = {}; diagnostics = []
+    for policy in policies:
+        cfg = replace(base, passage_gate=policy.gate=='passage')
+        # Each policy has its own score distribution and calibration. Exploration never enters this loop.
+        samples = []
+        if policy.gate=='passage':
+            for example,scored,_,pinned in records.values():
+                if example.split != 'calibration': continue
+                result = evaluate_policy(example,scored,policy=policy,config=cfg,pinned=pinned)
+                samples.append((example.supported,result['decision']['reranker_score'],example.vocabulary))
+            # Strict blocks every calibration negative first; topical only blocks out-of-domain questions
+            # and leaves near-corpus questions to the generator's own abstention.
+            threshold = (topical_threshold([score for _,score,vocabulary in samples if vocabulary=='out_of_domain'])
+                         if policy.calibration=='topical' else choose_threshold([(supported,score) for supported,score,_ in samples]))
+            cfg = replace(cfg, reranker_thresholds={f'{identity[0]}@{identity[1]}': {'public':threshold}})
+            calibrations[policy.name] = {'objective':policy.calibration,'threshold':threshold,'samples':samples,
+                'closest_negative_margin': min((threshold-score for supported,score,_ in samples
+                                                if not supported and score is not None),default=None)}
+        configurations[policy.name] = {'policy':asdict(policy),'configuration':cfg.identity()}
+        for example,scored,trace,pinned in records.values():
+            result = evaluate_policy(example,scored,policy=policy,config=cfg,pinned=pinned)
+            result['partition'] = 'exploratory' if example.id.startswith('exploratory-') else example.split
+            output.append(result)
+            trace.record('reranker_input',scored[:policy.candidate_limit])
+            by_id={item.id:item for item in scored}; selected=[by_id[key] for key in result['top5_ids']]
+            trace.record('top5',selected)
+            trace.record_menu(selected,{item.id:[option.text for option in build_menu(item).options] for item in selected})
+            diagnostics.append({'id':example.id,'policy':policy.name,'first_loss':trace.first_loss(
+                example.norm,example.article_ref,example.evidence_anchor,approved=bool(result['approved_passage'])),
+                'trace':trace.to_dict()})
+    manifest_path=ROOT/'backend/data/manifests/constitution.json'
+    manifest=json.loads(manifest_path.read_text())
+    def git(*arguments):
+        try: return subprocess.check_output(['git','-C',str(ROOT),*arguments],text=True,stderr=subprocess.DEVNULL).strip()
+        except (OSError,subprocess.CalledProcessError): return None
+    report={'data_class':'public','status':'exploratory; calibration is in-sample; human review required',
+        'git_commit':git('rev-parse','HEAD'),'git_dirty':None if git('status','--porcelain') is None else bool(git('status','--porcelain')),
+        'dataset_sha256':sha256(args.dataset.read_bytes()).hexdigest(),
+        'manifest_sha256':sha256(manifest_path.read_bytes()).hexdigest(),'snapshot_sha256':manifest['source_sha256'],
+        'index':dict(index),'embedding':{'model':embedding.model,'revision':embedding.revision},
+        'reranker':identity,'hardware':{'machine':platform.machine(),'cpus':os.cpu_count()},
+        'configurations':configurations,'calibrations':calibrations,'rows':output,'diagnostics':diagnostics,
+        'scores':[{'id':example.id,'timings_seconds':trace.timings,'candidates':[
+            {'id':item.id,'version':item.source_version_id,'menu':asdict(build_menu(item)),
+             'scores':[asdict(score) for score in item.passage_scores]} for item in scored]}
+            for example,scored,trace,_ in records.values()],
+        'summary':{policy.name:{split:summarize([row for row in output if row['policy']==policy.name and row['partition']==split])
+                               for split in ('development','calibration','exploratory')} for policy in policies}}
+    report['index']['id']=str(report['index']['id'])
+    print(write_report(report,args.output_dir))
 
-
-if __name__ == "__main__":
-    main()
+if __name__=='__main__': main()

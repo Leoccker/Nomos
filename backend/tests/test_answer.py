@@ -134,6 +134,19 @@ class AnswerGateTests(unittest.TestCase):
                  "references": [{"evidence_id": document.id, "quote": document.text}]}
         self.assertEqual(verified_claims([claim], [document]), [])
 
+    def test_constitution_year_is_accepted_in_its_usual_names(self):
+        law = Candidate(id="cf225", source_type="legislation", source_version_id="v1",
+                        content_sha256="c" * 64,
+                        text="Todos têm direito ao meio ambiente ecologicamente equilibrado.",
+                        label="CF/1988, Art. 225")
+        for statement in ("O art. 225 da Constituição Federal de 1988 garante o meio ambiente equilibrado.",
+                          "A Constituição da República Federativa do Brasil de 1988 trata do meio ambiente no art. 225."):
+            claim = {"kind": "law", "text": statement, "references": [{"evidence_id": law.id, "quote": law.text}]}
+            self.assertEqual(len(verified_claims([claim], [law])), 1)
+        fabricated = {"kind": "law", "text": "A Lei de 1998 trata do meio ambiente no art. 225.",
+                      "references": [{"evidence_id": law.id, "quote": law.text}]}
+        self.assertEqual(verified_claims([fabricated], [law]), [])
+
     def test_article_number_cannot_validate_fabricated_years(self):
         law = Candidate(id="cf5", source_type="legislation", source_version_id="v1",
                         content_sha256="c" * 64,

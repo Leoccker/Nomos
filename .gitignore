@@ -12,3 +12,7 @@ scripts/.cache/
 .codex/
 .claude/CLAUDE.md
 AGENTS.md
+
+# Dados brutos dos experimentos (grandes); o manifest.json guarda os hashes
+docs/experiments/*/results.json
+docs/experiments/*/results.json.gz
