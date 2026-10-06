@@ -16,6 +16,10 @@ const statusStyle: Record<Message['status'], { answer: string; label: string; ic
 }
 
 const foot = 'mt-2 border-t border-hairline pt-2 text-12 leading-normal text-muted'
+// Cartões de fonte: o foco do teclado recebe o mesmo destaque do mouse.
+const sourceCard = 'max-w-full rounded-lg border px-[9px] py-1.5 text-left transition hover:shadow-[0_1px_4px_var(--color-shadow)] focus-visible:shadow-[0_1px_4px_var(--color-shadow)]'
+const citedCard = 'border-border-strong bg-blue-bg text-navy-dark hover:border-navy hover:bg-[#dfe7f2] focus-visible:border-navy focus-visible:bg-[#dfe7f2]'
+const consultedCard = 'border-hairline bg-white text-muted hover:border-border-strong hover:bg-paper hover:text-navy-dark focus-visible:border-border-strong focus-visible:bg-paper focus-visible:text-navy-dark'
 
 function ClaimLine({ claim, index, citations, numbers, onCitation }: { claim: Claim; index: number; citations: Citation[]; numbers: Map<string, number>; onCitation: Props['onCitation'] }) {
   const supports = claim.supports?.length ? claim.supports : claim.citation_id ? [{ citation_id: claim.citation_id, quote: '' }] : []
@@ -35,7 +39,7 @@ function SourceList({ title, items, numbers, muted, onCitation }: { title?: stri
   return <section className="mt-2.5" aria-label={title ?? 'Trechos encontrados'}>
     {title && <h4 className="mb-1.5 text-12 font-bold tracking-[.04em] text-muted uppercase">{title}</h4>}
     <div className="flex flex-wrap gap-1.5">
-      {items.map(citation => <button key={citation.id} className={`max-w-full rounded-lg border px-[9px] py-1.5 text-left ${muted ? 'border-hairline bg-white text-muted' : 'border-border-strong bg-blue-bg text-navy-dark'}`} onClick={() => onCitation(citation)}>
+      {items.map(citation => <button key={citation.id} className={`${sourceCard} ${muted ? consultedCard : citedCard}`} onClick={() => onCitation(citation)}>
         <strong className="block text-12">[{numbers.get(citation.id)}] {citation.label}</strong>
         <small className="mt-[3px] block text-12 leading-[1.4] text-muted">{citation.excerpt.slice(0, 130)}{citation.excerpt.length > 130 ? '…' : ''}</small>
       </button>)}
