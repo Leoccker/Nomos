@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { citationNumbers, splitCitations } from '../../lib/citations'
 import { answerLabel, claimKindLabel, scopeLabel } from '../../lib/labels'
-import type { Citation, Claim, Message, Vote } from '../../lib/types'
+import type { ChatMode, Citation, Claim, Message, Vote } from '../../lib/types'
 
 type Props = { message: Message; vote?: string; onCitation: (citation: Citation, quote?: string) => void; onVote: (vote: Vote) => void }
 
@@ -59,14 +59,19 @@ function Answer({ message, onCitation }: Pick<Props, 'message' | 'onCitation'>) 
   </>
 }
 
+// Também usada, esmaecida, para a pergunta que ainda aguarda resposta.
+export function QuestionBubble({ question, mode, pending }: { question: string; mode: ChatMode; pending?: boolean }) {
+  return <div className={`ml-7 rounded-r-md border-l-3 border-navy bg-surface-2 px-[13px] py-2.5 ${pending ? 'opacity-60 blur-[0.6px]' : ''}`}>
+    <small className="text-12 font-bold tracking-[.05em] text-muted">{mode === 'situacao' ? 'SITUAÇÃO' : 'PERGUNTA'}</small>
+    <p className="mt-1 text-14 leading-[1.55] wrap-anywhere">{question}</p>
+  </div>
+}
+
 export function ChatMessage({ message, vote, onCitation, onVote }: Props) {
   const style = statusStyle[message.status]
   const feedbackButton = 'min-h-6 min-w-6 rounded-lg border border-border-strong bg-white px-2 py-[5px] text-12 text-muted disabled:opacity-60'
   return <article className="flex min-w-0 flex-col gap-2">
-    <div className="ml-7 rounded-r-md border-l-3 border-navy bg-surface-2 px-[13px] py-2.5">
-      <small className="text-12 font-bold tracking-[.05em] text-muted">{message.mode === 'situacao' ? 'SITUAÇÃO' : 'PERGUNTA'}</small>
-      <p className="mt-1 text-14 leading-[1.55] wrap-anywhere">{message.question}</p>
-    </div>
+    <QuestionBubble question={message.question} mode={message.mode} />
     <div className={`min-w-0 border-l-4 py-0.5 pl-3.5 wrap-anywhere ${style.answer}`}>
       <span className={`flex items-center gap-[7px] text-14 font-bold ${style.label}`}><span aria-hidden="true">{style.icon}</span>{answerLabel[message.status]}</span>
       <Answer message={message} onCitation={onCitation} />

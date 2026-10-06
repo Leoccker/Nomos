@@ -28,7 +28,8 @@ export function WorkspacePage({ token, caseId: requestedId, onSelectCase, onCorp
   const [feedback, setFeedback] = useState<Record<string, string>>({})
   const [auditEvents, setAuditEvents] = useState<AuditEvent[] | null>(null)
   const [busy, setBusy] = useState('')
-  const [progress, setProgress] = useState('')
+  // Pergunta em andamento; só aparece no caso em que foi feita.
+  const [pending, setPending] = useState<(Question & { caseId: string }) | null>(null)
   const [announce, setAnnounce] = useState('')
   const [reader, setReader] = useState<Reader | null>(null)
   const [caseMenu, setCaseMenu] = useState(false)
@@ -85,21 +86,19 @@ export function WorkspacePage({ token, caseId: requestedId, onSelectCase, onCorp
   })
 
   async function ask(payload: Question) {
-    if (busy === 'chat' || !caseId) return false
+    if (pending || !caseId) return false
     const targetCase = caseId
     let answered = false
-    setProgress('Preparando consulta'); setAnnounce('')
+    setPending({ ...payload, caseId: targetCase }); setAnnounce('')
     await run('chat', async () => {
-      const response = await streamQuestion(token, targetCase, payload, phase => {
-        if (isActive(targetCase)) setProgress(phase === 'retrieving' ? 'Buscando fontes' : 'Verificando citações')
-      })
+      const response = await streamQuestion(token, targetCase, payload, () => undefined)
       if (isActive(targetCase)) {
         setMessages(current => [...current, { ...response, question: payload.question }])
         setAnnounce(`Resposta recebida: ${answerLabel[response.status]}`)
         answered = true
       }
     })
-    setProgress('')
+    setPending(null)
     return answered
   }
 
@@ -196,8 +195,8 @@ export function WorkspacePage({ token, caseId: requestedId, onSelectCase, onCorp
       mode={mode}
       open={chatOpen}
       visibleOnMobile={mobileView === 'chat'}
-      busy={busy === 'chat'}
-      progress={progress}
+      busy={pending !== null}
+      pending={pending?.caseId === caseId ? pending : null}
       announce={announce}
       error={error}
       onMode={setMode}
