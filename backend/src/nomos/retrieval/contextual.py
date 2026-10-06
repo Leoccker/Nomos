@@ -8,7 +8,9 @@ from nomos.retrieval.query import _terms
 
 _GENERIC = {"explique", "explica", "resuma", "resumo", "resumir", "descreva", "descrever",
             "esse", "este", "esta", "deste", "desta", "nessa", "neste", "nesse", "dessa",
-            "aplica", "relacao", "relação", "pena", "penalidade", "punição", "punicao"}
+            "aplica", "relacao", "relação", "pena", "penalidade", "punição", "punicao",
+            # Polite filler adds no topic: "resuma o caso para mim, por favor".
+            "mim", "favor", "você", "voce", "poderia", "breve", "brevemente", "rapidamente"}
 _PENALTY = {"pena", "penalidade", "punição", "punicao"}
 _PENALTY_FOCUS = {"racismo", "racial", "raça", "cor", "discriminação", "crime", "pena",
                   "reclusão", "detenção", "multa", "matrícula", "inscrição", "recusa"}

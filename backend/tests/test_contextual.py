@@ -13,6 +13,7 @@ def candidate(id, text, source_type="case_document"):
 class ContextualCaseTests(unittest.TestCase):
     def test_only_generic_case_references_get_contextual_handling(self):
         self.assertEqual(case_context_intent("explique o caso"), "summary")
+        self.assertEqual(case_context_intent("resuma o caso para mim"), "summary")
         self.assertEqual(case_context_intent("o que a constituição fala sobre esse caso?"), "legal")
         self.assertIsNone(case_context_intent("A Constituição fala sobre homicídio neste caso?"))
         self.assertIsNone(case_context_intent("Qual a pena por homicídio?"))
