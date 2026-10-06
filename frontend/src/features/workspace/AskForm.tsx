@@ -14,7 +14,9 @@ export function AskForm({ caseId, mode, busy, onAsk }: Props) {
     event.preventDefault()
     const asked = question.trim()
     if (busy || asked.length < 3) return
-    if (await onAsk({ question: asked, scope, mode })) setQuestion('')
+    // A pergunta vai para o chat; se a consulta falhar, volta para o campo, salvo se já houver outro texto.
+    setQuestion('')
+    if (!(await onAsk({ question: asked, scope, mode }))) setQuestion(current => current || asked)
   }
 
   return <form className="flex-none border-t border-border bg-surface px-[15px] pt-[13px] pb-[15px]" onSubmit={submit}>
