@@ -12,7 +12,7 @@ from nomos.ingestion.constitution import ADCT_URN, CF_URN
 from nomos.retrieval.embedding_client import Embeddings, embed
 from nomos.retrieval.glossary import expand_for_scoring, load_glossary
 from nomos.retrieval.models import Candidate
-from nomos.retrieval.query import _terms, article_reference
+from nomos.retrieval.query import _terms, article_reference, contains_expression, quoted_expressions
 from nomos.retrieval.ranking import RetrievalConfig, fuse, sufficiency
 from nomos.retrieval.reranker import rerank
 from nomos.security.context import RequestContext, require_case, transaction
@@ -145,8 +145,11 @@ def retrieve(context: RequestContext, case_id: UUID, question: str,
         trace.record('reranker_input', results[:config.reranker_candidate_limit])
     started = perf_counter()
     if config.reranker_enabled:
-        results = rerank(question, results, limit=config.reranker_candidate_limit,
-                         pinned={item.id for item in glossary_candidates} if config.glossary_pin else frozenset(),
+        pinned = {item.id for item in glossary_candidates} if config.glossary_pin else set()
+        if config.quote_rule:
+            expressions = quoted_expressions(question)
+            pinned |= {item.id for item in results if contains_expression(item.citable_text(), expressions)}
+        results = rerank(question, results, limit=config.reranker_candidate_limit, pinned=pinned,
                          scoring_query=expand_for_scoring(question, load_glossary()) if config.glossary_meaning else None)
     if trace is not None:
         trace.timings['reranking'] = perf_counter() - started

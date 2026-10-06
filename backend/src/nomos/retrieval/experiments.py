@@ -1,4 +1,5 @@
 """Offline ablations: ranking and gating vary independently over fixed candidates."""
+from collections import Counter
 from dataclasses import dataclass, replace
 from hashlib import sha256
 import json
@@ -17,14 +18,18 @@ class ExperimentPolicy:
     ordering: Literal['fusion', 'reranker']
     gate: Literal['lexical', 'passage']
     candidate_limit: int = 30
+    calibration: Literal['strict', 'topical'] = 'strict'
 
     def __post_init__(self):
-        if self.ordering not in {'fusion','reranker'} or self.gate not in {'lexical','passage'} or self.candidate_limit not in (10,20,30):
+        if (self.ordering not in {'fusion','reranker'} or self.gate not in {'lexical','passage'}
+                or self.candidate_limit not in (10,20,30) or self.calibration not in {'strict','topical'}
+                or self.calibration == 'topical' and self.gate != 'passage'):
             raise ValueError('Invalid experiment policy')
 
     @property
     def name(self) -> str:
-        return f'{self.ordering}-{self.gate}-{self.candidate_limit}'
+        suffix = '-topical' if self.calibration == 'topical' else ''
+        return f'{self.ordering}-{self.gate}-{self.candidate_limit}{suffix}'
 
 
 def order_scored(question: str, candidates: list[Candidate], pinned=frozenset()) -> list[Candidate]:
@@ -41,6 +46,8 @@ def evaluate_policy(example: EvalExample, candidates: list[Candidate], *,
     selected = candidates[:policy.candidate_limit]
     if policy.ordering == 'reranker':
         selected = order_scored(example.question, selected, pinned)
+    elif pinned:
+        selected = sorted(selected, key=lambda item: item.id not in pinned)
     selected = selected[:5]
     cfg = replace(config, reranker_enabled=policy.gate == 'passage', passage_gate=policy.gate == 'passage',
                   semantic_thresholds={})
@@ -69,6 +76,8 @@ def summarize(rows: list[dict]) -> dict:
         return {'hits': sum(values) if values else None, 'count': len(values)}
     return {**{key: metric(key) for key in ('article_hit','passage_hit','menu_hit','approved_passage')},
             'false_passes': sum(not row['supported'] and row['sufficient'] for row in rows),
+            'false_passes_by_vocabulary': dict(Counter(row['vocabulary'] for row in rows
+                                                       if not row['supported'] and row['sufficient'])),
             'negatives': sum(not row['supported'] for row in rows),
             'false_abstentions': sum(row['supported'] and not row['sufficient'] for row in rows),
             'positives': sum(row['supported'] for row in rows)}

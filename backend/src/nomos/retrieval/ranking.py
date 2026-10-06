@@ -9,7 +9,7 @@ import os
 from nomos.retrieval.models import Candidate
 from nomos.retrieval.evidence_menu import build_menu
 from nomos.retrieval.glossary import load_glossary
-from nomos.retrieval.query import article_reference, coverage
+from nomos.retrieval.query import article_reference, contains_expression, coverage, quoted_expressions
 
 
 @dataclass(frozen=True)
@@ -30,6 +30,7 @@ class RetrievalConfig:
     glossary_weight: float = 1.0
     glossary_pin: bool = False
     glossary_meaning: bool = False
+    quote_rule: bool = False
 
     def __post_init__(self):
         for name in ("lexical_weight", "vector_weight", "lexical_threshold", "lexical_floor", "glossary_weight"):
@@ -38,8 +39,9 @@ class RetrievalConfig:
             raise ValueError("Invalid fusion limits")
         if type(self.reranker_candidate_limit) is not int or self.reranker_candidate_limit not in (10, 20, 30):
             raise ValueError("Reranker candidate limit must be 10, 20 or 30")
-        if not all(isinstance(value, bool) for value in (self.glossary_enabled, self.glossary_pin, self.glossary_meaning)):
-            raise ValueError("Glossary flags must be booleans")
+        if not all(isinstance(value, bool) for value in (self.glossary_enabled, self.glossary_pin,
+                                                         self.glossary_meaning, self.quote_rule)):
+            raise ValueError("Glossary and quote flags must be booleans")
         if (self.glossary_pin or self.glossary_meaning) and not self.glossary_enabled:
             raise ValueError("Glossary options require glossary_enabled")
         for value in (self.lexical_weight, self.vector_weight, self.glossary_weight):
@@ -82,7 +84,8 @@ class RetrievalConfig:
                    glossary_enabled=os.environ.get("NOMOS_GLOSSARY_ENABLED", "false").lower() == "true",
                    glossary_weight=float(os.environ.get("NOMOS_GLOSSARY_WEIGHT", "1")),
                    glossary_pin=os.environ.get("NOMOS_GLOSSARY_PIN", "false").lower() == "true",
-                   glossary_meaning=os.environ.get("NOMOS_GLOSSARY_MEANING", "false").lower() == "true")
+                   glossary_meaning=os.environ.get("NOMOS_GLOSSARY_MEANING", "false").lower() == "true",
+                   quote_rule=os.environ.get("NOMOS_QUOTE_RULE", "false").lower() == "true")
 
     def identity(self) -> dict:
         # The budget keeps its historical key and the glossary only appears when enabled,
@@ -90,6 +93,8 @@ class RetrievalConfig:
         fields = asdict(self)
         enabled, weight = fields.pop("glossary_enabled"), fields.pop("glossary_weight")
         pin, meaning = fields.pop("glossary_pin"), fields.pop("glossary_meaning")
+        if fields.pop("quote_rule"):
+            fields["quote_rule"] = "quoted-expression-v1"
         if enabled:
             glossary = load_glossary()
             fields["glossary"] = {"version": glossary.version, "sha256": glossary.sha256, "weight": weight, "pin": pin,
@@ -150,6 +155,8 @@ def sufficiency(query: str, candidates: list[Candidate], *, model: str, revision
     if config.reranker_enabled and config.passage_gate:
         approved = {}
         values = []
+        # A quoted expression found verbatim in an option is direct evidence, whatever its score.
+        expressions = quoted_expressions(query) if config.quote_rule else []
         for item in evidence:
             menu = build_menu(item)
             for passage in item.passage_scores:
@@ -159,7 +166,8 @@ def sufficiency(query: str, candidates: list[Candidate], *, model: str, revision
                     raise ValueError('Passage score does not match literal menu')
                 values.append(passage.score)
                 threshold = config.reranker_thresholds.get(f'{passage.model}@{passage.revision}', {}).get(scope)
-                if threshold is not None and passage.score >= threshold:
+                if (threshold is not None and passage.score >= threshold
+                        or contains_expression(menu.options[passage.quote_index].text, expressions)):
                     approved.setdefault(item.id, []).append(passage.quote_index)
         return {'coverage': lexical if matched else 0.0, 'semantic_similarity': None,
                 'semantic_threshold': None, 'explicit_article_match': bool(matched),

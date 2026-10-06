@@ -19,10 +19,10 @@ from nomos.retrieval.eval_dataset import EvalExample, load_eval_examples
 from nomos.retrieval.evidence_menu import build_menu
 from nomos.retrieval.experiments import ExperimentPolicy, evaluate_policy, summarize, write_report
 from nomos.retrieval.public_candidates import collect_public
-from nomos.retrieval.query import article_reference
+from nomos.retrieval.query import article_reference, contains_expression, quoted_expressions
 from nomos.retrieval.ranking import RetrievalConfig, fuse
 from nomos.retrieval.reranker import rerank
-from nomos.retrieval.reranker_evaluate import choose_threshold
+from nomos.retrieval.reranker_evaluate import choose_threshold, topical_threshold
 from nomos.retrieval.trace import RetrievalTrace
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -36,6 +36,7 @@ def main():
     parser.add_argument('--glossary', action='store_true', help='Enable the doctrinal glossary list in fusion')
     parser.add_argument('--glossary-pin', action='store_true', help='Keep glossary hits ahead of reranker scores (implies --glossary)')
     parser.add_argument('--glossary-meaning', action='store_true', help='Append glossary statutory wording to the reranker query (implies --glossary)')
+    parser.add_argument('--quote-rule', action='store_true', help='Pin and approve options containing a quoted expression')
     parser.add_argument('--budgets', type=int, nargs='+', default=[10,20,30], choices=[10,20,30])
     args = parser.parse_args()
     examples = load_eval_examples(args.dataset, allow_draft=args.allow_draft)
@@ -46,7 +47,8 @@ def main():
                    for n, (question,norm,article,anchor) in enumerate(CASES,1)]
     all_examples = examples + exploratory
     base = RetrievalConfig(glossary_enabled=args.glossary or args.glossary_pin or args.glossary_meaning,
-                           glossary_pin=args.glossary_pin, glossary_meaning=args.glossary_meaning)
+                           glossary_pin=args.glossary_pin, glossary_meaning=args.glossary_meaning,
+                           quote_rule=args.quote_rule)
     records = {}; identity = None
     with get_engine().begin() as conn:
         conn.execute(text('SET TRANSACTION READ ONLY'))
@@ -80,12 +82,15 @@ def main():
             if len(identities)>1 or identity and identities and identities!={identity}:
                 raise RuntimeError('Reranker identity changed')
             if identities: identity = next(iter(identities))
-            pinned = frozenset(item.id for item in collected.glossary) if base.glossary_pin else frozenset()
+            expressions = quoted_expressions(example.question) if base.quote_rule else []
+            pinned = frozenset({item.id for item in collected.glossary} if base.glossary_pin else set()) | {
+                item.id for item in fused if contains_expression(item.citable_text(), expressions)}
             records[example.id] = (example,scored,trace,pinned)
             print(f'Measured {number}/{len(all_examples)}',file=sys.stderr,flush=True)
     if identity is None: raise ValueError('No scored calibration candidates')
-    policies = [ExperimentPolicy(order,gate,budget) for budget in args.budgets
-                for order in ('fusion','reranker') for gate in ('lexical','passage')]
+    policies = [ExperimentPolicy(order,gate,budget,calibration) for budget in args.budgets
+                for order in ('fusion','reranker') for gate, calibration in
+                (('lexical','strict'),('passage','strict'),('passage','topical'))]
     output = []; configurations = {}; calibrations = {}; diagnostics = []
     for policy in policies:
         cfg = replace(base, passage_gate=policy.gate=='passage')
@@ -95,11 +100,14 @@ def main():
             for example,scored,_,pinned in records.values():
                 if example.split != 'calibration': continue
                 result = evaluate_policy(example,scored,policy=policy,config=cfg,pinned=pinned)
-                samples.append((example.supported,result['decision']['reranker_score']))
-            threshold = choose_threshold(samples)
+                samples.append((example.supported,result['decision']['reranker_score'],example.vocabulary))
+            # Strict blocks every calibration negative first; topical only blocks out-of-domain questions
+            # and leaves near-corpus questions to the generator's own abstention.
+            threshold = (topical_threshold([score for _,score,vocabulary in samples if vocabulary=='out_of_domain'])
+                         if policy.calibration=='topical' else choose_threshold([(supported,score) for supported,score,_ in samples]))
             cfg = replace(cfg, reranker_thresholds={f'{identity[0]}@{identity[1]}': {'public':threshold}})
-            calibrations[policy.name] = {'threshold':threshold,'samples':samples,
-                'closest_negative_margin': min((threshold-score for supported,score in samples
+            calibrations[policy.name] = {'objective':policy.calibration,'threshold':threshold,'samples':samples,
+                'closest_negative_margin': min((threshold-score for supported,score,_ in samples
                                                 if not supported and score is not None),default=None)}
         configurations[policy.name] = {'policy':asdict(policy),'configuration':cfg.identity()}
         for example,scored,trace,pinned in records.values():

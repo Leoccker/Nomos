@@ -66,6 +66,7 @@ services:
       NOMOS_GLOSSARY_WEIGHT: ${NOMOS_GLOSSARY_WEIGHT:-1}
       NOMOS_GLOSSARY_PIN: ${NOMOS_GLOSSARY_PIN:-false}
       NOMOS_GLOSSARY_MEANING: ${NOMOS_GLOSSARY_MEANING:-false}
+      NOMOS_QUOTE_RULE: ${NOMOS_QUOTE_RULE:-false}
     volumes:
       - private_blobs:/app/private_blobs
       - deletion_ledger:/app/deletion_ledger
