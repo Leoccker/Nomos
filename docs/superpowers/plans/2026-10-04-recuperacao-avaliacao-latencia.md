@@ -204,6 +204,18 @@ Cada tarefa deve terminar com revisão do diff, testes específicos e commit pr�
 
 **Aceite:** as perdas na coleta inicial diminuem sem aumentar falsas liberações; cada entrada é rastreável à sua fonte. É aceitável concluir que o ganho não compensa e manter a flag desligada.
 
+## Experimento paralelo — portão permissivo (branch `experimento/portao-permissivo`)
+
+**Motivação (05/10):** o usuário considera ruim abster-se em perguntas que a CF responde; a abstenção deveria ocorrer quando nenhum documento trata do assunto. As falhas restantes eram quase todas de portão.
+
+**Implementado:** regra determinística de expressão citada (`quote_rule`/`NOMOS_QUOTE_RULE`); calibração temática (`topical_threshold`), que barra só perguntas fora do domínio e deixa as próximas do corpus para o gerador; políticas `-topical` no comparador; falsas liberações por vocabulário no relatório; `scripts/avaliar_geracao.py` para medir a segunda barreira (gerador hospedado) só em perguntas públicas.
+
+**Resultado:** [docs/experiments/2026-10-05-portao-permissivo](../../experiments/2026-10-05-portao-permissivo/README.md). No desenvolvimento, a regra de aspas leva as aprovadas de 24 para 31/40 sem liberações; o portão temático leva a 35–37/40, com 2–4 negativas próximas do corpus chegando ao gerador.
+
+- [ ] Medir a segunda barreira com `avaliar_geracao.py` (chamadas ao gerador hospedado; requer autorização do usuário).
+- [ ] Revisar os rótulos `out_of_domain`, dos quais o corte temático depende.
+- [ ] Decidir entre reranker e fusão como ordenação do portão temático, incluindo medição real de latência pontuando só o top 5.
+
 ## Tarefa 6 — Deadline, fila e otimização de CPU (P1)
 
 **Situação em 05/10:** não iniciada. Nenhum deadline total, deduplicação, limite de fila, readiness novo ou benchmark foi implementado nesta branch.
