@@ -212,7 +212,8 @@ Cada tarefa deve terminar com revisão do diff, testes específicos e commit pr�
 
 **Resultado:** [docs/experiments/2026-10-05-portao-permissivo](../../experiments/2026-10-05-portao-permissivo/README.md). No desenvolvimento, a regra de aspas leva as aprovadas de 24 para 31/40 sem liberações; o portão temático leva a 35–37/40, com 2–4 negativas próximas do corpus chegando ao gerador.
 
-- [ ] Medir a segunda barreira com `avaliar_geracao.py` (chamadas ao gerador hospedado; requer autorização do usuário).
+- [x] Medir a segunda barreira com `avaliar_geracao.py`, autorizado pelo usuário em 05/10 ([resultado](../../experiments/2026-10-05-geracao-fusao-tematico-v2/README.md)): fusão + temático responde 36/40 positivas do desenvolvimento citando o artigo e a âncora esperados, sem responder nenhuma das 35 negativas. Ajustes no prompt e no validador de números (v2) recuperaram respostas descartadas por números por extenso.
+- [ ] Ligar o portão por trecho, a ordenação escolhida, a regra de aspas e as opções aprovadas ao chat real (tarefa 7); hoje o runtime não lê `passage_gate` do ambiente nem tem ordenação por fusão com reranker no portão.
 - [ ] Revisar os rótulos `out_of_domain`, dos quais o corte temático depende.
 - [ ] Decidir entre reranker e fusão como ordenação do portão temático, incluindo medição real de latência pontuando só o top 5.
 
