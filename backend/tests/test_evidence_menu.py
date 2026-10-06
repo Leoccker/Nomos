@@ -4,7 +4,7 @@ from unittest.mock import patch
 from nomos.retrieval.models import Candidate
 from nomos.retrieval.evidence_menu import build_menu
 from nomos.retrieval.reranker import rerank, Scores
-from nomos.retrieval.ranking import RetrievalConfig, sufficiency
+from nomos.retrieval.ranking import RetrievalConfig, passage_profile, sufficiency
 from nomos.retrieval.answer import _hosted_context, _resolve_quote_choices
 
 FIRST='A educação é direito de todos e dever do Estado e da família.'
@@ -19,7 +19,8 @@ class MenuTests(unittest.TestCase):
             ranked=rerank('quórum', [original])
         self.assertIsNone(original.menu)
         self.assertEqual([p.quote_index for p in ranked[0].passage_scores],[0,1])
-        config=RetrievalConfig(reranker_enabled=True,passage_gate=True,reranker_thresholds={'local@fixed':{'public':3}})
+        config=RetrievalConfig(reranker_enabled=True,passage_gate=True)
+        config=replace(config,reranker_thresholds={'local@fixed':{'public':passage_profile(config,3)}})
         decision=sufficiency('quórum',ranked,model='e5',revision='fixed',scope='public',config=config)
         self.assertEqual(decision['approved_quotes'],{'a':[1]})
         item=replace(ranked[0],approved_quote_indices=(1,))

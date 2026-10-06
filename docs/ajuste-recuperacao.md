@@ -189,7 +189,15 @@ docker compose run --no-deps --rm -T \
 
 O JSON informa a configuração calibrada, resultados da fixture, verificação exploratória de 18 perguntas, falsas liberações/abstenções, identidade do índice/modelos e tempos por pergunta. **Não produz respostas geradas, não acessa documentos privados e não abre o teste final.** As 18 perguntas não participam da escolha do limiar; não são uma partição final independente.
 
-Para ativar somente após revisão dos resultados, configurar no `.env` `NOMOS_RERANKER_ENABLED=true`, a revisão acima e `NOMOS_RERANKER_THRESHOLDS` com o objeto `reranker_thresholds` emitido pelo JSON, então recriar a API. Não copiar um limiar arbitrário. Uma calibração `public` não autoriza os escopos `case`/`all`; eles precisam de avaliações próprias. Para retornar ao padrão, usar `NOMOS_RERANKER_ENABLED=false` e `NOMOS_RERANKER_THRESHOLDS={}`. Nenhuma dessas ativações foi executada nesta implementação.
+Para ativar somente após revisão dos resultados (atualizado em 05/10/2026, etapa 7), configurar no `.env`:
+
+- `NOMOS_RERANKER_ENABLED=true` e `NOMOS_RERANKER_PASSAGE_GATE=true`;
+- `NOMOS_RERANKER_SCOPES=public` para o ensaio gradual (o padrão `public,case,all` preserva o comportamento histórico da flag);
+- `NOMOS_RERANKER_REORDER=false` para a política fusão + trecho, que pontua só as cinco evidências lidas pelo portão;
+- as mesmas opções de orçamento, glossário e regra de aspas da execução que calibrou o perfil;
+- `NOMOS_RERANKER_THRESHOLDS` com o objeto `runtime_profile` da política escolhida, em `calibrations` do JSON do comparador.
+
+Então recriar a API. O perfil do portão por trecho carrega `policy`, a identidade da decisão para a qual o corte foi calibrado. Com qualquer outra configuração (ordenação, orçamento, menu, fusão, glossário ou regra de aspas), o portão não reconhece o perfil e o escopo selecionado se abstém; perfis numéricos antigos nunca valem para ele. Não copiar um limiar arbitrário. Uma calibração `public` não autoriza os escopos `case`/`all`; eles precisam de avaliações próprias. Escopos não selecionados usam o portão padrão, e perguntas contextuais sobre o caso sempre usam o portão padrão. Cada resposta registra a política aplicada em `retrieval.retrieval_policy`. Para retornar ao padrão, usar `NOMOS_RERANKER_ENABLED=false` e recriar a API, sem reindexar. Nenhuma dessas ativações foi executada nesta implementação.
 
 Os fingerprints passam a versão v3, incluindo os limites de 30 candidatos/seis trechos e os perfis do reranker. Isso não altera as métricas históricas v2 registradas acima nem o comportamento do padrão desligado.
 

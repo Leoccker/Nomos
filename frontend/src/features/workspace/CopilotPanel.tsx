@@ -3,7 +3,7 @@ import { EmptyState } from '../../components/EmptyState'
 import { scrollBehavior } from '../../hooks/a11y'
 import type { Case, ChatMode, Citation, Message, Vote } from '../../lib/types'
 import { AskForm, type Question } from './AskForm'
-import { ChatMessage } from './ChatMessage'
+import { ChatMessage, QuestionBubble } from './ChatMessage'
 
 type Props = {
   ref?: Ref<HTMLElement>
@@ -14,7 +14,7 @@ type Props = {
   open: boolean
   visibleOnMobile: boolean
   busy: boolean
-  progress: string
+  pending: Question | null
   announce: string
   error: string
   onMode: (mode: ChatMode) => void
@@ -89,12 +89,12 @@ function ResizeHandle({ width, onResize }: { width: number | null; onResize: (va
 }
 
 export function CopilotPanel(props: Props) {
-  const { ref, selected, messages, feedback, mode, open, visibleOnMobile, busy, progress, announce, error } = props
+  const { ref, selected, messages, feedback, mode, open, visibleOnMobile, busy, pending, announce, error } = props
   const list = useRef<HTMLDivElement>(null)
   const [width, resize] = useChatWidth()
   useEffect(() => {
-    if (messages.length) list.current?.scrollTo({ top: list.current.scrollHeight, behavior: scrollBehavior() })
-  }, [messages.length, selected?.id])
+    if (messages.length || pending) list.current?.scrollTo({ top: list.current.scrollHeight, behavior: scrollBehavior() })
+  }, [messages.length, selected?.id, pending])
 
   return <>
     {open && <button className="fixed inset-0 z-21 hidden bg-scrim max-laptop:block max-mobile:hidden" aria-label="Fechar copiloto" onClick={props.onClose} />}
@@ -129,7 +129,7 @@ export function CopilotPanel(props: Props) {
           ? <EmptyState className="my-auto" icon="◇" heading="h3" title="Nenhum caso selecionado" action={<button className="rounded-md bg-navy px-3.5 py-2.5 font-bold text-white" onClick={props.onCreateCase}>Criar caso</button>}>
             Crie ou selecione um caso para conversar. Cada conversa fica dentro do seu caso.
           </EmptyState>
-          : messages.length === 0
+          : messages.length === 0 && !pending
             ? <EmptyState className="my-auto" icon="§" heading="h3" title="Comece com uma pergunta">Consulte a Constituição, o ADCT ou documentos prontos deste caso.</EmptyState>
             : messages.map(message => <ChatMessage
               key={message.id}
@@ -138,10 +138,17 @@ export function CopilotPanel(props: Props) {
               onCitation={props.onCitation}
               onVote={vote => props.onVote(message.id, vote)}
             />)}
+        {pending && <QuestionBubble question={pending.question} mode={pending.mode} pending />}
+        {/* Sempre presente (vazia, fica fora do layout): leitores de tela anunciam o texto que entra numa região já existente. */}
+        <p className="-mt-2 text-center text-12 text-muted empty:sr-only" role="status">
+          {pending && <>Pensando<span aria-hidden="true">
+            <span className="animate-pulse">.</span><span className="animate-pulse [animation-delay:.2s]">.</span><span className="animate-pulse [animation-delay:.4s]">.</span>
+          </span></>}
+        </p>
       </div>
       {error && <div className="border-t border-red-bg px-[15px] py-2 text-12 text-red" role="alert">{error}</div>}
       {selected?.is_confidential && <div className="flex-none bg-navy px-4 py-2 text-12 font-bold text-white"><span aria-hidden="true">🔒</span> Confidencial · só evidências locais</div>}
-      {selected && <AskForm caseId={selected.id} mode={mode} busy={busy} progress={progress} onAsk={props.onAsk} />}
+      {selected && <AskForm caseId={selected.id} mode={mode} busy={busy} onAsk={props.onAsk} />}
     </aside>
   </>
 }

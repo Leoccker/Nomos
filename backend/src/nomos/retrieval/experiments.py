@@ -41,6 +41,13 @@ def order_scored(question: str, candidates: list[Candidate], pinned=frozenset())
     return sorted(candidates, key=key)
 
 
+def policy_config(policy: ExperimentPolicy, config: RetrievalConfig) -> RetrievalConfig:
+    """The runtime configuration that reproduces this policy; its gate identity binds calibrated profiles."""
+    passage = policy.gate == 'passage'
+    return replace(config, reranker_enabled=passage, passage_gate=passage, semantic_thresholds={},
+                   reranker_reorders=policy.ordering == 'reranker', reranker_candidate_limit=policy.candidate_limit)
+
+
 def evaluate_policy(example: EvalExample, candidates: list[Candidate], *,
                     policy: ExperimentPolicy, config: RetrievalConfig, pinned=frozenset()) -> dict:
     selected = candidates[:policy.candidate_limit]
@@ -49,8 +56,7 @@ def evaluate_policy(example: EvalExample, candidates: list[Candidate], *,
     elif pinned:
         selected = sorted(selected, key=lambda item: item.id not in pinned)
     selected = selected[:5]
-    cfg = replace(config, reranker_enabled=policy.gate == 'passage', passage_gate=policy.gate == 'passage',
-                  semantic_thresholds={})
+    cfg = policy_config(policy, config)
     decision = sufficiency(example.question, selected, model='', revision='', scope=example.scope, config=cfg)
     hit = measure_hit(example, selected)
     matching = [item for item in selected if item.norm == example.norm and item.article_ref == example.article_ref]

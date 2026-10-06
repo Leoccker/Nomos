@@ -17,10 +17,10 @@ from nomos.retrieval.embedding_client import embed
 from nomos.retrieval.glossary import expand_for_scoring, load_glossary
 from nomos.retrieval.eval_dataset import EvalExample, load_eval_examples
 from nomos.retrieval.evidence_menu import build_menu
-from nomos.retrieval.experiments import ExperimentPolicy, evaluate_policy, summarize, write_report
+from nomos.retrieval.experiments import ExperimentPolicy, evaluate_policy, policy_config, summarize, write_report
 from nomos.retrieval.public_candidates import collect_public
 from nomos.retrieval.query import article_reference, contains_expression, quoted_expressions
-from nomos.retrieval.ranking import RetrievalConfig, fuse
+from nomos.retrieval.ranking import RetrievalConfig, fuse, passage_profile
 from nomos.retrieval.reranker import rerank
 from nomos.retrieval.reranker_evaluate import choose_threshold, topical_threshold
 from nomos.retrieval.trace import RetrievalTrace
@@ -36,6 +36,7 @@ def main():
     parser.add_argument('--glossary', action='store_true', help='Enable the doctrinal glossary list in fusion')
     parser.add_argument('--glossary-pin', action='store_true', help='Keep glossary hits ahead of reranker scores (implies --glossary)')
     parser.add_argument('--glossary-meaning', action='store_true', help='Append glossary statutory wording to the reranker query (implies --glossary)')
+    parser.add_argument('--glossary-approval', action='store_true', help='Approve options holding the statutory anchor of a glossary term in the question (implies --glossary)')
     parser.add_argument('--quote-rule', action='store_true', help='Pin and approve options containing a quoted expression')
     parser.add_argument('--budgets', type=int, nargs='+', default=[10,20,30], choices=[10,20,30])
     args = parser.parse_args()
@@ -46,8 +47,9 @@ def main():
                               article_ref=article, evidence_anchor=anchor, review_status='draft')
                    for n, (question,norm,article,anchor) in enumerate(CASES,1)]
     all_examples = examples + exploratory
-    base = RetrievalConfig(glossary_enabled=args.glossary or args.glossary_pin or args.glossary_meaning,
+    base = RetrievalConfig(glossary_enabled=args.glossary or args.glossary_pin or args.glossary_meaning or args.glossary_approval,
                            glossary_pin=args.glossary_pin, glossary_meaning=args.glossary_meaning,
+                           glossary_approval=args.glossary_approval,
                            quote_rule=args.quote_rule)
     records = {}; identity = None
     with get_engine().begin() as conn:
@@ -105,8 +107,12 @@ def main():
             # and leaves near-corpus questions to the generator's own abstention.
             threshold = (topical_threshold([score for _,score,vocabulary in samples if vocabulary=='out_of_domain'])
                          if policy.calibration=='topical' else choose_threshold([(supported,score) for supported,score,_ in samples]))
-            cfg = replace(cfg, reranker_thresholds={f'{identity[0]}@{identity[1]}': {'public':threshold}})
+            # The profile carries the policy identity, so the runtime refuses it under any other policy.
+            profile = {f'{identity[0]}@{identity[1]}': {'public': passage_profile(
+                policy_config(policy,cfg),threshold,objective=policy.calibration)}}
+            cfg = replace(cfg, reranker_thresholds=profile)
             calibrations[policy.name] = {'objective':policy.calibration,'threshold':threshold,'samples':samples,
+                'runtime_profile':profile,
                 'closest_negative_margin': min((threshold-score for supported,score,_ in samples
                                                 if not supported and score is not None),default=None)}
         configurations[policy.name] = {'policy':asdict(policy),'configuration':cfg.identity()}

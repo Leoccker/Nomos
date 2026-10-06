@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { citationNumbers, splitCitations } from '../../lib/citations'
 import { answerLabel, claimKindLabel, scopeLabel } from '../../lib/labels'
-import type { Citation, Claim, Message, Vote } from '../../lib/types'
+import type { ChatMode, Citation, Claim, Message, Vote } from '../../lib/types'
 
 type Props = { message: Message; vote?: string; onCitation: (citation: Citation, quote?: string) => void; onVote: (vote: Vote) => void }
 
@@ -16,6 +16,10 @@ const statusStyle: Record<Message['status'], { answer: string; label: string; ic
 }
 
 const foot = 'mt-2 border-t border-hairline pt-2 text-12 leading-normal text-muted'
+// Cartões de fonte: o foco do teclado recebe o mesmo destaque do mouse.
+const sourceCard = 'max-w-full rounded-lg border px-[9px] py-1.5 text-left transition hover:shadow-[0_1px_4px_var(--color-shadow)] focus-visible:shadow-[0_1px_4px_var(--color-shadow)]'
+const citedCard = 'border-border-strong bg-blue-bg text-navy-dark hover:border-navy hover:bg-[#dfe7f2] focus-visible:border-navy focus-visible:bg-[#dfe7f2]'
+const consultedCard = 'border-hairline bg-white text-muted hover:border-border-strong hover:bg-paper hover:text-navy-dark focus-visible:border-border-strong focus-visible:bg-paper focus-visible:text-navy-dark'
 
 function ClaimLine({ claim, index, citations, numbers, onCitation }: { claim: Claim; index: number; citations: Citation[]; numbers: Map<string, number>; onCitation: Props['onCitation'] }) {
   const supports = claim.supports?.length ? claim.supports : claim.citation_id ? [{ citation_id: claim.citation_id, quote: '' }] : []
@@ -35,7 +39,7 @@ function SourceList({ title, items, numbers, muted, onCitation }: { title?: stri
   return <section className="mt-2.5" aria-label={title ?? 'Trechos encontrados'}>
     {title && <h4 className="mb-1.5 text-12 font-bold tracking-[.04em] text-muted uppercase">{title}</h4>}
     <div className="flex flex-wrap gap-1.5">
-      {items.map(citation => <button key={citation.id} className={`max-w-full rounded-lg border px-[9px] py-1.5 text-left ${muted ? 'border-hairline bg-white text-muted' : 'border-border-strong bg-blue-bg text-navy-dark'}`} onClick={() => onCitation(citation)}>
+      {items.map(citation => <button key={citation.id} className={`${sourceCard} ${muted ? consultedCard : citedCard}`} onClick={() => onCitation(citation)}>
         <strong className="block text-12">[{numbers.get(citation.id)}] {citation.label}</strong>
         <small className="mt-[3px] block text-12 leading-[1.4] text-muted">{citation.excerpt.slice(0, 130)}{citation.excerpt.length > 130 ? '…' : ''}</small>
       </button>)}
@@ -59,14 +63,19 @@ function Answer({ message, onCitation }: Pick<Props, 'message' | 'onCitation'>) 
   </>
 }
 
+// Também usada, esmaecida, para a pergunta que ainda aguarda resposta.
+export function QuestionBubble({ question, mode, pending }: { question: string; mode: ChatMode; pending?: boolean }) {
+  return <div className={`ml-7 rounded-r-md border-l-3 border-navy bg-surface-2 px-[13px] py-2.5 ${pending ? 'opacity-60 blur-[0.6px]' : ''}`}>
+    <small className="text-12 font-bold tracking-[.05em] text-muted">{mode === 'situacao' ? 'SITUAÇÃO' : 'PERGUNTA'}</small>
+    <p className="mt-1 text-14 leading-[1.55] wrap-anywhere">{question}</p>
+  </div>
+}
+
 export function ChatMessage({ message, vote, onCitation, onVote }: Props) {
   const style = statusStyle[message.status]
   const feedbackButton = 'min-h-6 min-w-6 rounded-lg border border-border-strong bg-white px-2 py-[5px] text-12 text-muted disabled:opacity-60'
   return <article className="flex min-w-0 flex-col gap-2">
-    <div className="ml-7 rounded-r-md border-l-3 border-navy bg-surface-2 px-[13px] py-2.5">
-      <small className="text-12 font-bold tracking-[.05em] text-muted">{message.mode === 'situacao' ? 'SITUAÇÃO' : 'PERGUNTA'}</small>
-      <p className="mt-1 text-14 leading-[1.55] wrap-anywhere">{message.question}</p>
-    </div>
+    <QuestionBubble question={message.question} mode={message.mode} />
     <div className={`min-w-0 border-l-4 py-0.5 pl-3.5 wrap-anywhere ${style.answer}`}>
       <span className={`flex items-center gap-[7px] text-14 font-bold ${style.label}`}><span aria-hidden="true">{style.icon}</span>{answerLabel[message.status]}</span>
       <Answer message={message} onCitation={onCitation} />

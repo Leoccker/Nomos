@@ -144,3 +144,31 @@ class MeaningTests(unittest.TestCase):
         identity = RetrievalConfig(glossary_enabled=True, glossary_meaning=True).identity()
         self.assertTrue(identity['glossary']['meaning'])
         self.assertNotEqual(identity['sha256'], RetrievalConfig(glossary_enabled=True).identity()['sha256'])
+
+
+class ApprovalTests(unittest.TestCase):
+    ANCHOR = 'Não será objeto de deliberação a proposta de emenda tendente a abolir'
+
+    def decide(self, article='60', **flags):
+        from nomos.retrieval.evidence_menu import PassageScore, build_menu
+        from nomos.retrieval.ranking import passage_profile, sufficiency
+        base = RetrievalConfig(reranker_enabled=True, passage_gate=True, **flags)
+        config = RetrievalConfig(reranker_enabled=True, passage_gate=True, **flags,
+                                 reranker_thresholds={'m@r': {'public': passage_profile(base, 0)}})
+        item = Candidate('c', 'legislation', 'v', 'h', f'§ 4º {self.ANCHOR}: I - a forma federativa de Estado;',
+                         'CF/1988, Art. 60', norm='cf', article_ref=article)
+        item.passage_scores = tuple(PassageScore('c', option.index, option.sha256, -5.0, 'm', 'r')
+                                    for option in build_menu(item).options)
+        return sufficiency('Quais são as cláusulas pétreas?', [item], model='', revision='', scope='public', config=config)
+
+    def test_anchor_of_a_matched_term_approves_only_in_the_named_article(self):
+        self.assertTrue(self.decide(glossary_enabled=True, glossary_approval=True)['sufficient'])
+        self.assertFalse(self.decide('61', glossary_enabled=True, glossary_approval=True)['sufficient'])
+        self.assertFalse(self.decide(glossary_enabled=True)['sufficient'])
+
+    def test_approval_requires_glossary_and_enters_identity(self):
+        with self.assertRaises(ValueError):
+            RetrievalConfig(glossary_approval=True)
+        approved = RetrievalConfig(glossary_enabled=True, glossary_approval=True).identity()
+        self.assertTrue(approved['glossary']['approval'])
+        self.assertNotIn('approval', RetrievalConfig(glossary_enabled=True).identity()['glossary'])

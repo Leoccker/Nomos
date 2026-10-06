@@ -1,5 +1,6 @@
 """Authorized CF/ADCT + current-case retrieval with lexical/dense RRF."""
 
+from dataclasses import replace
 from uuid import UUID, uuid4
 from time import perf_counter
 from nomos.retrieval.public_candidates import collect_public, _public_candidate
@@ -14,7 +15,7 @@ from nomos.retrieval.glossary import expand_for_scoring, load_glossary
 from nomos.retrieval.models import Candidate
 from nomos.retrieval.query import _terms, article_reference, contains_expression, quoted_expressions
 from nomos.retrieval.ranking import RetrievalConfig, fuse, sufficiency
-from nomos.retrieval.reranker import rerank
+from nomos.retrieval.reranker import rerank, score_options
 from nomos.security.context import RequestContext, require_case, transaction
 
 def _vector(value: list[float]) -> str:
@@ -67,6 +68,9 @@ def retrieve(context: RequestContext, case_id: UUID, question: str,
     if scope not in {"all", "public", "case"}:
         raise ValueError("Unknown retrieval scope")
     config = config or RetrievalConfig.from_env()
+    if config.reranker_enabled and scope not in config.reranker_scopes:
+        # Scopes not selected for the reranker policy keep the default gate.
+        config = replace(config, reranker_enabled=False)
     with transaction(context=context, case_id=case_id) as conn:
         require_case(conn, case_id)
     started = perf_counter()
@@ -149,8 +153,14 @@ def retrieve(context: RequestContext, case_id: UUID, question: str,
         if config.quote_rule:
             expressions = quoted_expressions(question)
             pinned |= {item.id for item in results if contains_expression(item.citable_text(), expressions)}
-        results = rerank(question, results, limit=config.reranker_candidate_limit, pinned=pinned,
-                         scoring_query=expand_for_scoring(question, load_glossary()) if config.glossary_meaning else None)
+        scoring_query = expand_for_scoring(question, load_glossary()) if config.glossary_meaning else None
+        if config.reranker_reorders:
+            results = rerank(question, results, limit=config.reranker_candidate_limit, pinned=pinned,
+                             scoring_query=scoring_query)
+        else:
+            # Fusion keeps its order; only the evidence the gate reads is scored.
+            head = sorted(results[:config.reranker_candidate_limit], key=lambda item: item.id not in pinned)
+            results = score_options(question, head[:5], scoring_query=scoring_query) + head[5:]
     if trace is not None:
         trace.timings['reranking'] = perf_counter() - started
         trace.record('reranker_output', results)
@@ -161,9 +171,21 @@ def retrieve(context: RequestContext, case_id: UUID, question: str,
     results = results[:limit]
     started = perf_counter()
     decision = sufficiency(question, results, model=encoded.model, revision=encoded.revision, scope=scope, config=config)
+    if "approved_quotes" in decision:
+        # Generation and citation resolution may only use quotes the passage gate approved.
+        for item in results[:5]:
+            item.approved_quote_indices = tuple(decision["approved_quotes"].get(item.id, ()))
     if trace is not None:
         trace.timings['sufficiency'] = perf_counter() - started
         trace.decision = decision
     return results, {"counts": counts, "embedding_model": encoded.model,
                      "embedding_revision": encoded.revision, "configuration": config.identity(),
-                     **decision}
+                     "retrieval_policy": policy_name(config), **decision}
+
+
+def policy_name(config: RetrievalConfig) -> str:
+    if not config.reranker_enabled:
+        return "lexical-semantic"
+    if not config.passage_gate:
+        return "reranker-candidate"
+    return "passage-gate-" + ("reranked" if config.reranker_reorders else "fusion-order")

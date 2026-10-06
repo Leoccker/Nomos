@@ -6,7 +6,7 @@ from nomos.retrieval.evidence_menu import PassageScore, build_menu
 from nomos.retrieval.experiments import ExperimentPolicy, evaluate_policy, summarize
 from nomos.retrieval.models import Candidate
 from nomos.retrieval.query import contains_expression, quoted_expressions
-from nomos.retrieval.ranking import RetrievalConfig, sufficiency
+from nomos.retrieval.ranking import RetrievalConfig, passage_profile, sufficiency
 from nomos.retrieval.reranker_evaluate import topical_threshold
 
 TEXT = ('Art. 1º A República Federativa do Brasil constitui-se em Estado Democrático de Direito.\n'
@@ -30,9 +30,12 @@ class QuoteRuleTests(unittest.TestCase):
 
     def test_quoted_expression_approves_low_scored_option_only_with_rule(self):
         question = 'Em que dispositivo aparece a expressão “dignidade da pessoa humana”?'
-        profile = {'m@r': {'public': 0.5}}
-        strict = RetrievalConfig(reranker_enabled=True, passage_gate=True, reranker_thresholds=profile)
-        ruled = RetrievalConfig(reranker_enabled=True, passage_gate=True, reranker_thresholds=profile, quote_rule=True)
+        base = RetrievalConfig(reranker_enabled=True, passage_gate=True)
+        strict = RetrievalConfig(reranker_enabled=True, passage_gate=True,
+                                 reranker_thresholds={'m@r': {'public': passage_profile(base, 0.5)}})
+        ruled_base = RetrievalConfig(reranker_enabled=True, passage_gate=True, quote_rule=True)
+        ruled = RetrievalConfig(reranker_enabled=True, passage_gate=True, quote_rule=True,
+                                reranker_thresholds={'m@r': {'public': passage_profile(ruled_base, 0.5)}})
         self.assertFalse(sufficiency(question, [scored()], model='', revision='', scope='public', config=strict)['sufficient'])
         decision = sufficiency(question, [scored()], model='', revision='', scope='public', config=ruled)
         self.assertTrue(decision['sufficient'])
