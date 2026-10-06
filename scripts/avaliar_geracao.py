@@ -70,7 +70,7 @@ def main():
     if not selected:
         raise ValueError('No rows for this policy and partitions')
     policy = EgressPolicy(confidential=False, approved=os.environ.get('NOMOS_HOSTED_EGRESS_APPROVED') == 'true')
-    output = []
+    output = []; failures = 0; stopped = False
     with get_engine().begin() as conn:
         conn.execute(text('SET TRANSACTION READ ONLY'))
         for number, row in enumerate(selected, 1):
@@ -97,11 +97,18 @@ def main():
                                  quotes_anchor=bool(example.evidence_anchor) and any(
                                      example.evidence_anchor in ref['quote'] for claim in claims for ref in claim['references']))
                 except Exception as error:
-                    entry.update(status='error', error=type(error).__name__)
+                    entry.update(status='error', error=type(error).__name__,
+                                 http_status=getattr(getattr(error, 'response', None), 'status_code', None))
+                failures = failures + 1 if entry['status'] == 'error' else 0
                 time.sleep(args.pause)
             output.append(entry)
             print(f'Generated {number}/{len(selected)} {entry["status"]}', file=sys.stderr, flush=True)
-    result = {'data_class': 'public', 'status': 'exploratory; drafts; legal review of claims required',
+            if failures >= 3:
+                # Free-tier quota or outage: stop instead of burning the remaining questions.
+                stopped = True
+                break
+    result = {'data_class': 'public', 'status': 'exploratory; drafts; legal review of claims required'
+              + ('; INCOMPLETE: stopped after 3 consecutive generator errors' if stopped else ''),
               'source_report_sha256': sha256(raw).hexdigest(), 'policy': args.policy,
               'generator': {'provider': os.environ.get('NOMOS_LLM_PROVIDER', ''), 'model': os.environ.get('NOMOS_LLM_MODEL', '')},
               'rows': output, 'summary': {partition: summarize([row for row in output if row['partition'] == partition])
