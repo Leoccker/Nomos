@@ -1,5 +1,6 @@
 """Case-scoped conversation, immutable evidence targets and safe progress events."""
 
+from dataclasses import replace
 import json
 import os
 from uuid import UUID, uuid4
@@ -14,6 +15,7 @@ from nomos.retrieval.answer import EgressPolicy, hosted_claims, response_status,
 from nomos.retrieval.contextual import best_legal_clause, case_context_intent, contextual_claims_supported, focus_queries, legal_case_overlap, penalty_focus_query
 from nomos.retrieval.hybrid import Candidate, retrieve
 from nomos.retrieval.models import without_context_header
+from nomos.retrieval.ranking import RetrievalConfig
 from nomos.security.auth import current_context
 from nomos.security.context import RequestContext, audit, require_case, transaction
 from nomos.security.crypto import decrypt, encrypt
@@ -65,14 +67,16 @@ def _ask(case_id: UUID, payload: Ask, context: RequestContext) -> dict:
     intent = case_context_intent(question) if payload.scope != "public" else None
     try:
         if intent:
-            case_found, case_meta = retrieve(context, case_id, question, "case")
+            # Contextual answers keep their own support rules; no reranker profile was evaluated for them.
+            contextual = replace(RetrievalConfig.from_env(), reranker_enabled=False)
+            case_found, case_meta = retrieve(context, case_id, question, "case", config=contextual)
             law_found: list[Candidate] = []
             law_meta = None
             if case_found and payload.scope == "all":
                 clauses = ([penalty_focus_query(case_found)] if intent == "penalty"
                            else focus_queries(case_found))
                 for clause in clauses:
-                    candidates, current_meta = retrieve(context, case_id, clause, "public", limit=12)
+                    candidates, current_meta = retrieve(context, case_id, clause, "public", limit=12, config=contextual)
                     law_meta = current_meta
                     best = best_legal_clause(clause, candidates)
                     if best and all((item.norm, item.article_ref) != (best.norm, best.article_ref)
@@ -86,7 +90,7 @@ def _ask(case_id: UUID, payload: Ask, context: RequestContext) -> dict:
                     "embedding_model": case_meta["embedding_model"],
                     "embedding_revision": case_meta["embedding_revision"],
                     "coverage": law_meta["coverage"] if law_meta else case_meta["coverage"],
-                    "contextual_case": True}
+                    "contextual_case": True, "retrieval_policy": "contextual-" + case_meta["retrieval_policy"]}
             supported = bool(case_found) and (intent == "summary" or
                                               payload.scope == "all" and legal_case_overlap(case_found, law_found))
         else:

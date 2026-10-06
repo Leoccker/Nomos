@@ -49,10 +49,10 @@ def score_passages(question: str, passages: list[str]) -> Scores:
     return Scores(*identity, values)
 
 
-def rerank(question: str, candidates: list[Candidate], *, limit: int = 30, pinned=frozenset(),
-           scoring_query: str | None = None) -> list[Candidate]:
+def score_options(question: str, candidates: list[Candidate], *, scoring_query: str | None = None) -> list[Candidate]:
+    """Scores every literal option of the given candidates, keeping their order and leaving the originals intact."""
     items = [replace(item, rerank_score=None, rerank_model=None, rerank_revision=None, passage_scores=(), approved_quote_indices=None)
-             for item in candidates[:limit]]
+             for item in candidates]
     owners = []
     passages = []
     for index, item in enumerate(items):
@@ -68,6 +68,12 @@ def rerank(question: str, candidates: list[Candidate], *, limit: int = 30, pinne
             item.rerank_score = max(item.rerank_score, value) if item.rerank_score is not None else value
             item.rerank_model, item.rerank_revision = scores.model, scores.revision
             item.passage_scores += (PassageScore(item.id, option.index, option.sha256, value, scores.model, scores.revision),)
+    return items
+
+
+def rerank(question: str, candidates: list[Candidate], *, limit: int = 30, pinned=frozenset(),
+           scoring_query: str | None = None) -> list[Candidate]:
+    items = score_options(question, candidates[:limit], scoring_query=scoring_query)
     reference = article_reference(question)
     def key(item):
         exact = reference and item.source_type == "legislation" and item.article_ref == reference[0] and (
