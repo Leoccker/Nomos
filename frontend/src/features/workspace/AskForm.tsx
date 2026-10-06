@@ -3,9 +3,9 @@ import { handleChatKeyDown } from '../../lib/chat-keyboard'
 import type { ChatMode } from '../../lib/types'
 
 export type Question = { question: string; scope: string; mode: ChatMode }
-type Props = { caseId: string; mode: ChatMode; busy: boolean; progress: string; onAsk: (payload: Question) => Promise<boolean> }
+type Props = { caseId: string; mode: ChatMode; busy: boolean; onAsk: (payload: Question) => Promise<boolean> }
 
-export function AskForm({ caseId, mode, busy, progress, onAsk }: Props) {
+export function AskForm({ caseId, mode, busy, onAsk }: Props) {
   const [question, setQuestion] = useState('')
   const [scope, setScope] = useState('all')
   useEffect(() => setQuestion(''), [caseId])
@@ -14,7 +14,9 @@ export function AskForm({ caseId, mode, busy, progress, onAsk }: Props) {
     event.preventDefault()
     const asked = question.trim()
     if (busy || asked.length < 3) return
-    if (await onAsk({ question: asked, scope, mode })) setQuestion('')
+    // A pergunta vai para o chat; se a consulta falhar, volta para o campo, salvo se já houver outro texto.
+    setQuestion('')
+    if (!(await onAsk({ question: asked, scope, mode }))) setQuestion(current => current || asked)
   }
 
   return <form className="flex-none border-t border-border bg-surface px-[15px] pt-[13px] pb-[15px]" onSubmit={submit}>
@@ -35,10 +37,8 @@ export function AskForm({ caseId, mode, busy, progress, onAsk }: Props) {
         <option value="public">Constituição e ADCT</option>
         <option value="case">Documentos do caso</option>
       </select>
-      <button className="flex-none rounded-md bg-navy px-[13px] py-[9px] text-12 font-bold text-white disabled:opacity-60" disabled={busy} type="submit">{busy ? 'Buscando…' : 'Enviar'}</button>
+      <button className="flex-none rounded-md bg-navy px-[13px] py-[9px] text-12 font-bold text-white disabled:opacity-60" disabled={busy} type="submit">Enviar</button>
     </div>
-    {busy
-      ? <p className="mt-2 text-12 leading-normal text-muted" role="status">{progress}. A resposta aparecerá após a verificação.</p>
-      : <p className="mt-2 text-12 leading-normal text-muted">Enter envia · Shift+Enter quebra a linha. As evidências mostram a fonte e a versão consultada.</p>}
+    <p className="mt-2 text-12 leading-normal text-muted">Enter envia · Shift+Enter quebra a linha. As evidências mostram a fonte e a versão consultada.</p>
   </form>
 }
