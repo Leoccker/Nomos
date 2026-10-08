@@ -1,0 +1,29 @@
+{
+  "case_id": "9bf630fd-5a40-4ff0-8d2d-5cce809f848b",
+  "title": "Demonstração fictícia — tributos municipais sobre autarquia federal",
+  "is_confidential": false,
+  "demo_email": "demo.nomos@example.org",
+  "documents": [
+    {
+      "filename": "01_notificacao_fiscal.txt",
+      "document_id": "055c0eb4-28b3-4b00-95dc-9687f372976a",
+      "version_id": "7b1bcbde-970d-426e-ad75-6fef57b68af7",
+      "version_no": 1,
+      "processing_status": "ready"
+    },
+    {
+      "filename": "02_impugnacao_administrativa.pdf",
+      "document_id": "560b3c59-39a8-47e9-ba44-e7011310c08c",
+      "version_id": "db76704f-61aa-445d-bbac-1b21a35844d8",
+      "version_no": 1,
+      "processing_status": "ready"
+    },
+    {
+      "filename": "03_lei_municipal_1234.docx",
+      "document_id": "98600b6a-abf1-4044-931e-988563aee241",
+      "version_id": "ae06e104-5519-4883-8213-c85726295776",
+      "version_no": 1,
+      "processing_status": "ready"
+    }
+  ]
+}
