@@ -91,6 +91,17 @@ def main():
     version = expect(*call(f"/api/v1/corpus/versions/{cf['source_version_id']}"), 200)
     assert version["source_version_id"] == int(cf["source_version_id"])
     assert version["article_ref"] == cf["article_ref"]
+    laws = f"/api/v1/cases/{normal_case}/laws"
+    assert expect(*call(laws, token=token), 200) == []
+    saved = expect(*call(laws, method="POST", token=token,
+                         payload={"source_version_id": int(cf["source_version_id"])}), 200)
+    assert saved["norm"] == cf["norm"] and saved["article_ref"] == cf["article_ref"], saved
+    assert expect(*call(laws, method="POST", token=token,
+                        payload={"source_version_id": int(cf["source_version_id"])}), 200) == saved
+    assert expect(*call(laws, token=token), 200) == [saved]
+    assert expect(*call(f"/api/v1/cases/{secret_case}/laws", token=token), 200) == []
+    expect(*call(laws, method="POST", token=token, payload={"source_version_id": 0}), 404)
+    expect(*call(laws, method="POST", token=token, payload={"source_version_id": "x"}), 422)
     spy = """import sys
 from uuid import UUID
 import nomos.api.chat as chat

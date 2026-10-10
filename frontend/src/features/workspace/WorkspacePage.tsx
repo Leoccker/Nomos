@@ -4,25 +4,28 @@ import { ErrorCard } from '../../components/ErrorCard'
 import { SkipLink } from '../../components/SkipLink'
 import { useEscape, useTitle } from '../../hooks/a11y'
 import { json, mediaType, request, streamQuestion } from '../../lib/api'
-import { answerLabel, statusLabel } from '../../lib/labels'
-import type { AuditEvent, Case, CaseDocument, ChatMode, Citation, DocumentDetail, Reader, Vote } from '../../lib/types'
+import { goLaws } from '../../hooks/useHash'
+import { lawKey } from '../../lib/citations'
+import { answerLabel, normLabel, statusLabel } from '../../lib/labels'
+import type { AuditEvent, Case, CaseDocument, ChatMode, Citation, CaseLaw, DocumentDetail, Reader, Vote } from '../../lib/types'
 import type { Question } from './AskForm'
 import { AuditDialog } from './AuditDialog'
 import { CaseHeader } from './CaseHeader'
 import { CaseSidebar } from './CaseSidebar'
 import { CopilotPanel } from './CopilotPanel'
 import { DocumentsPanel } from './DocumentsPanel'
+import { LawsPanel } from './LawsPanel'
 import { NewCaseForm } from './NewCaseForm'
 import { SourceReader } from './SourceReader'
 import { useCaseData } from './useCaseData'
 
-type Props = { token: string; caseId: string | null; onSelectCase: (id: string) => void; onCorpus: () => void; onLogout: () => void }
+type Props = { token: string; caseId: string | null; section: 'documentos' | 'leis'; onSelectCase: (id: string) => void; onCorpus: () => void; onLogout: () => void }
 type LegislationText = { text: string; source_version_id: number; content_sha256: string; source_url: string }
 type VersionText = { text: string | null; version_no: number; processing_status: string; pages: { page_no: number; warning: string | null }[] }
 
-export function WorkspacePage({ token, caseId: requestedId, onSelectCase, onCorpus, onLogout }: Props) {
+export function WorkspacePage({ token, caseId: requestedId, section, onSelectCase, onCorpus, onLogout }: Props) {
   const [error, setError] = useState('')
-  const { cases, setCases, caseId, documents, messages, setMessages, isActive, refreshDocuments } = useCaseData(token, requestedId, setError)
+  const { cases, setCases, caseId, documents, messages, setMessages, laws, setLaws, isActive, refreshDocuments } = useCaseData(token, requestedId, setError)
   const selected = cases.find(item => item.id === caseId)
   const [mode, setMode] = useState<ChatMode>('pergunta')
   const [feedback, setFeedback] = useState<Record<string, string>>({})
@@ -35,7 +38,7 @@ export function WorkspacePage({ token, caseId: requestedId, onSelectCase, onCorp
   const [caseMenu, setCaseMenu] = useState(false)
   const [showNewCase, setShowNewCase] = useState(false)
   const [chatOpen, setChatOpen] = useState(false)
-  const [mobileView, setMobileView] = useState<'chat' | 'documents'>('chat')
+  const [mobileView, setMobileView] = useState<'chat' | 'documents'>(section === 'leis' ? 'documents' : 'chat')
   const copilot = useRef<HTMLElement>(null)
   const opener = useRef<HTMLElement | null>(null)
   useTitle(`${selected?.title ?? 'Meus casos'} · Nomos`)
@@ -111,6 +114,34 @@ export function WorkspacePage({ token, caseId: requestedId, onSelectCase, onCorp
     } catch (cause) { setError((cause as Error).message) }
   }
 
+  async function addLaw(citation: Citation) {
+    if (!caseId) return
+    const targetCase = caseId
+    setError('')
+    try {
+      const law = await request<CaseLaw>(token, `/api/v1/cases/${targetCase}/laws`, { method: 'POST', ...json({ source_version_id: Number(citation.source_version_id) }) })
+      if (isActive(targetCase)) {
+        setLaws(current => current.some(item => lawKey(item) === lawKey(law)) ? current : [law, ...current])
+        setAnnounce(`${citation.label} adicionada às leis aplicáveis`)
+      }
+    } catch (cause) { setError((cause as Error).message) }
+  }
+
+  async function legislationReader(versionId: number | string, title: string, excerpt: string, quoteSha?: string): Promise<Reader> {
+    const source = await request<LegislationText>(token, `/api/v1/corpus/versions/${versionId}`)
+    return { title, text: source.text, excerpt, source_url: source.source_url,
+      meta: `Versão #${source.source_version_id} · ${quoteSha ? `SHA-256 do trecho ${quoteSha} · ` : ''}SHA-256 do artigo ${source.content_sha256} · texto consolidado; vigência em data específica não verificada` }
+  }
+
+  function openLaw(law: CaseLaw) {
+    const targetCase = caseId
+    remember()
+    run('reader', async () => {
+      const value = await legislationReader(law.source_version_id, `${normLabel[law.norm]} · Art. ${law.article_ref}`, '')
+      if (isActive(targetCase)) showReader(value)
+    })
+  }
+
   function openAudit() {
     if (!caseId) return
     const targetCase = caseId
@@ -127,9 +158,8 @@ export function WorkspacePage({ token, caseId: requestedId, onSelectCase, onCorp
     remember()
     run('reader', async () => {
       if (citation.source_type === 'legislation') {
-        const source = await request<LegislationText>(token, `/api/v1/corpus/versions/${citation.source_version_id}`)
-        if (isActive(targetCase)) showReader({ title: citation.label, text: source.text, excerpt, source_url: source.source_url,
-          meta: `Versão #${source.source_version_id} · SHA-256 do trecho ${citation.content_sha256} · SHA-256 do artigo ${source.content_sha256} · texto consolidado; vigência em data específica não verificada` })
+        const value = await legislationReader(citation.source_version_id, citation.label, excerpt, citation.content_sha256)
+        if (isActive(targetCase)) showReader(value)
       } else {
         const source = await request<VersionText>(token, `/api/v1/cases/${caseId}/documents/${citation.document_id}/versions/${citation.document_version_id}/text`)
         if (isActive(targetCase)) showReader({ title: citation.label, text: source.text || '', excerpt,
@@ -167,8 +197,9 @@ export function WorkspacePage({ token, caseId: requestedId, onSelectCase, onCorp
         selected={selected}
         auditBusy={busy === 'audit'}
         onAudit={openAudit}
-        onDocuments={() => setMobileView('documents')}
-        onCorpus={onCorpus}
+        section={section}
+        onDocuments={() => { setMobileView('documents'); if (caseId) onSelectCase(caseId) }}
+        onLaws={() => { setMobileView('documents'); if (caseId) goLaws(caseId) }}
         onChat={() => { remember(); setChatOpen(true); setMobileView('chat') }}
       />
       {error && <ErrorCard className="mx-[clamp(20px,2.5vw,36px)] mt-3.5" title="Não foi possível concluir." message={error} action="Fechar" onAction={() => setError('')} />}
@@ -177,7 +208,9 @@ export function WorkspacePage({ token, caseId: requestedId, onSelectCase, onCorp
         {!selected
           ? <EmptyState icon="◇" title="Nenhum caso selecionado">Crie um caso para enviar documentos e consultar fontes.</EmptyState>
           : <>
-            <DocumentsPanel documents={documents} uploading={busy === 'upload'} onUpload={upload} onOpen={openDocument} />
+            {section === 'leis'
+              ? <LawsPanel laws={laws} onOpen={openLaw} />
+              : <DocumentsPanel documents={documents} uploading={busy === 'upload'} onUpload={upload} onOpen={openDocument} />}
             {reader && <SourceReader reader={reader} onClose={dismissReader} />}
             <div className="mt-[18px] flex gap-2 rounded-md bg-amber-bg p-[11px] text-amber">
               <span className="text-16" aria-hidden="true">ℹ</span>
@@ -201,7 +234,9 @@ export function WorkspacePage({ token, caseId: requestedId, onSelectCase, onCorp
       error={error}
       onMode={setMode}
       onAsk={ask}
+      savedLaws={new Set(laws.map(lawKey))}
       onCitation={openCitation}
+      onAddLaw={addLaw}
       onVote={vote}
       onOpenCases={() => setCaseMenu(true)}
       onClose={() => { dismissChat(); setMobileView('documents') }}
