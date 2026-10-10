@@ -1,9 +1,10 @@
 import type { ReactNode } from 'react'
-import { citationNumbers, splitCitations } from '../../lib/citations'
+import { citationNumbers, lawKey, splitCitations } from '../../lib/citations'
 import { answerLabel, claimKindLabel, scopeLabel } from '../../lib/labels'
+import { SourceMenu } from './SourceMenu'
 import type { ChatMode, Citation, Claim, Message, Vote } from '../../lib/types'
 
-type Props = { message: Message; vote?: string; onCitation: (citation: Citation, quote?: string) => void; onVote: (vote: Vote) => void }
+type Props = { message: Message; vote?: string; savedLaws: Set<string>; onCitation: (citation: Citation, quote?: string) => void; onAddLaw: (citation: Citation) => void; onVote: (vote: Vote) => void }
 
 const statusStyle: Record<Message['status'], { answer: string; label: string; icon: ReactNode }> = {
   answered: { answer: 'border-green', label: 'text-green', icon: '✓' },
@@ -35,19 +36,22 @@ function ClaimLine({ claim, index, citations, numbers, onCitation }: { claim: Cl
   </p>
 }
 
-function SourceList({ title, items, numbers, muted, onCitation }: { title?: string; items: Citation[]; numbers: Map<string, number>; muted?: boolean; onCitation: Props['onCitation'] }) {
+function SourceList({ title, items, numbers, muted, savedLaws, onCitation, onAddLaw }: { title?: string; items: Citation[]; numbers: Map<string, number>; muted?: boolean } & Pick<Props, 'savedLaws' | 'onCitation' | 'onAddLaw'>) {
   return <section className="mt-2.5" aria-label={title ?? 'Trechos encontrados'}>
     {title && <h4 className="mb-1.5 text-12 font-bold tracking-[.04em] text-muted uppercase">{title}</h4>}
     <div className="flex flex-wrap gap-1.5">
-      {items.map(citation => <button key={citation.id} className={`${sourceCard} ${muted ? consultedCard : citedCard}`} onClick={() => onCitation(citation)}>
-        <strong className="block text-12">[{numbers.get(citation.id)}] {citation.label}</strong>
-        <small className="mt-[3px] block text-12 leading-[1.4] text-muted">{citation.excerpt.slice(0, 130)}{citation.excerpt.length > 130 ? '…' : ''}</small>
-      </button>)}
+      {items.map(citation => <div key={citation.id} className="relative max-w-full">
+        <button className={`${sourceCard} ${muted ? consultedCard : citedCard} ${citation.source_type === 'legislation' ? 'pr-8' : ''}`} onClick={() => onCitation(citation)}>
+          <strong className="block text-12">[{numbers.get(citation.id)}] {citation.label}</strong>
+          <small className="mt-[3px] block text-12 leading-[1.4] text-muted">{citation.excerpt.slice(0, 130)}{citation.excerpt.length > 130 ? '…' : ''}</small>
+        </button>
+        {citation.source_type === 'legislation' && <SourceMenu label={citation.label} saved={savedLaws.has(lawKey(citation))} onAdd={() => onAddLaw(citation)} />}
+      </div>)}
     </div>
   </section>
 }
 
-function Answer({ message, onCitation }: Pick<Props, 'message' | 'onCitation'>) {
+function Answer({ message, savedLaws, onCitation, onAddLaw }: Pick<Props, 'message' | 'savedLaws' | 'onCitation' | 'onAddLaw'>) {
   const { cited, consulted } = splitCitations(message.citations, message.claims)
   const numbers = citationNumbers([...cited, ...consulted])
   if (message.status === 'insufficient_basis') return <>
@@ -58,8 +62,8 @@ function Answer({ message, onCitation }: Pick<Props, 'message' | 'onCitation'>) 
     {message.claims.length > 0
       ? <div>{message.claims.map((claim, index) => <ClaimLine key={index} claim={claim} index={index} citations={message.citations} numbers={numbers} onCitation={onCitation} />)}</div>
       : <p className="my-2 text-14 leading-[1.6]">Encontrei estes trechos para você conferir. Ainda não há resposta redigida por um modelo generativo.</p>}
-    {cited.length > 0 && <SourceList title="Fontes citadas" items={cited} numbers={numbers} onCitation={onCitation} />}
-    {consulted.length > 0 && <SourceList title={cited.length > 0 ? 'Também consultadas' : undefined} items={consulted} numbers={numbers} muted={cited.length > 0} onCitation={onCitation} />}
+    {cited.length > 0 && <SourceList title="Fontes citadas" items={cited} numbers={numbers} savedLaws={savedLaws} onCitation={onCitation} onAddLaw={onAddLaw} />}
+    {consulted.length > 0 && <SourceList title={cited.length > 0 ? 'Também consultadas' : undefined} items={consulted} numbers={numbers} muted={cited.length > 0} savedLaws={savedLaws} onCitation={onCitation} onAddLaw={onAddLaw} />}
   </>
 }
 
@@ -71,14 +75,14 @@ export function QuestionBubble({ question, mode, pending }: { question: string; 
   </div>
 }
 
-export function ChatMessage({ message, vote, onCitation, onVote }: Props) {
+export function ChatMessage({ message, vote, savedLaws, onCitation, onAddLaw, onVote }: Props) {
   const style = statusStyle[message.status]
   const feedbackButton = 'min-h-6 min-w-6 rounded-lg border border-border-strong bg-white px-2 py-[5px] text-12 text-muted disabled:opacity-60'
   return <article className="flex min-w-0 flex-col gap-2">
     <QuestionBubble question={message.question} mode={message.mode} />
     <div className={`min-w-0 border-l-4 py-0.5 pl-3.5 wrap-anywhere ${style.answer}`}>
       <span className={`flex items-center gap-[7px] text-14 font-bold ${style.label}`}><span aria-hidden="true">{style.icon}</span>{answerLabel[message.status]}</span>
-      <Answer message={message} onCitation={onCitation} />
+      <Answer message={message} savedLaws={savedLaws} onCitation={onCitation} onAddLaw={onAddLaw} />
       {message.generator_status === 'validated' && <p className={foot}>Texto gerado por IA; confira os trechos usados em cada afirmação.</p>}
       <p className={foot}>Escopo: {scopeLabel[message.scope] ?? scopeLabel.case} · {message.notice}</p>
     </div>

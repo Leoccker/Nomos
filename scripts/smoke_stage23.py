@@ -122,6 +122,7 @@ def main():
     b = expect(*call("/api/v1/cases", method="POST", token=alice,
                      payload={"title": "Caso B"}), 201)["id"]
     expect(*call(f"/api/v1/cases/{a}", token=bob), 404)
+    expect(*call(f"/api/v1/cases/{a}/laws", token=bob), 404)
     assert {item["id"] for item in expect(*call("/api/v1/cases", token=alice), 200)} >= {a, b}
     assert expect(*call("/api/v1/cases", token=bob), 200) == []
     for _ in range(4):  # exercise the shared SQLAlchemy pool across scoped transactions
@@ -193,6 +194,9 @@ for case in (first,second,first):
     expect(*call(f"/api/v1/cases/{a}/members", method="POST", token=alice,
                  payload={"email": emails[1], "role": "viewer"}), 201)
     expect(*call(f"/api/v1/cases/{a}/documents/{doc}", token=bob), 200)
+    expect(*call(f"/api/v1/cases/{a}/laws", token=bob), 200)
+    expect(*call(f"/api/v1/cases/{a}/laws", method="POST", token=bob,
+                 payload={"source_version_id": 1}), 403)
     expect(*call(f"/api/v1/cases/{a}", method="PATCH", token=bob,
                  payload={"title": "Denied"}), 403)
     expect(*call(f"/api/v1/cases/{a}/documents", method="POST", token=bob,

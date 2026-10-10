@@ -6,6 +6,7 @@ from nomos.api.corpus import router as corpus_router
 from nomos.api.cases import router as cases_router
 from nomos.api.documents import router as documents_router
 from nomos.api.chat import router as chat_router
+from nomos.api.laws import router as laws_router
 from nomos.security.auth import router as auth_router
 from nomos.db import get_engine
 
@@ -15,6 +16,7 @@ app.include_router(auth_router)
 app.include_router(cases_router)
 app.include_router(documents_router)
 app.include_router(chat_router)
+app.include_router(laws_router)
 
 
 @app.get("/health/live")

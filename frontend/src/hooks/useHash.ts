@@ -15,3 +15,4 @@ export function useHash() {
 
 export const goArticle = (norm: Norm, ref: string) => { location.hash = `/lei/${norm}/${encodeURIComponent(ref)}` }
 export const goCase = (id: string) => { location.hash = `/casos/${id}` }
+export const goLaws = (id: string) => { location.hash = `/casos/${id}/leis` }

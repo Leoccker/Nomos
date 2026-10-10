@@ -38,7 +38,7 @@ def compose(project, *args, input_data=None):
 
 
 def database_count(project, table, case_id):
-    assert table in {"legal_case", "document", "private_chunk", "private_vector", "ingestion_job"}
+    assert table in {"legal_case", "document", "private_chunk", "private_vector", "ingestion_job", "case_law"}
     case_id = str(UUID(case_id))
     column = "id" if table == "legal_case" else "case_id"
     return int(compose(project, "exec", "-T", "db", "psql", "-U", "nomos_admin", "-d", "nomos",
@@ -178,7 +178,7 @@ worker.process_one(create_engine(os.environ['WORKER_DATABASE_URL']))
         expect(*call(f"/api/v1/cases/{race_case}", method="DELETE", token=owner), 204)
         _, worker_error = process.communicate(timeout=20)
         assert process.returncode == 0, worker_error[-1000:]
-        for table in ("legal_case", "document", "private_chunk", "private_vector", "ingestion_job"):
+        for table in ("legal_case", "document", "private_chunk", "private_vector", "ingestion_job", "case_law"):
             assert database_count(project, table, race_case) == 0, table
         expect(*call(f"/api/v1/cases/{restored_case}", method="DELETE", token=owner), 204)
         assert database_count(project, "legal_case", restored_case) == 0
@@ -191,7 +191,7 @@ worker.process_one(create_engine(os.environ['WORKER_DATABASE_URL']))
                 "-C", "/app", "-xf", "-", input_data=blobs)
         assert database_count(project, "legal_case", restored_case) == 1
         compose(project, "run", "-T", "--no-deps", "--rm", "reconcile")
-        for table in ("legal_case", "document", "private_chunk", "private_vector", "ingestion_job"):
+        for table in ("legal_case", "document", "private_chunk", "private_vector", "ingestion_job", "case_law"):
             assert database_count(project, table, restored_case) == 0, table
         assert database_count(project, "legal_case", keep_case) == 1
         compose(project, "up", "-d", "--no-deps", "api", "worker")

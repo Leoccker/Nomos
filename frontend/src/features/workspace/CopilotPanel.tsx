@@ -19,7 +19,9 @@ type Props = {
   error: string
   onMode: (mode: ChatMode) => void
   onAsk: (payload: Question) => Promise<boolean>
+  savedLaws: Set<string>
   onCitation: (citation: Citation, quote?: string) => void
+  onAddLaw: (citation: Citation) => void
   onVote: (messageId: string, vote: Vote) => void
   onOpenCases: () => void
   onClose: () => void
@@ -135,7 +137,9 @@ export function CopilotPanel(props: Props) {
               key={message.id}
               message={message}
               vote={feedback[message.id]}
+              savedLaws={props.savedLaws}
               onCitation={props.onCitation}
+              onAddLaw={props.onAddLaw}
               onVote={vote => props.onVote(message.id, vote)}
             />)}
         {pending && <QuestionBubble question={pending.question} mode={pending.mode} pending />}

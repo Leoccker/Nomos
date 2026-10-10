@@ -18,3 +18,5 @@ export function splitCitations<T extends { id: string }>(citations: T[], claims:
     consulted: citations.filter(citation => !used.has(citation.id)),
   }
 }
+
+export const lawKey = (item: { norm: string | null; article_ref: string | null }) => `${item.norm}:${item.article_ref}`
