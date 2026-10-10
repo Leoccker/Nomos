@@ -21,6 +21,7 @@ export async function request<T>(token: string, path: string, options: RequestIn
     const body = await response.json().catch(() => null) as { detail?: string } | null
     throw new Error(typeof body?.detail === 'string' ? body.detail : `Falha na operação (HTTP ${response.status}).`)
   }
+  if (response.status === 204) return undefined as T
   return response.json() as Promise<T>
 }
 
