@@ -198,6 +198,7 @@ for case in (first,second,first):
     expect(*call(f"/api/v1/cases/{a}/laws", method="POST", token=bob,
                  payload={"source_version_id": 1}), 403)
     expect(*call(f"/api/v1/cases/{a}/laws/1", method="DELETE", token=bob), 403)
+    expect(*call(f"/api/v1/cases/{a}/laws/1", method="PATCH", token=bob, payload={"note": "x"}), 403)
     expect(*call(f"/api/v1/cases/{a}", method="PATCH", token=bob,
                  payload={"title": "Denied"}), 403)
     expect(*call(f"/api/v1/cases/{a}/documents", method="POST", token=bob,

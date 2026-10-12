@@ -99,6 +99,11 @@ def main():
     assert expect(*call(laws, method="POST", token=token,
                         payload={"source_version_id": int(cf["source_version_id"])}), 200) == saved
     assert expect(*call(laws, token=token), 200) == [saved]
+    assert saved["note"] == "" and saved["text_changed"] is False, saved
+    note_url = f"{laws}/{saved['source_version_id']}"
+    assert expect(*call(note_url, method="PATCH", token=token, payload={"note": "Fundamenta o pedido."}), 200)["note"] == "Fundamenta o pedido."
+    assert expect(*call(laws, token=token), 200)[0]["note"] == "Fundamenta o pedido."
+    expect(*call(note_url, method="PATCH", token=token, payload={"note": "x" * 2001}), 422)
     assert expect(*call(f"/api/v1/cases/{secret_case}/laws", token=token), 200) == []
     expect(*call(f"{laws}/{saved['source_version_id']}", method="DELETE", token=token), 204)
     assert expect(*call(laws, token=token), 200) == []

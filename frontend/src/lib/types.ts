@@ -10,7 +10,7 @@ export type Article = {
   source_status: 'texto_consolidado' | 'revogado'
   excerpt: string
 }
-export type CaseLaw = Article & { created_at: string }
+export type CaseLaw = Article & { created_at: string; note: string; current_version_id: number | null; text_changed: boolean }
 export type ArticleDetail = Article & { text: string; source_url: string; source_sha256: string }
 
 export type Case = { id: string; title: string; is_confidential: boolean; is_owner: boolean }

@@ -3,11 +3,12 @@
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import text
 
 from nomos.ingestion.constitution import ADCT_URN, CF_URN
 from nomos.security.auth import current_context
+from nomos.security.crypto import decrypt, encrypt
 from nomos.security.context import RequestContext, audit, require_case, transaction
 
 router = APIRouter(prefix="/api/v1/cases/{case_id}/laws", tags=["laws"])
@@ -17,17 +18,37 @@ class AddLaw(BaseModel):
     source_version_id: int
 
 
+class LawNote(BaseModel):
+    note: str = Field(max_length=2000)
+
+
+def _note_context(case_id: UUID, provision_id: int) -> bytes:
+    return f"case_law:{case_id}:{provision_id}".encode()
+
+
 def _laws(conn, case_id: UUID, provision_id: int | None = None):
-    return conn.execute(text("""
+    rows = conn.execute(text("""
         SELECT CASE n.urn WHEN :cf_urn THEN 'cf' ELSE 'adct' END AS norm,
             p.urn,p.article_ref,pv.heading_path,cl.source_version_id,cl.content_sha256,
-            pv.source_status,LEFT(pv.text,320) AS excerpt,cl.created_at
+            pv.source_status,LEFT(pv.text,320) AS excerpt,cl.created_at,
+            cl.provision_id,cl.note_ciphertext,cur.id AS current_version_id,
+            (cur.id IS NULL OR cur.content_sha256 <> cl.content_sha256) AS text_changed
         FROM case_law cl JOIN provision p ON p.id=cl.provision_id
         JOIN provision_version pv ON pv.id=cl.source_version_id
         JOIN norm n ON n.id=p.norm_id
+        LEFT JOIN norm_snapshot ns ON ns.norm_id=p.norm_id AND ns.active
+        LEFT JOIN provision_version cur ON cur.provision_id=p.id AND cur.snapshot_id=ns.id
         WHERE cl.case_id=:case AND (CAST(:provision AS bigint) IS NULL OR cl.provision_id=:provision)
         ORDER BY cl.created_at DESC
     """), {"case": case_id, "provision": provision_id, "cf_urn": CF_URN}).mappings()
+    return [_public(case_id, row) for row in rows]
+
+
+def _public(case_id: UUID, row) -> dict:
+    row = dict(row)
+    ciphertext, provision_id = row.pop("note_ciphertext"), row.pop("provision_id")
+    row["note"] = decrypt(ciphertext, _note_context(case_id, provision_id)).decode() if ciphertext else ""
+    return row
 
 
 @router.get("")
@@ -35,7 +56,7 @@ def list_laws(case_id: UUID, context: RequestContext = Depends(current_context))
     with transaction(context=context, case_id=case_id) as conn:
         require_case(conn, case_id)
         audit(conn, context, case_id, "law.list")
-        return [dict(row) for row in _laws(conn, case_id)]
+        return _laws(conn, case_id)
 
 
 @router.post("")
@@ -55,7 +76,7 @@ def add_law(case_id: UUID, body: AddLaw, context: RequestContext = Depends(curre
         """), {"case": case_id, "provision": found.provision_id, "version": body.source_version_id,
                "hash": found.content_sha256, "user": context.user_id})
         audit(conn, context, case_id, "law.add")
-        return dict(next(iter(_laws(conn, case_id, found.provision_id))))
+        return _laws(conn, case_id, found.provision_id)[0]
 
 
 @router.delete("/{source_version_id}", status_code=204)
@@ -67,3 +88,19 @@ def remove_law(case_id: UUID, source_version_id: int, context: RequestContext = 
         if not result.rowcount:
             raise HTTPException(404, "Law not found")
         audit(conn, context, case_id, "law.remove")
+
+
+@router.patch("/{source_version_id}")
+def note_law(case_id: UUID, source_version_id: int, body: LawNote, context: RequestContext = Depends(current_context)) -> dict:
+    with transaction(context=context, case_id=case_id) as conn:
+        require_case(conn, case_id, "editor")
+        provision_id = conn.execute(text("SELECT provision_id FROM case_law WHERE case_id=:case AND source_version_id=:version"),
+                                    {"case": case_id, "version": source_version_id}).scalar()
+        if provision_id is None:
+            raise HTTPException(404, "Law not found")
+        note = body.note.strip()
+        conn.execute(text("UPDATE case_law SET note_ciphertext=:c WHERE case_id=:case AND provision_id=:provision"),
+                     {"c": encrypt(note.encode(), _note_context(case_id, provision_id)) if note else None,
+                      "case": case_id, "provision": provision_id})
+        audit(conn, context, case_id, "law.note")
+        return _laws(conn, case_id, provision_id)[0]
