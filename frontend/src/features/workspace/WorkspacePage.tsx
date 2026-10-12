@@ -114,17 +114,33 @@ export function WorkspacePage({ token, caseId: requestedId, section, onSelectCas
     } catch (cause) { setError((cause as Error).message) }
   }
 
-  async function addLaw(citation: Citation) {
+  async function saveLaw(sourceVersionId: number, label: string) {
     if (!caseId) return
     const targetCase = caseId
     setError('')
     try {
-      const law = await request<CaseLaw>(token, `/api/v1/cases/${targetCase}/laws`, { method: 'POST', ...json({ source_version_id: Number(citation.source_version_id) }) })
+      const law = await request<CaseLaw>(token, `/api/v1/cases/${targetCase}/laws`, { method: 'POST', ...json({ source_version_id: sourceVersionId }) })
       if (isActive(targetCase)) {
         setLaws(current => current.some(item => lawKey(item) === lawKey(law)) ? current : [law, ...current])
-        setAnnounce(`${citation.label} adicionada às leis aplicáveis`)
+        setAnnounce(`${label} adicionada às leis aplicáveis`)
       }
     } catch (cause) { setError((cause as Error).message) }
+  }
+
+  const addLaw = (citation: Citation) => saveLaw(Number(citation.source_version_id), citation.label)
+
+  async function saveNote(law: CaseLaw, note: string): Promise<boolean> {
+    if (!caseId) return false
+    const targetCase = caseId
+    setError('')
+    try {
+      const updated = await request<CaseLaw>(token, `/api/v1/cases/${targetCase}/laws/${law.source_version_id}`, { method: 'PATCH', ...json({ note }) })
+      if (isActive(targetCase)) {
+        setLaws(current => current.map(item => item.source_version_id === updated.source_version_id ? updated : item))
+        setAnnounce(`Nota de ${normLabel[law.norm]} · Art. ${law.article_ref} salva`)
+      }
+      return true
+    } catch (cause) { setError((cause as Error).message); return false }
   }
 
   async function removeLaw(law: CaseLaw) {
@@ -151,6 +167,15 @@ export function WorkspacePage({ token, caseId: requestedId, section, onSelectCas
     remember()
     run('reader', async () => {
       const value = await legislationReader(law.source_version_id, `${normLabel[law.norm]} · Art. ${law.article_ref}`, '')
+      if (isActive(targetCase)) showReader(value)
+    })
+  }
+
+  function openCurrentLaw(law: CaseLaw) {
+    const targetCase = caseId
+    remember()
+    run('reader', async () => {
+      const value = await legislationReader(law.current_version_id!, `${normLabel[law.norm]} · Art. ${law.article_ref} · texto atual`, '')
       if (isActive(targetCase)) showReader(value)
     })
   }
@@ -222,7 +247,7 @@ export function WorkspacePage({ token, caseId: requestedId, section, onSelectCas
           ? <EmptyState icon="◇" title="Nenhum caso selecionado">Crie um caso para enviar documentos e consultar fontes.</EmptyState>
           : <>
             {section === 'leis'
-              ? <LawsPanel laws={laws} onOpen={openLaw} onRemove={removeLaw} />
+              ? <LawsPanel laws={laws} onOpen={openLaw} onRemove={removeLaw} onOpenCurrent={openCurrentLaw} onSaveNote={saveNote} onAdd={article => saveLaw(article.source_version_id, `${normLabel[article.norm]} · Art. ${article.article_ref}`)} />
               : <DocumentsPanel documents={documents} uploading={busy === 'upload'} onUpload={upload} onOpen={openDocument} />}
             {reader && <SourceReader reader={reader} onClose={dismissReader} />}
             <div className="mt-[18px] flex gap-2 rounded-md bg-amber-bg p-[11px] text-amber">
