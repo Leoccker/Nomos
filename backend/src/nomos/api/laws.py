@@ -56,3 +56,14 @@ def add_law(case_id: UUID, body: AddLaw, context: RequestContext = Depends(curre
                "hash": found.content_sha256, "user": context.user_id})
         audit(conn, context, case_id, "law.add")
         return dict(next(iter(_laws(conn, case_id, found.provision_id))))
+
+
+@router.delete("/{source_version_id}", status_code=204)
+def remove_law(case_id: UUID, source_version_id: int, context: RequestContext = Depends(current_context)) -> None:
+    with transaction(context=context, case_id=case_id) as conn:
+        require_case(conn, case_id, "editor")
+        result = conn.execute(text("DELETE FROM case_law WHERE case_id=:case AND source_version_id=:version"),
+                              {"case": case_id, "version": source_version_id})
+        if not result.rowcount:
+            raise HTTPException(404, "Law not found")
+        audit(conn, context, case_id, "law.remove")

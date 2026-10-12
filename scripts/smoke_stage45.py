@@ -100,6 +100,9 @@ def main():
                         payload={"source_version_id": int(cf["source_version_id"])}), 200) == saved
     assert expect(*call(laws, token=token), 200) == [saved]
     assert expect(*call(f"/api/v1/cases/{secret_case}/laws", token=token), 200) == []
+    expect(*call(f"{laws}/{saved['source_version_id']}", method="DELETE", token=token), 204)
+    assert expect(*call(laws, token=token), 200) == []
+    expect(*call(f"{laws}/{saved['source_version_id']}", method="DELETE", token=token), 404)
     expect(*call(laws, method="POST", token=token, payload={"source_version_id": 0}), 404)
     expect(*call(laws, method="POST", token=token, payload={"source_version_id": "x"}), 422)
     spy = """import sys

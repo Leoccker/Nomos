@@ -127,6 +127,19 @@ export function WorkspacePage({ token, caseId: requestedId, section, onSelectCas
     } catch (cause) { setError((cause as Error).message) }
   }
 
+  async function removeLaw(law: CaseLaw) {
+    if (!caseId) return
+    const targetCase = caseId
+    setError('')
+    try {
+      await request(token, `/api/v1/cases/${targetCase}/laws/${law.source_version_id}`, { method: 'DELETE' })
+      if (isActive(targetCase)) {
+        setLaws(current => current.filter(item => item.source_version_id !== law.source_version_id))
+        setAnnounce(`${normLabel[law.norm]} · Art. ${law.article_ref} removido das leis aplicáveis`)
+      }
+    } catch (cause) { setError((cause as Error).message) }
+  }
+
   async function legislationReader(versionId: number | string, title: string, excerpt: string, quoteSha?: string): Promise<Reader> {
     const source = await request<LegislationText>(token, `/api/v1/corpus/versions/${versionId}`)
     return { title, text: source.text, excerpt, source_url: source.source_url,
@@ -209,7 +222,7 @@ export function WorkspacePage({ token, caseId: requestedId, section, onSelectCas
           ? <EmptyState icon="◇" title="Nenhum caso selecionado">Crie um caso para enviar documentos e consultar fontes.</EmptyState>
           : <>
             {section === 'leis'
-              ? <LawsPanel laws={laws} onOpen={openLaw} />
+              ? <LawsPanel laws={laws} onOpen={openLaw} onRemove={removeLaw} />
               : <DocumentsPanel documents={documents} uploading={busy === 'upload'} onUpload={upload} onOpen={openDocument} />}
             {reader && <SourceReader reader={reader} onClose={dismissReader} />}
             <div className="mt-[18px] flex gap-2 rounded-md bg-amber-bg p-[11px] text-amber">
