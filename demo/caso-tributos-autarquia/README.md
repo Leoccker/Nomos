@@ -35,7 +35,7 @@ Use o escopo indicado no seletor "Fontes consultadas".
 | Todas as fontes | A multa de 200% do imposto pode ser considerada confisco? | Responde pela impugnação e pela notificação; o art. 150, IV não entra (ver limitações) |
 | Todas as fontes | Qual é o prazo para impugnar a notificação fiscal? | 30 dias, pela notificação |
 | Todas as fontes | Em que dispositivo aparece a expressão “efeito de confisco”? | Art. 150, IV (regra de aspas) |
-| Todas as fontes | Explique o caso | Caminho contextual: fatos dos documentos e dispositivos relacionados |
+| Todas as fontes | Explique o caso | Contexto completo do caso: fatos dos documentos e dispositivos salvos ou buscados pelo modelo |
 | Todas as fontes | Qual o prazo de contestação no procedimento comum do CPC? | Passa pelo portão por causa do prazo da notificação; o gerador deve se abster, porque o CPC não está no corpus |
 | Todas as fontes | Qual a previsão do tempo para amanhã em Brasília? | Abstenção |
 | Constituição e ADCT | A imunidade recíproca alcança autarquias federais? | Art. 150, VI, "a" e § 2º |

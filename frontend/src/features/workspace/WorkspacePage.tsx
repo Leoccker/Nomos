@@ -97,7 +97,7 @@ export function WorkspacePage({ token, caseId: requestedId, section, onSelectCas
       const response = await streamQuestion(token, targetCase, payload, () => undefined)
       if (isActive(targetCase)) {
         setMessages(current => [...current, { ...response, question: payload.question }])
-        setAnnounce(`Resposta recebida: ${answerLabel[response.status]}`)
+        setAnnounce(response.generator_status === 'unavailable' ? 'Sistema indisponível; tente de novo em instantes' : `Resposta recebida: ${answerLabel[response.status]}`)
         answered = true
       }
     })

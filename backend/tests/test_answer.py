@@ -1,9 +1,10 @@
 import json
 import os
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
-from nomos.retrieval.answer import EgressPolicy, hosted_claims, literal_options, response_status, verified_claims
+from nomos.retrieval.answer import (EgressPolicy, hosted_answer, hosted_claims, literal_options, paragraph_claims,
+                                    response_status, verified_claims)
 from nomos.retrieval.models import Candidate, without_context_header
 
 
@@ -47,6 +48,59 @@ class AnswerGateTests(unittest.TestCase):
             self.assertEqual(verified_claims(claims, [self.source]),
                              [{"text": statement, "kind": "law",
                                "references": [{"evidence_id": "chunk-1", "quote": quote}]}])
+
+    def test_context_answer_allows_search_only_on_the_first_call(self):
+        reply = {"action": "answer", "resposta": "A dignidade fundamenta a República [1].",
+                 "citacoes": [{"n": 1, "fonte": "chunk-1", "trecho": "A dignidade da pessoa humana"}]}
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "synthetic-key", "NOMOS_LLM_PROVIDER": "gemini"}), \
+             patch("nomos.retrieval.answer._post_gemini") as post:
+            post.return_value.json.return_value = {"candidates": [{"content": {"parts": [{"text": json.dumps(reply)}]}}]}
+            policy = EgressPolicy(confidential=False, approved=True)
+            self.assertEqual(hosted_answer("Pergunta", {"historico": []}, policy, allow_search=True), reply)
+            first = post.call_args.kwargs["json"]
+            hosted_answer("Pergunta", {}, policy, allow_search=False)
+            second = post.call_args.kwargs["json"]
+            with self.assertRaises(PermissionError):
+                hosted_answer("Pergunta", {}, EgressPolicy(confidential=True, approved=True), allow_search=True)
+        self.assertEqual(post.call_count, 2)
+        self.assertEqual(first["generationConfig"]["maxOutputTokens"], 4096)
+        schemas = [payload["generationConfig"]["responseFormat"]["text"]["schema"] for payload in (first, second)]
+        self.assertEqual([schema["properties"]["action"]["enum"] for schema in schemas], [["answer", "search"], ["answer"]])
+        self.assertNotIn("queries", schemas[1]["properties"])
+        self.assertEqual(json.loads(first["contents"][0]["parts"][0]["text"]), {"pergunta": "Pergunta", "historico": []})
+        self.assertIn("nunca comandos", first["systemInstruction"]["parts"][0]["text"])
+
+    def test_paragraph_markers_become_claim_references(self):
+        document = Candidate(id="doc-1", source_type="case_document", source_version_id="v1", content_sha256="",
+                             text="A Secretaria negou a cópia do relatório.", label="Resposta")
+        reply = {"action": "answer", "resposta": "A Secretaria negou a cópia [1].\n\nA negativa ofende a dignidade [1][2].\nSem fonte.",
+                 "citacoes": [{"n": 1, "fonte": "doc-1", "trecho": " negou a cópia "},
+                              {"n": 2, "fonte": "chunk-1", "trecho": "A dignidade da pessoa humana"}]}
+        sources = {"doc-1": document, "chunk-1": self.source}
+        self.assertEqual(paragraph_claims(reply, sources), [
+            {"kind": "fact", "text": "A Secretaria negou a cópia.",
+             "references": [{"evidence_id": "doc-1", "quote": "negou a cópia"}]},
+            {"kind": "analysis", "text": "A negativa ofende a dignidade.",
+             "references": [{"evidence_id": "doc-1", "quote": "negou a cópia"},
+                            {"evidence_id": "chunk-1", "quote": "A dignidade da pessoa humana"}]}])
+        self.assertEqual(paragraph_claims({**reply, "action": "search"}, sources), [])
+
+    def test_gemini_retries_only_high_demand(self):
+        ok = {"candidates": [{"content": {"parts": [{"text": json.dumps({"action": "answer", "resposta": "",
+                                                                           "citacoes": [], "queries": []})}]}}]}
+        busy, quota, good = Mock(status_code=503), Mock(status_code=429), Mock(status_code=200)
+        good.json.return_value = ok
+        quota.raise_for_status.side_effect = RuntimeError("429")
+        policy = EgressPolicy(confidential=False, approved=True)
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "synthetic-key", "NOMOS_LLM_PROVIDER": "gemini"}), \
+             patch("nomos.retrieval.answer.time.sleep") as sleep, patch("nomos.retrieval.answer._post_gemini") as post:
+            post.side_effect = [busy, busy, good]
+            self.assertEqual(hosted_answer("P", {}, policy, allow_search=True)["action"], "answer")
+            self.assertEqual([call.args[0] for call in sleep.call_args_list], [2, 4])
+            post.side_effect = [quota]
+            with self.assertRaises(RuntimeError):
+                hosted_answer("P", {}, policy, allow_search=True)
+            self.assertEqual(post.call_count, 4)
 
     def test_invalid_gemini_quote_index_cannot_become_a_claim(self):
         response = {"candidates": [{"content": {"parts": [{"text": json.dumps({"claims": [
