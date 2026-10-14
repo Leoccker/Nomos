@@ -134,7 +134,7 @@ def fake(question,context,policy,allow_search):
  if allow_search:
   return {'action':'search','queries':['dignidade da pessoa humana'],'resposta':'','citacoes':[]}
  item=context['resultados_busca'][0]
- return {'action':'answer','resposta':'A Constituição trata da dignidade da pessoa humana [1].\n\nUma lei inventada garante tudo [2].',
+ return {'action':'answer','resposta':'A Constituição trata da dignidade da pessoa humana [1].\\n\\nUma lei inventada garante tudo [2].',
          'citacoes':[{'n':1,'fonte':item['id'],'trecho':item['texto'][:60]},
                      {'n':2,'fonte':item['id'],'trecho':'Afirmação inventada sem apoio na fonte.'}]}
 chat.hosted_answer=fake
