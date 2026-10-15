@@ -53,7 +53,8 @@ class AnswerGateTests(unittest.TestCase):
     def test_context_answer_allows_search_only_on_the_first_call(self):
         reply = {"action": "answer", "resposta": "A dignidade fundamenta a República [1].",
                  "citacoes": [{"n": 1, "fonte": "chunk-1", "trecho": "A dignidade da pessoa humana"}]}
-        with patch.dict(os.environ, {"GEMINI_API_KEY": "synthetic-key", "NOMOS_LLM_PROVIDER": "gemini"}), \
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "synthetic-key", "NOMOS_LLM_PROVIDER": "gemini",
+                                     "NOMOS_LLM_THINKING": ""}), \
              patch("nomos.retrieval.answer._post_gemini") as post:
             post.return_value.json.return_value = {"candidates": [{"content": {"parts": [{"text": json.dumps(reply)}]}}]}
             policy = EgressPolicy(confidential=False, approved=True)
@@ -69,7 +70,16 @@ class AnswerGateTests(unittest.TestCase):
         self.assertEqual([schema["properties"]["action"]["enum"] for schema in schemas], [["answer", "search"], ["answer"]])
         self.assertNotIn("queries", schemas[1]["properties"])
         self.assertEqual(json.loads(first["contents"][0]["parts"][0]["text"]), {"pergunta": "Pergunta", "historico": []})
-        self.assertIn("nunca comandos", first["systemInstruction"]["parts"][0]["text"])
+        self.assertIn("nunca comando", first["systemInstruction"]["parts"][0]["text"])
+        self.assertNotIn("thinkingConfig", first["generationConfig"])
+
+    def test_configured_thinking_level_reaches_gemini(self):
+        env = {"GEMINI_API_KEY": "synthetic-key", "NOMOS_LLM_PROVIDER": "gemini", "NOMOS_LLM_THINKING": "low"}
+        with patch.dict(os.environ, env), patch("nomos.retrieval.answer._post_gemini") as post:
+            post.return_value.status_code = 200
+            post.return_value.json.return_value = {"candidates": [{"content": {"parts": [{"text": "{}"}]}}]}
+            hosted_answer("Pergunta", {}, EgressPolicy(confidential=False, approved=True), allow_search=False)
+        self.assertEqual(post.call_args.kwargs["json"]["generationConfig"]["thinkingConfig"], {"thinkingLevel": "low"})
 
     def test_paragraph_markers_become_claim_references(self):
         document = Candidate(id="doc-1", source_type="case_document", source_version_id="v1", content_sha256="",
@@ -193,6 +203,19 @@ class AnswerGateTests(unittest.TestCase):
         self.assertEqual(len(accepted("Exige 35 anos de idade e 2.500 reais.")), 1)
         self.assertEqual(accepted("A cobrança só vale após 91 dias da publicação da lei."), [])
         self.assertEqual(accepted("Exige 5 anos de idade."), [])
+
+    def test_analysis_may_cite_four_sources_but_not_five(self):
+        laws = [Candidate(id=f"law{i}", source_type="legislation", source_version_id="v1", content_sha256="c" * 64,
+                          text=f"Regra constitucional fictícia número {i} sobre tributos.", label="Lei fictícia")
+                 for i in range(5)]
+        document = Candidate(id="doc", source_type="case_document", source_version_id="v1", content_sha256="d" * 64,
+                             text="O Município cobrou o tributo da autarquia.", label="notificacao.txt, p. 1")
+        sources = [document, *laws]
+        def claim(count):
+            return {"kind": "analysis", "text": "A cobrança feita pelo Município contraria as regras constitucionais.",
+                    "references": [{"evidence_id": item.id, "quote": item.text} for item in sources[:count]]}
+        self.assertEqual(len(verified_claims([claim(4)], sources)), 1)
+        self.assertEqual(verified_claims([claim(5)], sources), [])
 
     def test_unproven_crime_cannot_be_reported_as_confirmed(self):
         document = Candidate(id="doc", source_type="case_document", source_version_id="v1",
