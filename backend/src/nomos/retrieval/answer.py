@@ -216,6 +216,11 @@ def _post_gemini(*args, **kwargs):
     return httpx.post(*args, **kwargs)
 
 
+# Thinking models spend reasoning tokens from the same maxOutputTokens budget; gemini-3.8-flash used ~3.9k
+# on "explique o caso" and cut the JSON answer short. The reserve is billed only when actually used.
+THINKING_TOKENS = 12288
+
+
 def _gemini_json(instruction: str, prompt: str, schema: dict[str, Any], max_tokens: int) -> Any:
     key = os.environ.get("GEMINI_API_KEY", "").strip()
     if not key:
@@ -226,7 +231,7 @@ def _gemini_json(instruction: str, prompt: str, schema: dict[str, Any], max_toke
     payload = {
         "systemInstruction": {"parts": [{"text": instruction}]},
         "contents": [{"role": "user", "parts": [{"text": prompt}]}],
-        "generationConfig": {"maxOutputTokens": max_tokens,
+        "generationConfig": {"maxOutputTokens": max_tokens + THINKING_TOKENS,
             "responseFormat": {"text": {"mimeType": "APPLICATION_JSON", "schema": schema}}},
     }
     # 503 ("high demand") is transient and spends no quota: retry it twice. 429 and other errors are not retried.

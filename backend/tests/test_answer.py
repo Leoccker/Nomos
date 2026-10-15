@@ -3,6 +3,7 @@ import os
 import unittest
 from unittest.mock import Mock, patch
 
+from nomos.retrieval import answer
 from nomos.retrieval.answer import (EgressPolicy, hosted_answer, hosted_claims, literal_options, paragraph_claims,
                                     response_status, verified_claims)
 from nomos.retrieval.models import Candidate, without_context_header
@@ -40,7 +41,7 @@ class AnswerGateTests(unittest.TestCase):
             self.assertEqual(url, "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent")
             self.assertEqual(post.call_args.kwargs["timeout"], 75.0)
             payload = post.call_args.kwargs["json"]
-            self.assertEqual(payload["generationConfig"]["maxOutputTokens"], 1600)
+            self.assertEqual(payload["generationConfig"]["maxOutputTokens"], 1600 + answer.THINKING_TOKENS)
             self.assertEqual(payload["generationConfig"]["responseFormat"]["text"]["mimeType"], "APPLICATION_JSON")
             sent = json.loads(payload["contents"][0]["parts"][0]["text"])
             self.assertEqual(sent["evidence"][0]["id"], self.source.id)
@@ -63,7 +64,7 @@ class AnswerGateTests(unittest.TestCase):
             with self.assertRaises(PermissionError):
                 hosted_answer("Pergunta", {}, EgressPolicy(confidential=True, approved=True), allow_search=True)
         self.assertEqual(post.call_count, 2)
-        self.assertEqual(first["generationConfig"]["maxOutputTokens"], 4096)
+        self.assertEqual(first["generationConfig"]["maxOutputTokens"], 4096 + answer.THINKING_TOKENS)
         schemas = [payload["generationConfig"]["responseFormat"]["text"]["schema"] for payload in (first, second)]
         self.assertEqual([schema["properties"]["action"]["enum"] for schema in schemas], [["answer", "search"], ["answer"]])
         self.assertNotIn("queries", schemas[1]["properties"])
