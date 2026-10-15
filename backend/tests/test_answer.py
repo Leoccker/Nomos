@@ -181,6 +181,19 @@ class AnswerGateTests(unittest.TestCase):
                  "references": [{"evidence_id": law.id, "quote": law.text}]}
         self.assertEqual(len(verified_claims([claim], [law])), 1)
 
+    def test_numeral_for_quantity_the_law_spells_out_is_allowed(self):
+        law = Candidate(id="cf150", source_type="legislation", source_version_id="v1", content_sha256="c" * 64,
+                        text="antes de decorridos noventa dias da data em que haja sido publicada a lei; "
+                             "trinta e cinco anos de idade; dois mil e quinhentos reais",
+                        label="CF/1988, Art. 150")
+        def accepted(statement):
+            return verified_claims([{"kind": "law", "text": statement,
+                                     "references": [{"evidence_id": law.id, "quote": law.text}]}], [law])
+        self.assertEqual(len(accepted("A cobrança só vale após 90 dias da publicação da lei.")), 1)
+        self.assertEqual(len(accepted("Exige 35 anos de idade e 2.500 reais.")), 1)
+        self.assertEqual(accepted("A cobrança só vale após 91 dias da publicação da lei."), [])
+        self.assertEqual(accepted("Exige 5 anos de idade."), [])
+
     def test_unproven_crime_cannot_be_reported_as_confirmed(self):
         document = Candidate(id="doc", source_type="case_document", source_version_id="v1",
                              content_sha256="b" * 64,

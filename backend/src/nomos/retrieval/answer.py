@@ -57,7 +57,7 @@ def _supported_numbers(statement: str, references: list[dict[str, str]],
     quote_numbers = set(re.findall(r"\b\d+(?:[.,]\d+)*\b", quotes))
     label_numbers = set(re.findall(r"\b\d+(?:[.,]\d+)*\b", labels))
     article_numbers = set(re.findall(r"\bart(?:igo)?\.?\s*(\d+(?:[.,]\d+)*)", statement, re.I))
-    permitted = quote_numbers | (article_numbers & label_numbers)
+    permitted = quote_numbers | _spelled_values(quotes) | (article_numbers & label_numbers)
     if "1988" in label_numbers and re.search(r"(?i)\b(?:CF\s*/\s*1988|Constitui[çc][aã]o(?:\s+Federal|\s+da\s+Rep[úu]blica"
                                              r"(?:\s+Federativa\s+do\s+Brasil)?)?\s+(?:de\s+)?1988)\b", statement):
         permitted.add("1988")
@@ -70,6 +70,43 @@ _NUMBER_WORDS = {
     "dezoito", "dezenove", "vinte", "trinta", "quarenta", "cinquenta", "sessenta",
     "setenta", "oitenta", "noventa", "cem", "cento", "mil", "milhao", "milhoes",
 }
+
+
+_NUMBER_VALUES = {
+    "dois": 2, "duas": 2, "tres": 3, "quatro": 4, "cinco": 5, "seis": 6, "sete": 7, "oito": 8, "nove": 9,
+    "dez": 10, "onze": 11, "doze": 12, "treze": 13, "catorze": 14, "quatorze": 14, "quinze": 15,
+    "dezesseis": 16, "dezessete": 17, "dezoito": 18, "dezenove": 19, "vinte": 20, "trinta": 30,
+    "quarenta": 40, "cinquenta": 50, "sessenta": 60, "setenta": 70, "oitenta": 80, "noventa": 90,
+    "cem": 100, "cento": 100, "duzentos": 200, "duzentas": 200, "trezentos": 300, "trezentas": 300,
+    "quatrocentos": 400, "quatrocentas": 400, "quinhentos": 500, "quinhentas": 500, "seiscentos": 600,
+    "seiscentas": 600, "setecentos": 700, "setecentas": 700, "oitocentos": 800, "oitocentas": 800,
+    "novecentos": 900, "novecentas": 900,
+}
+
+
+def _spelled_values(value: str) -> set[str]:
+    """Numerals a quote spells out ("noventa dias" -> "90"): the Constitution writes most quantities in words."""
+    normalized = "".join(char for char in unicodedata.normalize("NFKD", value.casefold())
+                         if not unicodedata.combining(char))
+    values: set[str] = set()
+    total = current = 0
+    joined = False
+    for token in re.findall(r"[a-z]+", normalized) + [""]:
+        if token in _NUMBER_VALUES:
+            current += _NUMBER_VALUES[token]
+        elif token in {"um", "uma"} and joined:
+            current += 1
+        elif token == "mil":
+            total, current = total + (current or 1) * 1000, 0
+        elif token == "e" and (total or current):
+            joined = True
+            continue
+        elif total or current:
+            number = total + current
+            values |= {str(number), f"{number:,}".replace(",", ".")}
+            total = current = 0
+        joined = False
+    return values
 
 
 def _spelled_numbers(value: str) -> set[str]:
