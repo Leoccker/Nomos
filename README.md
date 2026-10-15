@@ -14,8 +14,8 @@ O script gera `.env` com senhas e chave aleatórias se ele não existir, inicia 
 
 ```sh
 docker compose up -d --build
-docker compose run -T --rm ingest
-docker compose run -T --rm index-public
+docker compose run --build -T --rm ingest
+docker compose run --build -T --rm index-public
 docker compose run --rm admin create-user --email pessoa@example.org
 ```
 

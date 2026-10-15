@@ -142,10 +142,10 @@ urllib.request.urlopen(request, timeout=600)' >/dev/null || die 'O reranker não
 fi
 
 echo 'Importando a Constituição e o ADCT...'
-docker compose run -T --rm ingest
+docker compose run --build -T --rm ingest
 
 echo 'Indexando com gemini-embedding-2 e pgvector...'
-docker compose run -T --rm index-public
+docker compose run --build -T --rm index-public
 
 docker compose --progress plain build admin
 account_state=$(docker compose run -T --rm --entrypoint python admin -c '
