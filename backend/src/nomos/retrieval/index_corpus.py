@@ -42,8 +42,16 @@ def main() -> None:
             {"hash": next(iter(hashes)), "model": first.model, "revision": first.revision,
              "chunker": CHUNKER_VERSION}).one_or_none()
         if existing and existing.active:
-            print(f"Index already active: {existing.id} ({len(chunks)} chunks expected)")
-            return
+            current = conn.execute(text("""SELECT count(*) FROM public_chunk pc
+                JOIN provision_version pv ON pv.id=pc.provision_version_id
+                JOIN norm_snapshot ns ON ns.id=pv.snapshot_id AND ns.active
+                WHERE pc.index_id=:id"""), {"id": existing.id}).scalar_one()
+            if current == len(chunks):
+                print(f"Index already active: {existing.id} ({len(chunks)} chunks expected)")
+                return
+            # shortcut: a re-ingest with a new parser keeps the source hash, so the active index is rebuilt in
+            # place and CF/ADCT search misses until it ends; add parser_version to the index identity to build a shadow.
+            print(f"Active index {existing.id} points at an inactive snapshot ({current}/{len(chunks)}); rebuilding")
         index_id = existing.id if existing else uuid4()
         if existing:
             conn.execute(text("DELETE FROM public_chunk WHERE index_id=:id"), {"id": index_id})
