@@ -21,7 +21,7 @@ O Instituto impugnou as três cobranças, alegando imunidade recíproca, novente
 Para carregar o caso de novo, com o MVP em execução:
 
 ```sh
-python3 scripts/carregar_demo.py demo/caso-tributos-autarquia --title "Demonstração fictícia — tributos municipais sobre autarquia federal" --access-file demo/caso-acesso-informacao-escola/acesso-local.txt
+python3 scripts/carregar_demo.py demo/caso-tributos-autarquia --title "Demonstração fictícia — tributos municipais sobre autarquia federal" --access-file demo/caso-tributos-autarquia/acesso-local.txt
 ```
 
 ## Perguntas de teste
@@ -45,7 +45,7 @@ As respostas são geradas pelo Gemini e conferidas contra os trechos citados; a 
 
 ## Caso carregado no MVP local
 
-- Conta de demonstração: `demo.nomos@example.org` (senha em `demo/caso-acesso-informacao-escola/acesso-local.txt`, arquivo local ignorado pelo Git).
+- Conta de demonstração: `teste.nomos@example.org` (senha em `demo/caso-tributos-autarquia/acesso-local.txt`, arquivo local ignorado pelo Git).
 - Identificador do caso e dos documentos: `manifest.json`.
 - Configuração usada no teste: portão por trecho em ordem de fusão, glossário com significado, aprovação pela âncora e fixação no top 5, regra de aspas, escopos `public` e `all`, perfil `2fd10ec8331ff012` (corte −2,3839) em [`docs/experiments/2026-10-06-fixacao-glossario`](../../docs/experiments/2026-10-06-fixacao-glossario/README.md).
 

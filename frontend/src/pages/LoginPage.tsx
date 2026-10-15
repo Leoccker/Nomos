@@ -9,6 +9,7 @@ const input = 'mt-1.5 block w-full rounded-md border border-border-strong bg-whi
 export function LoginPage({ onLogin }: { onLogin: (token: string) => void }) {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   useTitle('Entrar · Nomos')
@@ -29,8 +30,9 @@ export function LoginPage({ onLogin }: { onLogin: (token: string) => void }) {
       <Overline>ACESSO AO ESPAÇO DE TRABALHO</Overline>
       <h1 className="my-2 font-serif text-28">Entrar</h1>
       <p className="mb-[27px] text-14 leading-normal text-muted">Consulte a Constituição e trabalhe em casos privados com fontes rastreáveis.</p>
-      <label className="my-4 block text-14 font-bold">E-mail<input className={input} type="email" autoComplete="username" required value={email} onChange={event => setEmail(event.target.value)} /></label>
-      <label className="my-4 block text-14 font-bold">Senha<input className={input} type="password" autoComplete="current-password" required value={password} onChange={event => setPassword(event.target.value)} /></label>
+      <label className="my-4 block text-14 font-bold">E-mail<input className={input} type="email" autoComplete="off" required value={email} onChange={event => setEmail(event.target.value)} /></label>
+      <label className="my-4 block text-14 font-bold">Senha<input className={input} type={showPassword ? 'text' : 'password'} autoComplete="off" required value={password} onChange={event => setPassword(event.target.value)} /></label>
+      <label className="-mt-2 mb-4 flex items-center gap-2 text-14 text-muted"><input type="checkbox" checked={showPassword} onChange={event => setShowPassword(event.target.checked)} />Mostrar senha</label>
       {error && <p role="alert" className="my-2 text-red">{error}</p>}
       <button className="mt-2 mb-[18px] w-full rounded-md bg-navy p-3 font-bold text-white" type="submit" disabled={busy}>{busy ? 'Entrando…' : 'Entrar no Nomos'}</button>
       <small className="text-muted">O acesso é criado pelo administrador do ambiente.</small>
