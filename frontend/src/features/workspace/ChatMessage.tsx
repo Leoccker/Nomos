@@ -54,6 +54,11 @@ function SourceList({ title, items, numbers, muted, savedLaws, onCitation, onAdd
 function Answer({ message, savedLaws, onCitation, onAddLaw }: Pick<Props, 'message' | 'savedLaws' | 'onCitation' | 'onAddLaw'>) {
   const { cited, consulted } = splitCitations(message.citations, message.claims)
   const numbers = citationNumbers([...cited, ...consulted])
+  // Falha do provedor não é falta de base: diz que o sistema caiu e mostra só os trechos da busca local, se houver.
+  if (message.generator_status === 'unavailable') return <>
+    <p className="my-2 text-14 leading-[1.6]">{message.generator_error === 503 ? 'Erro 503: alta demanda por parte do provedor.' : `Erro${message.generator_error ? ` ${message.generator_error}` : ''}: o provedor do modelo não respondeu.`}</p>
+    {message.citations.length > 0 && <SourceList title="Trechos da busca local" items={message.citations} numbers={numbers} muted savedLaws={savedLaws} onCitation={onCitation} onAddLaw={onAddLaw} />}
+  </>
   if (message.status === 'insufficient_basis') return <>
     <p className="my-2 text-14 leading-[1.6]">{message.generator_status === 'no_supported_claims' ? 'Encontrei fontes, mas não consegui confirmar uma resposta com elas.' : 'Não encontrei suporte suficiente nas fontes consultadas para responder com segurança.'}</p>
     {message.nearest_topics?.length > 0 && <p className="my-2 text-14 leading-[1.6]">Fontes próximas: {message.nearest_topics.join(' · ')}</p>}
@@ -76,12 +81,13 @@ export function QuestionBubble({ question, mode, pending }: { question: string; 
 }
 
 export function ChatMessage({ message, vote, savedLaws, onCitation, onAddLaw, onVote }: Props) {
-  const style = statusStyle[message.status]
+  const down = message.generator_status === 'unavailable'
+  const style = statusStyle[down ? 'insufficient_basis' : message.status]
   const feedbackButton = 'min-h-6 min-w-6 rounded-lg border border-border-strong bg-white px-2 py-[5px] text-12 text-muted disabled:opacity-60'
   return <article className="flex min-w-0 flex-col gap-2">
     <QuestionBubble question={message.question} mode={message.mode} />
     <div className={`min-w-0 border-l-4 py-0.5 pl-3.5 wrap-anywhere ${style.answer}`}>
-      <span className={`flex items-center gap-[7px] text-14 font-bold ${style.label}`}><span aria-hidden="true">{style.icon}</span>{answerLabel[message.status]}</span>
+      <span className={`flex items-center gap-[7px] text-14 font-bold ${style.label}`}><span aria-hidden="true">{style.icon}</span>{down ? 'Sistema indisponível' : answerLabel[message.status]}</span>
       <Answer message={message} savedLaws={savedLaws} onCitation={onCitation} onAddLaw={onAddLaw} />
       {message.generator_status === 'validated' && <p className={foot}>Texto gerado por IA; confira os trechos usados em cada afirmação.</p>}
       <p className={foot}>Escopo: {scopeLabel[message.scope] ?? scopeLabel.case} · {message.notice}</p>

@@ -125,30 +125,3 @@ class RuntimeSelectionTests(unittest.TestCase):
     def test_policy_names(self):
         self.assertEqual(policy_name(RetrievalConfig()), 'lexical-semantic')
         self.assertEqual(policy_name(RetrievalConfig(reranker_enabled=True)), 'reranker-candidate')
-
-
-class ContextualPathTests(unittest.TestCase):
-    def test_contextual_questions_never_use_the_reranker_profile(self):
-        import nomos.api.chat as chat
-        meta = {'counts': {'case_document': 0}, 'embedding_model': 'e5', 'embedding_revision': 'fixed',
-                'coverage': 0.0, 'retrieval_policy': 'lexical-semantic'}
-
-        @contextmanager
-        def chat_transaction(**kwargs):
-            class Connection:
-                def execute(self, statement, params=None):
-                    class Row:
-                        def scalar_one_or_none(self):
-                            return False
-                    return Row()
-            yield Connection()
-
-        with patch.dict(os.environ, {'NOMOS_RERANKER_ENABLED': 'true', 'NOMOS_RERANKER_PASSAGE_GATE': 'true'}), \
-             patch.object(chat, 'transaction', chat_transaction), patch.object(chat, 'require_case'), \
-             patch.object(chat, 'audit'), patch.object(chat, 'encrypt', return_value=b''), \
-             patch.object(chat, 'case_context_intent', return_value='summary'), \
-             patch.object(chat, 'retrieve', return_value=([], meta)) as retrieval:
-            result = chat._ask(UUID(int=2), chat.Ask(question='Explique o caso', scope='all'),
-                               RequestContext(UUID(int=1), UUID(int=0)))
-        self.assertFalse(retrieval.call_args.kwargs['config'].reranker_enabled)
-        self.assertEqual(result['retrieval']['retrieval_policy'], 'contextual-lexical-semantic')

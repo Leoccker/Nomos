@@ -1,27 +1,27 @@
 {
-  "case_id": "9bf630fd-5a40-4ff0-8d2d-5cce809f848b",
-  "title": "Demonstração fictícia — tributos municipais sobre autarquia federal",
+  "case_id": "c86b33a6-4dc3-4ef0-9e12-61ad780d1d3a",
+  "title": "Tributos municipais sobre autarquia federal (contexto completo)",
   "is_confidential": false,
-  "demo_email": "demo.nomos@example.org",
+  "demo_email": "contexto.nomos@example.org",
   "documents": [
     {
       "filename": "01_notificacao_fiscal.txt",
-      "document_id": "055c0eb4-28b3-4b00-95dc-9687f372976a",
-      "version_id": "7b1bcbde-970d-426e-ad75-6fef57b68af7",
+      "document_id": "a6f75df8-ff50-44e9-87da-36564e03b3eb",
+      "version_id": "fa6ddbbe-780f-407b-8f36-fe03fdc15c21",
       "version_no": 1,
       "processing_status": "ready"
     },
     {
       "filename": "02_impugnacao_administrativa.pdf",
-      "document_id": "560b3c59-39a8-47e9-ba44-e7011310c08c",
-      "version_id": "db76704f-61aa-445d-bbac-1b21a35844d8",
+      "document_id": "8abd2203-61a5-4802-ac21-56e76407dc07",
+      "version_id": "6d0cda0b-7b17-4486-857f-0b7d261fc5cd",
       "version_no": 1,
       "processing_status": "ready"
     },
     {
       "filename": "03_lei_municipal_1234.docx",
-      "document_id": "98600b6a-abf1-4044-931e-988563aee241",
-      "version_id": "ae06e104-5519-4883-8213-c85726295776",
+      "document_id": "e6920ab3-2b7c-483f-8d2a-cc8d36db1c8a",
+      "version_id": "a85aef3b-b1b8-4b98-995c-2ade3f7a47dd",
       "version_no": 1,
       "processing_status": "ready"
     }

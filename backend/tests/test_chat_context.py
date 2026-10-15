@@ -1,0 +1,253 @@
+"""Hosted chat over the whole case: documents, saved laws, notes and history, with a mocked generator."""
+import base64
+import httpx
+from contextlib import nullcontext
+from hashlib import sha256
+import json
+import os
+from types import SimpleNamespace as Row
+import unittest
+from unittest.mock import Mock, patch
+from uuid import UUID, uuid4
+
+os.environ.setdefault("NOMOS_DATA_KEY", base64.b64encode(b"k" * 32).decode())
+
+import nomos.api.chat as chat
+from nomos.api.laws import _note_context
+from nomos.retrieval.chunking import split_text
+from nomos.retrieval.models import Candidate
+from nomos.security.context import RequestContext
+from nomos.security.crypto import encrypt
+
+CASE, OTHER = UUID(int=2), UUID(int=3)
+USER = RequestContext(UUID(int=1), UUID(int=0))
+PAGES = ["A Autarquia Municipal de Tributos notificou a empresa Alfa Ltda. para pagar a taxa de fiscalização.",
+         "A empresa alega que a taxa foi instituída por decreto, sem lei aprovada pela Câmara Municipal."]
+ART150 = ("Sem prejuízo de outras garantias asseguradas ao contribuinte, é vedado aos Municípios: "
+          "I - exigir ou aumentar tributo sem lei que o estabeleça;")
+ART145 = "Art. 145. Os Municípios poderão instituir taxas, em razão do exercício do poder de polícia."
+
+
+class Result:
+    def __init__(self, rows=(), scalar=None):
+        self.rows, self.scalar = list(rows), scalar
+
+    def mappings(self):
+        return self
+
+    def all(self):
+        return self.rows
+
+    def scalar_one_or_none(self):
+        return self.scalar
+
+
+class Store:
+    """In-memory stand-in for the RLS-scoped tables the chat reads and writes."""
+
+    def __init__(self):
+        self.confidential = {CASE: False, OTHER: False}
+        self.documents, self.pages, self.chunks, self.laws, self.messages, self.citations, self.log = ([] for _ in range(7))
+
+    def add_document(self, case, name, pages):
+        document, version = uuid4(), uuid4()
+        self.documents.append(Row(case=case, id=document, name=name, version_id=version,
+                                  extracted_ciphertext=encrypt("\n\n".join(pages).encode(), str(version).encode())))
+        for page_no, page in enumerate(pages, 1):
+            self.pages.append((case, version, page_no, len(page)))
+            for chunk_no, value in enumerate(split_text(page), 1):
+                self.chunks.append(Row(case=case, version_id=version, id=uuid4(), page_no=page_no, chunk_no=chunk_no,
+                                       text=value, content_sha256=sha256(value.encode()).hexdigest()))
+        return f"doc-{document}", version
+
+    def add_law(self, case, provision_id, ref, value, note=""):
+        self.laws.append(Row(case=case, provision_id=provision_id, source_version_id=100 + provision_id,
+                             content_sha256="c" * 64, norm="cf", urn=f"urn:cf!art{ref}", article_ref=ref,
+                             text=value, source_url="https://planalto.gov.br", text_changed=False,
+                             note_ciphertext=encrypt(note.encode(), _note_context(case, provision_id)) if note else None))
+
+    def execute(self, statement, params=None):
+        sql, params = str(statement), params or {}
+        self.log.append((sql, params))
+        case = params.get("case")
+        same = lambda value, key: str(value) == str(params[key])
+        if "FROM legal_case" in sql:
+            return Result(scalar=self.confidential[params["id"]])
+        if "INSERT INTO chat_message" in sql:
+            self.messages.append(Row(case=case, id=params["id"], question_ciphertext=params["question"],
+                                     response_ciphertext=params["response"]))
+            return Result()
+        if "INSERT INTO chat_citation" in sql:
+            self.citations.append(Row(case=case, message_id=params["message"], id=params["id"],
+                                      citation_ciphertext=params["cipher"]))
+            return Result()
+        if "FROM document d" in sql:
+            return Result(row for row in self.documents if row.case == case)
+        if "FROM document_page" in sql:
+            return Result((page, size) for owner, version, page, size in self.pages
+                          if owner == case and same(version, "version"))
+        if "FROM case_law" in sql:
+            return Result(row for row in self.laws if row.case == case)
+        if "FROM chat_message" in sql:
+            return Result([row for row in reversed(self.messages) if row.case == case][:params["limit"]])
+        if "FROM chat_citation" in sql:
+            return Result(row for row in self.citations if row.case == case and same(row.message_id, "id"))
+        if "FROM private_chunk" in sql:
+            return Result(row for row in self.chunks if row.case == case and same(row.version_id, "version"))
+        raise AssertionError(sql)
+
+
+def answer(text="", *citations):
+    return {"action": "answer", "resposta": text,
+            "citacoes": [{"n": n, "fonte": source, "trecho": quote} for n, source, quote in citations]}
+
+
+def public(id, text, article):
+    return Candidate(id=id, source_type="legislation", source_version_id="9", content_sha256="d" * 64,
+                     text=text, label=f"CF/1988, Art. {article}", norm="cf", article_ref=article, score=0.5)
+
+
+class CaseContextChatTests(unittest.TestCase):
+    def setUp(self):
+        self.store = Store()
+        self.doc, self.version = self.store.add_document(CASE, "notificacao.txt", PAGES)
+        self.store.add_law(CASE, 150, "150", ART150, note="Tese: legalidade tributária.")
+        self.store.add_document(OTHER, "segredo.txt", ["Documento sigiloso de outro caso sobre herança e partilha."])
+        self.store.add_law(OTHER, 5, "5", "Todos são iguais perante a lei.", note="nota secreta do outro caso")
+        self.good = answer("A autarquia cobrou da empresa a taxa de fiscalização [1].\n\n"
+                           "A Constituição veda exigir tributo sem lei que o estabeleça [2].",
+                           (1, self.doc, "notificou a empresa Alfa Ltda. para pagar a taxa de fiscalização"),
+                           (2, "lei-150", "exigir ou aumentar tributo sem lei que o estabeleça"))
+
+    def ask(self, question, *replies, case=CASE, scope="all", found=()):
+        generator = Mock(side_effect=list(replies))
+        retrieval = Mock(return_value=(list(found), {"sufficient": bool(found), "counts": {}}))
+        with patch.dict(os.environ, {"NOMOS_HOSTED_EGRESS_APPROVED": "true"}), \
+             patch.object(chat, "transaction", lambda **kwargs: nullcontext(self.store)), \
+             patch.object(chat, "require_case"), patch.object(chat, "audit"), \
+             patch.object(chat, "hosted_answer", generator), patch.object(chat, "retrieve", retrieval):
+            result = chat._ask(case, chat.Ask(question=question, scope=scope), USER)
+        return result, generator, retrieval
+
+    def sent(self, generator, call=0):
+        return generator.call_args_list[call].args[1]
+
+    def test_general_questions_send_documents_laws_notes_and_history(self):
+        self.ask("Qual a cobrança feita à empresa?", self.good)
+        for question in ("resuma", "resuma esse caso", "me explica o que aconteceu",
+                         "o que a constituição fala sobre isso?", "explique a situação à luz da Constituição",
+                         "explique melhor", "e a pena?"):
+            with self.subTest(question=question):
+                result, generator, _ = self.ask(question, self.good)
+                generator.assert_called_once()
+                context = self.sent(generator)
+                self.assertEqual(generator.call_args.args[0], question)
+                self.assertEqual([page["texto"] for page in context["documentos"][0]["paginas"]], PAGES)
+                self.assertEqual(context["leis_salvas"][0]["texto"], ART150)
+                self.assertEqual(context["notas_do_advogado_nao_citaveis"][0]["nota"], "Tese: legalidade tributária.")
+                self.assertTrue(context["historico"])
+                self.assertEqual(result["status"], "answered")
+                self.assertEqual([claim["kind"] for claim in result["claims"]], ["fact", "law"])
+                self.assertEqual(result["generator_status"], "validated")
+
+    def test_follow_up_sees_previous_answer_and_can_recite_its_search_excerpt(self):
+        found = [public("chunk-145", "CF/1988, Art. 145 — Título VI\n" + ART145, "145")]
+        first, _, retrieval = self.ask(
+            "A autarquia pode cobrar taxa?", {"action": "search", "queries": ["taxa poder de polícia"]},
+            answer("Os Municípios podem instituir taxas pelo exercício do poder de polícia [1].",
+                   (1, "busca-1", "Os Municípios poderão instituir taxas")), found=found)
+        self.assertEqual(first["status"], "answered")
+        cited = first["citations"][0]
+        again, generator, _ = self.ask("explique melhor", answer(
+            "A taxa depende do exercício do poder de polícia pelo Município [1].",
+            (1, f"cit-{cited['id']}", "em razão do exercício do poder de polícia")))
+        previous = self.sent(generator)["historico"][-1]
+        self.assertEqual(previous["pergunta"], "A autarquia pode cobrar taxa?")
+        self.assertIn("poder de polícia", previous["resposta"])
+        self.assertEqual(previous["citacoes"], [{"id": f"cit-{cited['id']}", "rotulo": "CF/1988, Art. 145",
+                                                 "trecho": ART145}])
+        self.assertEqual(again["status"], "answered")
+        stored = chat.stored_citation(self.store.citations[-1])
+        self.assertEqual((stored["chunk_id"], stored["source_version_id"], stored["quoted_text"]),
+                         ("chunk-145", "9", ART145))
+        self.assertNotEqual(stored["id"], cited["id"])
+
+    def test_search_runs_model_queries_once_and_rejects_a_second_search(self):
+        search = {"action": "search", "queries": ["legalidade tributária", "taxa municipal", "decreto", "extra"]}
+        result, generator, retrieval = self.ask("A cobrança é válida?", search, search,
+                                                found=[public("chunk-145", ART145, "145")])
+        self.assertEqual([call.args[2:4] for call in retrieval.call_args_list],
+                         [("legalidade tributária", "public"), ("taxa municipal", "public"), ("decreto", "public")])
+        self.assertEqual(generator.call_count, 2)
+        self.assertEqual([call.kwargs["allow_search"] for call in generator.call_args_list], [True, False])
+        self.assertEqual(self.sent(generator, 1)["resultados_busca"][0]["texto"], ART145)
+        self.assertEqual((result["status"], result["generator_status"]), ("insufficient_basis", "no_supported_claims"))
+        self.assertEqual(result["retrieval"]["search_queries"], search["queries"][:3])
+
+    def test_paraphrased_unknown_or_misattributed_quotes_drop_the_paragraph(self):
+        for source, quote in ((self.doc, "a autarquia mandou a empresa pagar uma taxa"),
+                              ("doc-inexistente", "notificou a empresa Alfa Ltda."),
+                              ("lei-150", "notificou a empresa Alfa Ltda."),
+                              ("lei-150", "Tese: legalidade tributária.")):
+            with self.subTest(source=source, quote=quote):
+                result, _, _ = self.ask("O que aconteceu?", answer("A autarquia notificou a empresa [1].",
+                                                                    (1, source, quote)))
+                self.assertEqual((result["status"], result["claims"], result["citations"]),
+                                 ("insufficient_basis", [], []))
+        result, _, _ = self.ask("O que aconteceu?", answer(
+            "A empresa contesta a forma de criação da taxa [1].\n\nTexto sem fonte nenhuma aqui.\n\n"
+            "Uma lei inventada garante isenção [2].", (1, self.doc, "a taxa foi instituída por decreto"),
+            (2, "lei-150", "garante isenção total")))
+        self.assertEqual([claim["text"] for claim in result["claims"]], ["A empresa contesta a forma de criação da taxa."])
+
+    def test_document_citation_points_to_its_chunk_and_page(self):
+        result, _, _ = self.ask("Qual a alegação da empresa?", answer(
+            "A empresa alega que a taxa nasceu de decreto [1].",
+            (1, self.doc, "a taxa foi instituída por decreto, sem lei aprovada")))
+        citation = result["citations"][0]
+        chunk = next(row for row in self.store.chunks if row.case == CASE and row.page_no == 2)
+        self.assertEqual((citation["chunk_id"], citation["page_no"], citation["document_version_id"]),
+                         (str(chunk.id), 2, str(self.version)))
+        self.assertEqual((citation["content_sha256"], citation["label"]), (chunk.content_sha256, "notificacao.txt, p. 2"))
+        law = self.ask("E a lei?", answer("O tributo exige lei [1].", (1, "lei-150", "sem lei que o estabeleça")))[0]
+        self.assertEqual({key: law["citations"][0][key] for key in ("source_version_id", "content_sha256", "chunk_id")},
+                         {"source_version_id": "250", "content_sha256": "c" * 64, "chunk_id": None})
+
+    def test_confidential_case_never_builds_or_sends_context(self):
+        self.ask("Qual a cobrança?", self.good)
+        self.store.confidential[CASE] = True
+        self.store.log.clear()
+        result, generator, retrieval = self.ask("resuma o caso", self.good, found=[public("c1", ART145, "145")])
+        generator.assert_not_called()
+        self.assertEqual(retrieval.call_args.args[2:4], ("resuma o caso", "all"))
+        self.assertFalse(any("FROM chat_message" in sql or "FROM document d" in sql for sql, _ in self.store.log))
+        self.assertEqual((result["generator_status"], result["status"]), ("local_only", "evidence_only"))
+
+    def test_context_never_includes_another_case(self):
+        self.ask("Pergunta no outro caso sobre partilha", answer(), case=OTHER)
+        self.store.log.clear()
+        _, generator, _ = self.ask("resuma", self.good)
+        sent = json.dumps(self.sent(generator), ensure_ascii=False)
+        for secret in ("sigiloso", "nota secreta", "Todos são iguais", "partilha"):
+            self.assertNotIn(secret, sent)
+        self.assertTrue(all(params["case"] == CASE for _, params in self.store.log if "case" in params))
+
+    def test_scope_limits_the_sources_in_context(self):
+        _, generator, _ = self.ask("resuma", answer(), scope="case")
+        context = self.sent(generator)
+        self.assertEqual((len(context["documentos"]), context["leis_salvas"]), (1, []))
+        self.assertFalse(generator.call_args.kwargs["allow_search"])
+        _, generator, _ = self.ask("resuma", answer(), scope="public")
+        self.assertEqual((self.sent(generator)["documentos"], len(self.sent(generator)["leis_salvas"])), ([], 1))
+
+    def test_provider_outage_keeps_its_status_code(self):
+        request = httpx.Request("POST", "https://example.invalid")
+        outage = httpx.HTTPStatusError("busy", request=request, response=httpx.Response(503, request=request))
+        result, _, _ = self.ask("resuma", outage)
+        self.assertEqual((result["generator_status"], result["generator_error"]), ("unavailable", 503))
+        result, _, _ = self.ask("resuma", ValueError("bad json"))
+        self.assertEqual((result["generator_status"], result["generator_error"]), ("unavailable", None))
+
+
+if __name__ == "__main__":
+    unittest.main()

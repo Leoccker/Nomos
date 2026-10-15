@@ -1,7 +1,7 @@
 """Case-scoped conversation, immutable evidence targets and safe progress events."""
 
-from dataclasses import replace
 import json
+import logging
 import os
 from uuid import UUID, uuid4
 
@@ -11,16 +11,18 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 
-from nomos.retrieval.answer import EgressPolicy, hosted_claims, response_status, verified_claims
-from nomos.retrieval.contextual import best_legal_clause, case_context_intent, contextual_claims_supported, focus_queries, legal_case_overlap, penalty_focus_query
+from nomos.api.chat_context import CaseContext, chunk_for, load_documents, load_history, load_laws, stored_citation
+from nomos.retrieval.answer import (EgressPolicy, hosted_answer, paragraph_claims, response_status,
+                                    verified_claims)
 from nomos.retrieval.hybrid import Candidate, retrieve
 from nomos.retrieval.models import without_context_header
-from nomos.retrieval.ranking import RetrievalConfig
 from nomos.security.auth import current_context
 from nomos.security.context import RequestContext, audit, require_case, transaction
 from nomos.security.crypto import decrypt, encrypt
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/v1/cases/{case_id}/chat", tags=["chat"])
+SCOPE_TYPES = {"all": {"legislation", "case_document"}, "public": {"legislation"}, "case": {"case_document"}}
 
 
 class Ask(BaseModel):
@@ -43,15 +45,6 @@ def _citation(item: Candidate) -> dict:
             if item.source_type == "legislation" else "versao_do_documento"}
 
 
-def _stored_citation(row) -> dict:
-    citation = json.loads(decrypt(row.citation_ciphertext, str(row.id).encode()))
-    # Citations saved before citable_text() still carry the legislation context header.
-    if citation["source_type"] == "legislation":
-        for key in ("excerpt", "quoted_text"):
-            citation[key] = without_context_header(citation[key], citation["label"])
-    return citation
-
-
 def _without_stored_headers(claims: list[dict], citations: list[dict]) -> None:
     labels = {item["id"]: item["label"] for item in citations if item["source_type"] == "legislation"}
     for claim in claims:
@@ -60,49 +53,122 @@ def _without_stored_headers(claims: list[dict], citations: list[dict]) -> None:
                 support["quote"] = without_context_header(support["quote"], labels[support["citation_id"]])
 
 
-def _ask(case_id: UUID, payload: Ask, context: RequestContext) -> dict:
-    with transaction(context=context, case_id=case_id) as conn:
-        require_case(conn, case_id, "editor")
-    question = payload.question.strip()
-    intent = case_context_intent(question) if payload.scope != "public" else None
+def _retrieve(*args, **kwargs) -> tuple[list[Candidate], dict]:
     try:
-        if intent:
-            # Contextual answers keep their own support rules; no reranker profile was evaluated for them.
-            contextual = replace(RetrievalConfig.from_env(), reranker_enabled=False)
-            case_found, case_meta = retrieve(context, case_id, question, "case", config=contextual)
-            law_found: list[Candidate] = []
-            law_meta = None
-            if case_found and payload.scope == "all":
-                clauses = ([penalty_focus_query(case_found)] if intent == "penalty"
-                           else focus_queries(case_found))
-                for clause in clauses:
-                    candidates, current_meta = retrieve(context, case_id, clause, "public", limit=12, config=contextual)
-                    law_meta = current_meta
-                    best = best_legal_clause(clause, candidates)
-                    if best and all((item.norm, item.article_ref) != (best.norm, best.article_ref)
-                                    for item in law_found):
-                        law_found.append(best)
-                if law_found and not legal_case_overlap(case_found, law_found):
-                    law_found = []
-            found = case_found[:3] + law_found[:2]
-            meta = {"counts": {"case_document": case_meta["counts"]["case_document"],
-                               "legislation": len(law_found)},
-                    "embedding_model": case_meta["embedding_model"],
-                    "embedding_revision": case_meta["embedding_revision"],
-                    "coverage": law_meta["coverage"] if law_meta else case_meta["coverage"],
-                    "contextual_case": True, "retrieval_policy": "contextual-" + case_meta["retrieval_policy"]}
-            supported = bool(case_found) and (intent == "summary" or
-                                              payload.scope == "all" and legal_case_overlap(case_found, law_found))
-        else:
-            found, meta = retrieve(context, case_id, question, payload.scope)
-            supported = bool(found) and meta["sufficient"]
+        return retrieve(*args, **kwargs)
     except RuntimeError as error:
         raise HTTPException(503, str(error)) from error
     except (httpx.HTTPError, ValueError) as error:
         raise HTTPException(503, "Local retrieval is temporarily unavailable") from error
-    evidence = found[:5] if supported else []
-    nearest_topics = list(dict.fromkeys(item.label for item in found[:3])) if not supported else []
-    claims: list[dict] = []
+
+
+def _excerpts(prefix: str, items: list[Candidate], context: CaseContext) -> list[dict]:
+    listed = []
+    for number, item in enumerate(items, 1):
+        key = f"{prefix}-{number}"
+        context.sources[key] = Candidate(id=key, source_type=item.source_type, source_version_id=item.source_version_id,
+                                         content_sha256=item.content_sha256, text=item.citable_text(), label=item.label)
+        context.frozen[key] = _citation(item)
+        listed.append({"id": key, "rotulo": item.label, "texto": item.citable_text()})
+    return listed
+
+
+def _case_context(conn, case_id: UUID, scope: str) -> tuple[CaseContext, dict]:
+    """Documents, saved laws and history, whole. shortcut: no token ceiling yet; add one before large cases."""
+    types = SCOPE_TYPES[scope]
+    built = CaseContext(payload={})
+    documents = load_documents(conn, case_id) if "case_document" in types else []
+    laws = load_laws(conn, case_id) if "legislation" in types else []
+    built.payload["documentos"] = [{"id": item.id, "nome": item.name, "paginas": item.pages} for item in documents]
+    built.payload["leis_salvas"] = [{"id": law.id, "rotulo": law.label, "texto": law.text,
+                                     **({"aviso": "Esta versão salva difere do texto do corpus atual."}
+                                        if changed else {})} for law, changed, _ in laws]
+    built.payload["notas_do_advogado_nao_citaveis"] = [{"lei": law.id, "rotulo": law.label, "nota": note}
+                                                       for law, _, note in laws if note]
+    built.documents = {item.id: item for item in documents}
+    built.sources.update({item.id: item.source for item in documents})
+    built.sources.update({law.id: law for law, _, _ in laws})
+    history = load_history(conn, case_id, types)
+    for _, prior in history:
+        for key, citation in prior.items():
+            built.frozen[key] = citation
+            built.sources[key] = Candidate(id=key, source_type=citation["source_type"],
+                                           source_version_id=str(citation["source_version_id"]),
+                                           content_sha256=citation["content_sha256"],
+                                           text=citation["quoted_text"], label=citation["label"])
+    built.payload["historico"] = [item for item, _ in reversed(history)]
+    meta = {"document_count": len(documents), "law_count": len(laws), "history_messages": len(history)}
+    return built, meta
+
+
+def _resolve(conn, case_id: UUID, built: CaseContext, source_id: str, quote: str) -> tuple[str, dict] | None:
+    """A verified quote becomes a frozen citation pointing at the exact chunk/version it came from."""
+    if source_id in built.documents:
+        document = built.documents[source_id]
+        chunk = chunk_for(conn, case_id, document.version_id, quote)
+        if chunk is None:
+            return None
+        return str(chunk.id), _citation(Candidate(
+            id=str(chunk.id), source_type="case_document", source_version_id=document.version_id,
+            content_sha256=chunk.content_sha256, text=chunk.text, label=f"{document.name}, p. {chunk.page_no}",
+            document_id=document.source.document_id, document_version_id=document.version_id, page_no=chunk.page_no))
+    if source_id in built.frozen:
+        return source_id, {**built.frozen[source_id], "id": str(uuid4())}
+    law = built.sources.get(source_id)
+    if law is None:
+        return None
+    # Saved laws have no retrieval chunk; source_version_id and content_sha256 freeze the article text.
+    return source_id, {**_citation(law), "chunk_id": None}
+
+
+def _contextual(conn, context: RequestContext, case_id: UUID, scope: str, question: str) -> tuple:
+    policy = EgressPolicy(confidential=False, approved=True)
+    built, context_meta = _case_context(conn, case_id, scope)
+    allow_search = "legislation" in SCOPE_TYPES[scope]
+    reply = hosted_answer(question, built.payload, policy, allow_search=allow_search)
+    queries: list[str] = []
+    found: list[Candidate] = []
+    if allow_search and reply.get("action") == "search":
+        queries = [item.strip() for item in reply.get("queries") or [] if isinstance(item, str) and item.strip()][:3]
+        merged: dict[str, Candidate] = {}
+        for query in queries:
+            for item in _retrieve(context, case_id, query, "public")[0]:
+                if item.id not in merged or item.score > merged[item.id].score:
+                    merged[item.id] = item
+        found = sorted(merged.values(), key=lambda item: -item.score)[:5]
+        built.payload["resultados_busca"] = _excerpts("busca", found, built)
+        reply = hosted_answer(question, built.payload, policy, allow_search=False)
+    claims = verified_claims(paragraph_claims(reply, built.sources), list(built.sources.values()))
+    citations: dict[str, dict] = {}
+    safe_claims = []
+    for claim in claims:
+        resolved = [_resolve(conn, case_id, built, reference["evidence_id"], reference["quote"])
+                    for reference in claim["references"]]
+        if None in resolved:
+            continue
+        supports = []
+        for (key, citation), reference in zip(resolved, claim["references"]):
+            citations.setdefault(key, citation)
+            supports.append({"citation_id": citations[key]["id"], "quote": reference["quote"]})
+        if supports:
+            safe_claims.append({"text": claim["text"], "kind": claim["kind"],
+                                "citation_id": supports[0]["citation_id"],
+                                "citation_ids": [support["citation_id"] for support in supports],
+                                "supports": supports})
+    meta = {"counts": {"case_document": context_meta["document_count"],
+                       "legislation": context_meta["law_count"] + len(found)},
+            "retrieval_policy": "case-context", "context": context_meta, "search_queries": queries}
+    nearest_topics = [] if safe_claims else list(dict.fromkeys(item.label for item in found[:3]))
+    return (safe_claims, list(citations.values()), meta, nearest_topics,
+            "validated" if safe_claims else "no_supported_claims")
+
+
+def _ask(case_id: UUID, payload: Ask, context: RequestContext) -> dict:
+    question = payload.question.strip()
+    prompt = ("Identifique os dispositivos aplicáveis aos fatos descritos: " + question
+              if payload.mode == "situacao" else question)
+    generated = None
+    generator_error = None
     # Hold the case row through hosted generation. A concurrent confidentiality update
     # must commit before this read or wait until the external call has finished.
     with transaction(context=context, case_id=case_id) as conn:
@@ -113,48 +179,35 @@ def _ask(case_id: UUID, payload: Ask, context: RequestContext) -> dict:
             raise HTTPException(404, "Case not found")
         confidential = bool(confidential_row)
         generator_status = "local_only" if confidential else "unconfigured"
-        if evidence and not confidential:
+        # Confidential cases never build or send the case context.
+        if not confidential and os.environ.get("NOMOS_HOSTED_EGRESS_APPROVED") == "true":
             try:
-                prompt = ("Identifique os dispositivos aplicáveis aos fatos descritos: " + question
-                          if payload.mode == "situacao" else question)
-                if intent == "penalty":
-                    prompt = ("Relacione a conduta alegada nos documentos à pena prevista na Constituição, "
-                              "se houver suporte. Diferencie a denúncia de um crime comprovado. "
-                              "Se a Constituição não informar a duração da pena, diga isso sem inventar anos. "
-                              + prompt)
-                elif intent:
-                    prompt = "Explique o que aconteceu neste caso e analise apenas as fontes disponíveis. " + prompt
-                claims = verified_claims(hosted_claims(prompt, evidence,
-                    EgressPolicy(confidential=confidential,
-                                 approved=os.environ.get("NOMOS_HOSTED_EGRESS_APPROVED") == "true")), evidence)
-                if intent and not contextual_claims_supported(intent, evidence, claims):
-                    claims = []
-                generator_status = "validated" if claims else "no_supported_claims"
+                generated = _contextual(conn, context, case_id, payload.scope, prompt)
+            except HTTPException:
+                raise
             except RuntimeError:
                 generator_status = "unconfigured"
-            except Exception:
+            except Exception as error:
+                generator_error = getattr(getattr(error, "response", None), "status_code", None)
+                # Only the error class and status reach the log, never case content.
+                logger.warning("hosted generation unavailable: %s %s", type(error).__name__, generator_error)
                 generator_status = "unavailable"
-    if generator_status == "no_supported_claims":
-        nearest_topics = list(dict.fromkeys(item.label for item in found[:3]))
-        evidence = []
-    citations = [_citation(item) for item in evidence]
-    citation_by_chunk = {item["chunk_id"]: item["id"] for item in citations}
-    safe_claims = []
-    for item in claims:
-        references = item.get("references") or [{"evidence_id": item["evidence_id"],
-                                                  "quote": item["text"]}]
-        supports = [{"citation_id": citation_by_chunk[reference["evidence_id"]],
-                     "quote": reference["quote"]} for reference in references]
-        safe_claims.append({"text": item["text"], "kind": item.get("kind", "quote"),
-                            "citation_id": supports[0]["citation_id"],
-                            "citation_ids": [support["citation_id"] for support in supports],
-                            "supports": supports})
-    status = response_status(safe_claims, evidence, generator_status)
+    if generated is not None:
+        safe_claims, citations, meta, nearest_topics, generator_status = generated
+    else:
+        # Local path: retrieved excerpts only, behind the coverage gate.
+        found, meta = _retrieve(context, case_id, question, payload.scope)
+        supported = bool(found) and meta["sufficient"]
+        safe_claims = []
+        citations = [_citation(item) for item in found[:5]] if supported else []
+        nearest_topics = [] if supported else list(dict.fromkeys(item.label for item in found[:3]))
+    status = response_status(safe_claims, citations, generator_status)
     message_id = uuid4()
     result = {"id": str(message_id), "status": status, "scope": payload.scope,
               "mode": payload.mode, "nearest_topics": nearest_topics,
               "claims": safe_claims, "citations": citations, "retrieval": meta,
-              "generator_status": generator_status, "confidential": confidential,
+              "generator_status": generator_status, "generator_error": generator_error,
+              "confidential": confidential,
               "notice": "A vigência em data específica não foi validada para o texto consolidado."}
     with transaction(context=context, case_id=case_id) as conn:
         require_case(conn, case_id, "editor")
@@ -204,7 +257,7 @@ def history(case_id: UUID, context: RequestContext = Depends(current_context)) -
             citations = conn.execute(text("SELECT id,citation_ciphertext FROM chat_citation WHERE message_id=:id"),
                                      {"id": row.id}).mappings().all()
             response = json.loads(decrypt(row.response_ciphertext, str(row.id).encode()))
-            response["citations"] = [_stored_citation(item) for item in citations]
+            response["citations"] = [stored_citation(item) for item in citations]
             _without_stored_headers(response.get("claims", []), response["citations"])
             results.append({"question": decrypt(row.question_ciphertext, str(row.id).encode()).decode(),
                             "created_at": row.created_at, **response})
@@ -221,7 +274,7 @@ def citation_target(case_id: UUID, citation_id: UUID,
             WHERE id=:id AND case_id=:case"""), {"id": citation_id, "case": case_id}).one_or_none()
         if row is None:
             raise HTTPException(404, "Citation not found")
-        result = _stored_citation(row)
+        result = stored_citation(row)
         audit(conn, context, case_id, "chat.citation")
         return result
 

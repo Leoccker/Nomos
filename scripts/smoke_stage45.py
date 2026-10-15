@@ -115,7 +115,7 @@ from uuid import UUID
 import nomos.api.chat as chat
 from nomos.security.context import RequestContext
 calls=[]
-chat.hosted_claims=lambda *args,**kwargs: calls.append(args) or []
+chat.hosted_answer=lambda *args,**kwargs: calls.append(args) or {}
 result=chat._ask(UUID(sys.argv[1]),chat.Ask(question='defesa constitucional',scope='case'),
                  RequestContext(UUID(sys.argv[2]),UUID(int=0)))
 assert result['confidential'] and result['generator_status']=='local_only' and not calls
@@ -129,12 +129,15 @@ from uuid import UUID
 import nomos.api.chat as chat
 from nomos.security.context import RequestContext
 os.environ['NOMOS_HOSTED_EGRESS_APPROVED']='true'
-def fake(question,evidence,policy):
+def fake(question,context,policy,allow_search):
  policy.authorize()
- item=evidence[0]
- return [{'evidence_id':item.id,'quote':item.text[:60]},
-         {'evidence_id':item.id,'quote':'Afirmação inventada sem apoio na fonte.'}]
-chat.hosted_claims=fake
+ if allow_search:
+  return {'action':'search','queries':['dignidade da pessoa humana'],'resposta':'','citacoes':[]}
+ item=context['resultados_busca'][0]
+ return {'action':'answer','resposta':'A Constituição trata da dignidade da pessoa humana [1].\\n\\nUma lei inventada garante tudo [2].',
+         'citacoes':[{'n':1,'fonte':item['id'],'trecho':item['texto'][:60]},
+                     {'n':2,'fonte':item['id'],'trecho':'Afirmação inventada sem apoio na fonte.'}]}
+chat.hosted_answer=fake
 result=chat._ask(UUID(sys.argv[1]),chat.Ask(question='dignidade da pessoa humana',scope='public'),
                  RequestContext(UUID(sys.argv[2]),UUID(int=0)))
 assert result['status']=='answered' and len(result['claims'])==1

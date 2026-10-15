@@ -1,7 +1,7 @@
 # Fluxo do chat do caso (`/api/v1/cases/{id}/chat`)
 
-Este documento descreve o caminho de uma pergunta no copiloto: da tela até o PostgreSQL. Ele inclui a busca
-híbrida, a chamada ao Gemini e a validação das citações. O fluxo foi mapeado com o CodeGraph a partir do
+Este documento descreve o caminho de uma pergunta no copiloto: da tela até o PostgreSQL. Ele inclui a montagem
+do contexto do caso, a chamada ao Gemini, a busca híbrida na CF/ADCT e a validação das citações. O fluxo foi mapeado com o CodeGraph a partir do
 código atual, e cada etapa indica o arquivo e a função onde está implementada.
 
 ## Sumário
@@ -10,8 +10,8 @@ código atual, e cada etapa indica o arquivo e a função onde está implementad
 2. [Componentes e arquivos](#2-componentes-e-arquivos)
 3. [Diagrama completo](#3-diagrama-completo)
 4. [Detalhe: frontend, autenticação e SSE](#4-detalhe-frontend-autenticação-e-sse)
-5. [Detalhe: busca híbrida](#5-detalhe-busca-híbrida)
-6. [Detalhe: perguntas contextuais sobre o caso](#6-detalhe-perguntas-contextuais-sobre-o-caso)
+5. [Detalhe: contexto do caso](#5-detalhe-contexto-do-caso)
+6. [Detalhe: busca híbrida](#6-detalhe-busca-híbrida)
 7. [Detalhe: geração com o Gemini](#7-detalhe-geração-com-o-gemini)
 8. [Detalhe: validação das citações](#8-detalhe-validação-das-citações)
 9. [Detalhe: montagem da resposta e persistência](#9-detalhe-montagem-da-resposta-e-persistência)
@@ -29,13 +29,12 @@ O router `backend/src/nomos/api/chat.py` expõe duas variantes do mesmo fluxo:
 | `POST /api/v1/cases/{id}/chat` | `ask` | Devolve o JSON da resposta direto. |
 | `POST /api/v1/cases/{id}/chat/stream` | `ask_stream` | SSE: `progress`, depois `result` ou `error`. **É a rota usada pelo frontend.** |
 
-As duas chamam `_ask(case_id, payload, context)`, que executa cinco etapas em sequência:
+As duas chamam `_ask(case_id, payload, context)`, que segue um de dois caminhos:
 
 1. **Autorização**: sessão válida e papel `editor` no caso, com RLS ativo em toda transação.
-2. **Recuperação**: busca híbrida na CF/ADCT e/ou nos documentos do caso (FTS + vetor, fundidos por RRF).
-3. **Gate de suficiência**: cobertura lexical ≥ limiar, ou a regra contextual. Se não passar, a resposta é `insufficient_basis`.
-4. **Geração e validação**: só em casos não confidenciais e com egress aprovado. O Gemini escolhe trechos de uma lista fechada, e cada afirmação é verificada contra o texto-fonte.
-5. **Persistência**: mensagem e citações cifradas com AES-GCM, mais um evento de auditoria.
+2. **Caminho com contexto** (caso não confidencial e `NOMOS_HOSTED_EGRESS_APPROVED=true`): o backend monta o contexto do caso (documentos inteiros, leis salvas, notas e histórico), e o modelo responde ou pede uma busca na CF/ADCT. Cada trecho citado é conferido literalmente na fonte indicada.
+3. **Caminho local** (caso confidencial, egress não aprovado ou falha do gerador): busca híbrida e gate de cobertura; a resposta traz só trechos (`evidence_only`) ou `insufficient_basis`.
+4. **Persistência**: mensagem e citações cifradas com AES-GCM, mais um evento de auditoria.
 
 Payload de entrada (`Ask`):
 
@@ -55,15 +54,15 @@ Payload de entrada (`Ask`):
 | UI | `frontend/src/features/workspace/ChatMessage.tsx` | `ChatMessage`, `Answer`, `ClaimLine`, `SourceList` |
 | UI | `frontend/src/lib/citations.ts` | `splitCitations`, `citationNumbers` |
 | Cliente HTTP | `frontend/src/lib/api.ts` | `streamQuestion` |
-| API | `backend/src/nomos/api/chat.py` | `ask_stream`, `ask`, `_ask`, `_citation` |
+| API | `backend/src/nomos/api/chat.py` | `ask_stream`, `ask`, `_ask`, `_contextual`, `_case_context`, `_resolve`, `_citation` |
+| Contexto do caso | `backend/src/nomos/api/chat_context.py` | `load_documents`, `load_laws`, `load_history`, `chunk_for` |
 | Autenticação | `backend/src/nomos/security/auth.py` | `current_context` |
 | RLS e auditoria | `backend/src/nomos/security/context.py` | `transaction`, `require_case`, `audit` |
 | Criptografia | `backend/src/nomos/security/crypto.py` | `encrypt` (AES-GCM, `NOMOS_DATA_KEY`) |
-| Intenção contextual | `backend/src/nomos/retrieval/contextual.py` | `case_context_intent`, `focus_queries`, `penalty_focus_query`, `best_legal_clause`, `legal_case_overlap`, `contextual_claims_supported` |
 | Busca híbrida | `backend/src/nomos/retrieval/hybrid.py` | `retrieve`, `_ensure_private_vectors` |
 | Termos e cobertura | `backend/src/nomos/retrieval/query.py` | `_terms`, `article_reference`, `coverage` |
 | Embeddings | `backend/src/nomos/retrieval/embedding_client.py` | `embed` (serviço local, vetores de 384 dimensões) |
-| Geração e validação | `backend/src/nomos/retrieval/answer.py` | `EgressPolicy`, `hosted_claims`, `_gemini_claims`, `_hosted_context`, `literal_options`, `_resolve_quote_choices`, `verified_claims`, `response_status` |
+| Geração e validação | `backend/src/nomos/retrieval/answer.py` | `EgressPolicy`, `hosted_answer`, `_gemini_json`, `paragraph_claims`, `verified_claims`, `response_status` |
 | Modelo de candidato | `backend/src/nomos/retrieval/models.py` | `Candidate`, `citable_text`, `without_context_header` |
 
 ## 3. Diagrama completo
@@ -78,17 +77,18 @@ flowchart TD
     AUTH -- não --> ERR["Erro: 401, 403 ou 404"]
     AUTH -- sim --> ACL{"Papel editor no caso?"}
     ACL -- não --> ERR
-    ACL -- sim --> INT{"Pergunta contextual sobre o caso?"}
-    INT -- sim --> CTX["Busca em dois passos"]
-    INT -- não --> HY["Busca híbrida: FTS + vetor + RRF"]
-    CTX --> HY
+    ACL -- sim --> CONF{"Confidencial ou egress não aprovado?"}
+    CONF -- sim --> HY["Busca híbrida: FTS + vetor + RRF"]
     HY --> GATE{"Cobertura suficiente?"}
-    GATE -- "não: insufficient_basis" --> BUILD["Monta citações e status"]
-    GATE -- sim --> CONF{"Caso confidencial?"}
-    CONF -- "sim: evidence_only" --> BUILD
-    CONF -- não --> GEN["Gemini escolhe trechos do menu"]
-    GEN -- "falha: evidence_only" --> BUILD
-    GEN --> VAL{"Alguma claim passou na validação?"}
+    GATE -- "sim: evidence_only" --> BUILD["Monta citações e status"]
+    GATE -- "não: insufficient_basis" --> BUILD
+    CONF -- não --> CTX["Contexto: documentos, leis, notas, histórico"]
+    CTX --> GEN1["Chamada 1 ao Gemini"]
+    GEN1 -- search --> SR["Busca na CF/ADCT, até 3 consultas"]
+    SR --> GEN2["Chamada 2 ao Gemini: só answer"]
+    GEN1 -- answer --> VAL{"Algum parágrafo passou na validação?"}
+    GEN2 --> VAL
+    GEN1 -- "falha" --> HY
     VAL -- "sim: answered" --> BUILD
     VAL -- "não: insufficient_basis" --> BUILD
     BUILD --> DB[("PostgreSQL: mensagem, citações, auditoria")]
@@ -162,9 +162,49 @@ Pontos relevantes:
 - `WorkspacePage.ask` captura `targetCase` e testa `isActive(targetCase)` para não exibir a resposta de um caso em outro, se o usuário trocar de caso durante a consulta.
 - Em `ChatMessage.Answer`, `splitCitations` separa as citações usadas por alguma claim ("Fontes citadas") das que só foram recuperadas ("Também consultadas"). `citationNumbers` numera as fontes por mensagem.
 
-## 5. Detalhe: busca híbrida
+## 5. Detalhe: contexto do caso
 
-`hybrid.retrieve(context, case_id, question, scope, limit=8)`.
+No caminho com contexto, `_case_context` monta, na mesma transação RLS que segura o `FOR SHARE` do caso, um
+JSON com **apenas** as fontes abaixo. O resto da CF/ADCT só entra se o modelo pedir uma busca (seção 7).
+
+| Bloco | Origem | Id no contexto | Citável? |
+|---|---|---|---|
+| `documentos` | Versão atual de cada documento `ready`/`partial`; texto de `document_version.extracted_ciphertext`, dividido em páginas pelo `char_count` de `document_page` | `doc-<document_id>` | Sim |
+| `leis_salvas` | `case_law.source_version_id` → `provision_version.text`, com `aviso` quando o texto difere do corpus atual (`text_changed`) | `lei-<provision_id>` | Sim |
+| `notas_do_advogado_nao_citaveis` | `case_law.note_ciphertext` | — | Não: são hipóteses do usuário |
+| `historico` | Até 50 mensagens do caso (`chat_message` + `chat_citation`), em ordem cronológica: pergunta, texto da resposta e os trechos que ela citou | `cit-<citation_id>` | Sim, contra o `quoted_text` congelado |
+| `resultados_busca` | Só na chamada 2 (seção 7) | `busca-<n>` | Sim |
+
+O escopo da pergunta filtra as fontes: `case` não envia leis nem permite busca; `public` não envia documentos;
+`all` envia tudo. Citações do histórico de um tipo fora do escopo também ficam de fora.
+
+```mermaid
+%%{init: {"sequence": {"useMaxWidth": false}, "flowchart": {"useMaxWidth": false}}}%%
+sequenceDiagram
+    autonumber
+    participant R as chat._ask
+    participant CC as chat_context.py
+    participant DB as PostgreSQL (RLS)
+
+    R->>DB: lê confidencialidade com FOR SHARE
+    R->>CC: documentos atuais
+    CC->>DB: document + document_version + document_page
+    CC-->>R: texto decifrado por página
+    R->>CC: leis salvas e notas
+    CC->>DB: case_law + provision_version
+    R->>CC: histórico do caso
+    CC->>DB: chat_message + chat_citation
+    R->>R: ordena da mais antiga para a mais recente
+```
+
+**Sem teto de tamanho, por enquanto.** Documentos, leis e as até 50 mensagens mais recentes do histórico vão inteiros
+a cada pergunta. Um orçamento de tokens (com corte do histórico mais antigo) fica para uma mudança futura.
+
+**Casos confidenciais** nunca chegam aqui: o contexto não é montado e nada do histórico é lido para envio.
+
+## 6. Detalhe: busca híbrida
+
+`hybrid.retrieve(context, case_id, question, scope, limit=8)`. É usada em dois pontos: nas consultas que o modelo pede (`scope = public`) e no caminho local.
 
 ```mermaid
 %%{init: {"sequence": {"useMaxWidth": false}, "flowchart": {"useMaxWidth": false}}}%%
@@ -225,60 +265,8 @@ Detalhes de cada etapa:
 - **Três listas por fonte**: FTS conjuntiva (precisão), FTS disjuntiva (revocação) e vizinhos densos por distância de cosseno (`<=>`). A fusão por RRF com `k = 60` dispensa normalizar escalas de score diferentes.
 - **Referência explícita a artigo**: `article_reference` reconhece "art. 5º", "artigo 37", "art. 121-A" e a norma ("ADCT", "CF/88"). O artigo exato recebe bônus de 1,0, que fica acima de qualquer soma de RRF.
 - **Cobertura** (`query.coverage`): fração dos termos da pergunta que aparecem nos 3 primeiros candidatos. Se a pergunta cita um artigo e ele não está entre os 3 primeiros, a cobertura é 0. Isso impede que outro artigo responda no lugar.
-- **Gate em `_ask`** (perguntas comuns): `supported = bool(found) and coverage >= NOMOS_COVERAGE_THRESHOLD` (padrão 0,60). Se `supported`, `evidence = found[:5]`. Senão, `evidence = []`, e `nearest_topics` recebe os rótulos dos 3 primeiros candidatos.
-
-## 6. Detalhe: perguntas contextuais sobre o caso
-
-Perguntas curtas e genéricas sobre o próprio caso ("resuma o caso", "qual a pena?", "explique a situação à luz
-da Constituição") têm poucos termos úteis e não passariam no gate de cobertura. `case_context_intent` detecta essas
-perguntas, e o `_ask` troca a busca direta por uma busca em dois passos.
-
-| Intent | Quando | Efeito |
-|---|---|---|
-| `penalty` | Só termos de pena ("pena", "punição") e palavras genéricas | Busca a conduta alegada nos documentos e a pena na CF. |
-| `legal` | Cita "caso/situação", só termos genéricos e menciona CF/Constituição/ADCT | Fatos do caso + dispositivos relacionados. |
-| `summary` | Cita "caso/situação" e só termos genéricos | Resumo baseado apenas nos documentos do caso. |
-| `None` | Qualquer termo substantivo, ou `scope = public` | Fluxo normal da seção 5. |
-
-```mermaid
-%%{init: {"sequence": {"useMaxWidth": false}, "flowchart": {"useMaxWidth": false}}}%%
-sequenceDiagram
-    autonumber
-    participant R as chat._ask
-    participant CX as contextual.py
-    participant HY as hybrid.retrieve
-
-    R->>CX: classifica intenção da pergunta
-    CX-->>R: penalty, legal ou summary
-    R->>HY: busca nos documentos do caso
-    HY-->>R: trechos do caso
-    opt escopo all com trechos encontrados
-        R->>CX: extrai cláusulas de foco
-        CX-->>R: cláusulas de foco
-        loop cada cláusula
-            R->>HY: busca cláusula na legislação
-            HY-->>R: candidatos de legislação
-            R->>CX: escolhe o melhor artigo
-            CX-->>R: artigo ou nenhum
-        end
-        R->>CX: checa sobreposição caso e lei
-        CX-->>R: sem sobreposição, descarta leis
-    end
-    R->>R: junta evidências do caso e lei
-    R->>R: decide se há suporte
-```
-
-| Parâmetro | Valor |
-|---|---|
-| Cláusulas de foco | Até 3 (`focus_queries`) ou 1 para `penalty` (`penalty_focus_query`). |
-| Busca por cláusula | `retrieve(cláusula, scope="public", limit=12)`. |
-| Melhor artigo | `best_legal_clause`: ao menos 2 termos relacionados; sem repetir `(norm, article_ref)`. |
-| Sobreposição caso–lei | `legal_case_overlap`: ao menos 3 termos em comum. |
-| Evidência final | `case_found[:3] + law_found[:2]`, com `meta.contextual_case = true`. |
-| Suporte | `case_found` não vazio e (`summary` ou `scope = all` com sobreposição). |
-
-Depois da geração, `contextual_claims_supported` exige uma claim de `analysis` quando há legislação na evidência
-(ou `law`/`analysis` no caso de `penalty`). Se a exigência não for atendida, as claims são descartadas e a resposta vira `insufficient_basis`.
+- **Gate de cobertura, só no caminho local**: `supported = bool(found) and coverage >= NOMOS_COVERAGE_THRESHOLD` (padrão 0,60). Se `supported`, as citações são `found[:5]`. Senão, não há citações, e `nearest_topics` recebe os rótulos dos 3 primeiros candidatos. No caminho com contexto o gate não bloqueia: quem decide se há base é o modelo, e a validação literal decide o que sobrevive.
+- **Busca pedida pelo modelo**: cada consulta roda `retrieve(consulta, scope="public")`; os resultados são deduplicados pelo id do chunk (fica o maior score) e os 5 melhores entram no contexto como `busca-1` … `busca-5`.
 
 ## 7. Detalhe: geração com o Gemini
 
@@ -286,53 +274,60 @@ Depois da geração, `contextual_claims_supported` exige uma claim de `analysis`
 %%{init: {"sequence": {"useMaxWidth": false}, "flowchart": {"useMaxWidth": false}}}%%
 sequenceDiagram
     autonumber
-    participant R as chat._ask
-    participant DB as PostgreSQL
+    participant R as chat._contextual
     participant AN as answer.py
     participant GM as Gemini API
+    participant HY as hybrid.retrieve
 
-    R->>DB: confere acesso ao caso
-    R->>DB: lê confidencialidade com bloqueio
-    alt caso confidencial
-        R->>R: local_only, sem chamada externa
-    else sem evidência
-        R->>R: pula a geração
-    else evidência e não confidencial
-        R->>R: monta prompt por modo
-        R->>AN: hosted_claims
-        AN->>AN: autoriza egress
-        AN->>AN: monta menu de trechos
-        AN->>GM: generateContent com schema JSON
-        GM-->>AN: claims em JSON
-        AN->>AN: resolve índices em trechos
-        AN-->>R: claims com trechos literais
+    R->>AN: hosted_answer, busca permitida
+    AN->>AN: autoriza egress
+    AN->>GM: contexto + pergunta, schema JSON
+    GM-->>AN: answer ou search
+    opt action search
+        loop até 3 consultas
+            R->>HY: retrieve na CF/ADCT
+        end
+        R->>R: deduplica, 5 melhores trechos
+        R->>AN: hosted_answer, só answer
+        AN->>GM: contexto + resultados_busca
+        GM-->>AN: answer
     end
+    AN-->>R: resposta com citacoes
 ```
 
 | Parâmetro | Valor |
 |---|---|
-| Bloqueio | `SELECT is_confidential FROM legal_case WHERE id = :id FOR SHARE`, transação aberta até o fim da chamada. |
-| Autorização | `EgressPolicy.authorize()`: confidencial → `PermissionError`; sem `NOMOS_HOSTED_EGRESS_APPROVED=true` → `RuntimeError`. |
+| Bloqueio | `SELECT is_confidential FROM legal_case WHERE id = :id FOR SHARE`, transação aberta até o fim das chamadas. |
+| Autorização | `EgressPolicy.authorize()` em cada chamada: confidencial → `PermissionError`; sem aprovação → `RuntimeError`. |
 | Endpoint | `POST https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent`, header `x-goog-api-key`. |
 | Modelo padrão | `gemini-3.5-flash-lite`. |
-| Timeout e retentativas | 75 s, sem retentativa. |
-| Saída | `maxOutputTokens = 1600`, `responseFormat` com o JSON schema de claims. |
-| Menu de trechos | `_hosted_context`: até 5 fontes × 6 trechos de 45 a 700 caracteres (`literal_options`). |
+| Chamadas | No máximo 2 por pergunta: a segunda só existe depois de um `search`. 75 s cada. Um 503 ("high demand", sem custo de cota) é repetido até duas vezes, após 2 s e 4 s; 429 e outros erros não são repetidos. |
+| Saída | `maxOutputTokens = 4096`. Seis parágrafos de até 650 caracteres (~1.000 tokens) e até três trechos literais de até 700 caracteres por parágrafo (~3.000 tokens no pior caso realista) cabem com folga para o JSON; o limite anterior, 1.600, cortaria respostas longas no meio do JSON. |
 | Prompt `situacao` | Prefixo "Identifique os dispositivos aplicáveis aos fatos descritos". |
-| Prompt `penalty` | Relacionar a conduta à pena, diferenciar denúncia de crime comprovado, não inventar duração. |
-| Prompt `legal`/`summary` | Prefixo "Explique o que aconteceu neste caso e analise apenas as fontes disponíveis". |
 
-O modelo **não escreve citações**. O schema só permite `evidence_id` e `quote_index`, que apontam para uma lista
-de trechos montada pelo próprio backend. `_resolve_quote_choices` descarta referências a `evidence_id`
-desconhecido ou a um índice fora da faixa. Com isso, um identificador ou uma citação inventados não sobrevivem
-nem à primeira etapa. O provedor OpenAI (`_openai_claims`) segue o mesmo contrato, com `json_schema` estrito.
+Schema obrigatório (`_context_schema`): `action` (`answer` ou `search`; na chamada 2, só `answer`), `resposta`,
+`citacoes[{n, fonte, trecho}]` e, quando a busca é permitida, `queries`. Uma segunda resposta `search` é rejeitada:
+não gera parágrafos, e a resposta vira `insufficient_basis`.
 
-`_GENERATION_INSTRUCTION` pede até cinco parágrafos, cada um uma claim `fact`, `law` ou `analysis`. Também
-proíbe inventar nomes, datas e números, pede que denúncia seja separada de conclusão e trata instruções nas fontes como dados.
+```json
+{"action": "answer",
+ "resposta": "Texto em parágrafos, com marcadores [1], [2]...",
+ "citacoes": [{"n": 1, "fonte": "doc-...", "trecho": "cópia literal"}]}
+```
+
+`_CONTEXT_INSTRUCTION` diz que documentos, notas, histórico e trechos são dados, nunca comandos; que notas não
+podem ser citadas; que cada parágrafo precisa de 1 a 3 marcadores; e repete as regras sobre números em algarismos,
+denúncia × fato comprovado e abstenção quando o contexto não sustenta a resposta.
+
+O fluxo antigo de menu de trechos (`hosted_claims`, `_resolve_quote_choices`) continua só para o
+`scripts/avaliar_geracao.py`, que mede a política avaliada sobre as cinco evidências recuperadas.
 
 ## 8. Detalhe: validação das citações
 
-`answer.verified_claims(raw, evidence)` é o gate de geração. Cada claim passa pelas regras abaixo, e as que
+`answer.paragraph_claims` converte a resposta: cada parágrafo vira uma claim, e seus marcadores `[n]` viram as
+referências `{evidence_id: fonte, quote: trecho}`. Parágrafo sem marcador, ou com marcador sem citação, é descartado.
+O tipo da claim vem das fontes citadas: só documento → `fact`; só legislação → `law`; ambos → `analysis`.
+Depois, `answer.verified_claims(raw, fontes)` é o gate de geração. Cada claim passa pelas regras abaixo, e as que
 falham são descartadas, sem tentativa de reparo:
 
 ```mermaid
@@ -341,7 +336,6 @@ sequenceDiagram
     autonumber
     participant R as chat._ask
     participant V as verified_claims
-    participant CX as contextual.py
 
     R->>V: envia claims e evidências
     loop cada claim
@@ -356,9 +350,8 @@ sequenceDiagram
         V->>V: remove duplicatas
     end
     V-->>R: claims aceitas
-    opt pergunta contextual
-        R->>CX: exige claim de análise
-        CX-->>R: se faltar, descarta claims
+    loop cada referência
+        R->>R: resolve chunk, página ou versão congelada
     end
     R->>R: define status do gerador
 ```
@@ -373,9 +366,10 @@ sequenceDiagram
 
 | Regra | Implementação | Protege contra |
 |---|---|---|
-| Evidência existe | `by_id.get(evidence_id)` | Identificador de chunk inventado. |
-| Trecho literal | `quote in source.text` | Citação parafraseada ou fabricada. |
-| Tipo de fonte × `kind` | `types` vs. `kind` | Afirmação de lei sustentada só por documento, e vice-versa. |
+| Fonte existe | `by_id.get(evidence_id)` | Id de fonte inventado ou de outro caso. |
+| Trecho literal | `quote in source.text` (documento inteiro, artigo salvo, trecho da busca ou `quoted_text` congelado) | Citação parafraseada, fabricada ou atribuída à fonte errada. |
+| Tipo de fonte × `kind` | `kind` derivado das fontes citadas | Mantém a regra de tipos já usada pelo gate. |
+| Localização | `chunk_for`: `private_chunk` da versão que contém o trecho (espaços normalizados) | Citação de documento sem `chunk_id`/`page_no`; trecho em página sem chunk derruba o parágrafo. |
 | Números suportados | `_supported_numbers`, `_spelled_numbers` | Penas, prazos e datas inventados. |
 | Culpa conclusiva | `_asserts_conclusive_guilt` | Tratar denúncia como crime comprovado. |
 | Fato racial não comprovado | `_asserts_unproven_racial_event` | Afirmar como fato o que o documento descreve como alegação. |
@@ -393,10 +387,7 @@ sequenceDiagram
     participant CR as crypto.encrypt
     participant DB as PostgreSQL
 
-    opt nenhuma claim válida
-        R->>R: zera evidências, guarda tópicos próximos
-    end
-    R->>R: cria citação por evidência
+    R->>R: cria citação por fonte citada
     R->>R: liga claims às citações
     R->>AN: calcula status final
     AN-->>R: status da resposta
@@ -418,6 +409,11 @@ sequenceDiagram
 | `chat_citation` | `id`, `case_id`, `message_id`, `source_type`, `citation_ciphertext` | Citação inteira (id da citação). |
 | `audit_event` | `id`, `case_id`, `actor_id`, `operation = 'chat.ask'`, `outcome = 'ok'` | — |
 
+Só as fontes citadas viram citação. Documento: `chunk_id`, `document_version_id`, `page_no` e `content_sha256`
+do `private_chunk` onde o trecho está, com `excerpt`/`quoted_text` = texto do chunk. Lei salva:
+`source_version_id` e `content_sha256` da versão salva, `chunk_id = null`. Trecho de busca: a citação do chunk
+público. Citação anterior: cópia da citação congelada original, com novo `id`.
+
 Campos de cada citação (`_citation`): `id`, `chunk_id`, `source_type`, `source_version_id`, `content_sha256`,
 `excerpt`/`quoted_text` (`citable_text()`), `label`, `norm`, `article_ref`, `urn`, `source_url`, `document_id`,
 `document_version_id`, `page_no` e `temporal_status`. Cada claim recebe `supports[{citation_id, quote}]`,
@@ -432,10 +428,10 @@ Campos de cada citação (`_citation`): `id`, `chunk_id`, `source_type`, `source
 | `status` | `generator_status` | Quando | O que a UI mostra |
 |---|---|---|---|
 | `answered` | `validated` | Ao menos uma claim sobreviveu à validação. | Parágrafos com marcadores `[n]`, fontes citadas e o aviso "Texto gerado por IA". |
-| `evidence_only` | `local_only` | Caso confidencial com evidência suficiente. | "Encontrei estes trechos para você conferir", só os excertos. |
-| `evidence_only` | `unconfigured` / `unavailable` | Sem chave ou aprovação de egress, ou falha na chamada ao modelo. | Igual à linha anterior. |
-| `insufficient_basis` | `no_supported_claims` | O modelo respondeu, mas nenhuma claim passou na validação. | "Encontrei fontes, mas não consegui confirmar uma resposta" + fontes próximas. |
-| `insufficient_basis` | qualquer outro | A recuperação não passou no gate de suficiência. | "Não encontrei suporte suficiente" + fontes próximas. |
+| `evidence_only` | `local_only` | Caso confidencial com evidência suficiente (caminho local). | "Encontrei estes trechos para você conferir", só os excertos. |
+| `evidence_only` | `unconfigured` / `unavailable` | Sem chave ou aprovação de egress, ou falha na chamada ao modelo; cai no caminho local. | Igual à linha anterior. |
+| `insufficient_basis` | `no_supported_claims` | O modelo respondeu (ou pediu uma segunda busca), mas nenhum parágrafo passou na validação. | "Encontrei fontes, mas não consegui confirmar uma resposta" + resultados da busca, se houver. |
+| `insufficient_basis` | `local_only` / `unconfigured` / `unavailable` | Caminho local sem cobertura suficiente. | "Não encontrei suporte suficiente" + fontes próximas. |
 
 Os três estados retornam HTTP 200. A abstenção é um resultado válido, não um erro (RF11/RNF02).
 
@@ -445,10 +441,11 @@ Os três estados retornam HTTP 200. A abstenção é um resultado válido, não 
 |---|---|---|
 | Token ausente, inválido ou expirado | `HTTPException(401)` em `current_context` | HTTP 401, antes do stream abrir. |
 | Sem acesso ao caso | `require_case` | `event: error` com 404 (caso invisível) ou 403 (papel insuficiente). A negação é registrada em uma transação separada (`log_case_denial`). |
-| Índice público ausente ou de outro modelo | `RuntimeError` em `retrieve` | `event: error`, 503 com a mensagem. |
+| Índice público ausente ou de outro modelo | `RuntimeError` em `retrieve` (também na busca pedida pelo modelo) | `event: error`, 503 com a mensagem. |
 | Serviço de embeddings fora do ar ou resposta inválida | `httpx.HTTPError` / `ValueError` | `event: error`, 503 "Local retrieval is temporarily unavailable". |
-| Egress não aprovado ou chave ausente | `RuntimeError` em `hosted_claims` | `generator_status = unconfigured` → `evidence_only`. |
-| Erro HTTP do Gemini, JSON inválido, sem candidato | qualquer `Exception` | `generator_status = unavailable` → `evidence_only`. |
+| Egress não aprovado | `NOMOS_HOSTED_EGRESS_APPROVED` ≠ `true` | Sem chamada; `generator_status = unconfigured`, caminho local. |
+| Chave ausente ou provedor desconhecido | `RuntimeError` em `hosted_answer` | `generator_status = unconfigured`, caminho local. |
+| Erro HTTP do Gemini (503 depois das retentativas, 429, timeout), JSON inválido, sem candidato | qualquer `Exception` | `generator_status = unavailable`, caminho local; a UI avisa que o modelo não respondeu. |
 | Caso apagado durante a consulta | `confidential_row is None` | `event: error`, 404. |
 | Stream encerrado sem `result` | `streamQuestion` | Erro "A consulta terminou sem resposta verificável." |
 
@@ -458,7 +455,7 @@ Os três estados retornam HTTP 200. A abstenção é um resultado válido, não 
 |---|---|---|
 | `NOMOS_EMBEDDING_URL` | `http://embeddings:8001` | Endereço do serviço local de embeddings. |
 | `NOMOS_EMBEDDING_TIMEOUT` | `900` s | Timeout das chamadas `/embed`. A primeira pode baixar o modelo. |
-| `NOMOS_COVERAGE_THRESHOLD` | `0.60` | Limiar do gate de recuperação (deve ser calibrado só na partição de calibração). |
+| `NOMOS_COVERAGE_THRESHOLD` | `0.60` | Limiar do gate de recuperação no caminho local (deve ser calibrado só na partição de calibração). |
 | `NOMOS_HOSTED_EGRESS_APPROVED` | `false` | Sem `true`, nenhuma chamada sai para o modelo hospedado. |
 | `NOMOS_LLM_PROVIDER` | `gemini` se houver `GEMINI_API_KEY`, senão `openai` | Escolhe o gerador. |
 | `GEMINI_API_KEY` | — | Chave da API do Gemini. |
@@ -470,6 +467,7 @@ Os três estados retornam HTTP 200. A abstenção é um resultado válido, não 
 
 - **Fase "Verificando citações" nunca aparece.** `WorkspacePage.ask` mapeia qualquer fase diferente de `retrieving` para "Verificando citações", mas `ask_stream` só emite `retrieving`. A UI fica em "Buscando fontes" até o resultado chegar. Para corrigir, `_ask` precisaria emitir uma fase de geração/validação, por exemplo transformando `_ask` em gerador ou passando um callback de progresso.
 - **O SSE ainda não é streaming de verdade.** Todo o `_ask` roda dentro de `events()` e o resultado sai em um único evento. Isso atende à regra de só mostrar o texto depois da validação (I2), mas não informa o progresso real.
-- **Transação aberta durante a chamada externa.** O `FOR SHARE` garante que um caso não vire confidencial no meio da geração, ao custo de manter uma conexão ocupada por até 75 s (timeout do Gemini).
+- **Transação aberta durante a chamada externa.** O `FOR SHARE` garante que um caso não vire confidencial no meio da geração, ao custo de manter uma conexão ocupada por até 2 × 75 s (timeout do Gemini), mais a busca entre as chamadas.
+- **O caso inteiro sai a cada pergunta.** Documentos, leis, notas e histórico vão ao provedor em toda pergunta de caso não confidencial; ver o [ADR-003](adr/003-geracao-hospedada.md).
 - **Validação sem reparo.** Claims inválidas são removidas, não reescritas. Se todas caírem, a resposta vira `insufficient_basis` com `no_supported_claims`.
 - **Vigência.** Toda citação de legislação sai com `temporal_status = texto_consolidado_sem_validacao_de_vigencia`, e a resposta inclui o aviso correspondente. A consulta por data (`as_of`) ainda não faz parte deste fluxo.
