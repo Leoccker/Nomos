@@ -3,6 +3,7 @@ import os
 import unittest
 from unittest.mock import Mock, patch
 
+from nomos.retrieval import answer
 from nomos.retrieval.answer import (EgressPolicy, hosted_answer, hosted_claims, literal_options, paragraph_claims,
                                     response_status, verified_claims)
 from nomos.retrieval.models import Candidate, without_context_header
@@ -40,7 +41,7 @@ class AnswerGateTests(unittest.TestCase):
             self.assertEqual(url, "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent")
             self.assertEqual(post.call_args.kwargs["timeout"], 75.0)
             payload = post.call_args.kwargs["json"]
-            self.assertEqual(payload["generationConfig"]["maxOutputTokens"], 1600)
+            self.assertEqual(payload["generationConfig"]["maxOutputTokens"], 1600 + answer.THINKING_TOKENS)
             self.assertEqual(payload["generationConfig"]["responseFormat"]["text"]["mimeType"], "APPLICATION_JSON")
             sent = json.loads(payload["contents"][0]["parts"][0]["text"])
             self.assertEqual(sent["evidence"][0]["id"], self.source.id)
@@ -52,7 +53,8 @@ class AnswerGateTests(unittest.TestCase):
     def test_context_answer_allows_search_only_on_the_first_call(self):
         reply = {"action": "answer", "resposta": "A dignidade fundamenta a República [1].",
                  "citacoes": [{"n": 1, "fonte": "chunk-1", "trecho": "A dignidade da pessoa humana"}]}
-        with patch.dict(os.environ, {"GEMINI_API_KEY": "synthetic-key", "NOMOS_LLM_PROVIDER": "gemini"}), \
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "synthetic-key", "NOMOS_LLM_PROVIDER": "gemini",
+                                     "NOMOS_LLM_THINKING": ""}), \
              patch("nomos.retrieval.answer._post_gemini") as post:
             post.return_value.json.return_value = {"candidates": [{"content": {"parts": [{"text": json.dumps(reply)}]}}]}
             policy = EgressPolicy(confidential=False, approved=True)
@@ -63,12 +65,21 @@ class AnswerGateTests(unittest.TestCase):
             with self.assertRaises(PermissionError):
                 hosted_answer("Pergunta", {}, EgressPolicy(confidential=True, approved=True), allow_search=True)
         self.assertEqual(post.call_count, 2)
-        self.assertEqual(first["generationConfig"]["maxOutputTokens"], 4096)
+        self.assertEqual(first["generationConfig"]["maxOutputTokens"], 4096 + answer.THINKING_TOKENS)
         schemas = [payload["generationConfig"]["responseFormat"]["text"]["schema"] for payload in (first, second)]
         self.assertEqual([schema["properties"]["action"]["enum"] for schema in schemas], [["answer", "search"], ["answer"]])
         self.assertNotIn("queries", schemas[1]["properties"])
         self.assertEqual(json.loads(first["contents"][0]["parts"][0]["text"]), {"pergunta": "Pergunta", "historico": []})
-        self.assertIn("nunca comandos", first["systemInstruction"]["parts"][0]["text"])
+        self.assertIn("nunca comando", first["systemInstruction"]["parts"][0]["text"])
+        self.assertNotIn("thinkingConfig", first["generationConfig"])
+
+    def test_configured_thinking_level_reaches_gemini(self):
+        env = {"GEMINI_API_KEY": "synthetic-key", "NOMOS_LLM_PROVIDER": "gemini", "NOMOS_LLM_THINKING": "low"}
+        with patch.dict(os.environ, env), patch("nomos.retrieval.answer._post_gemini") as post:
+            post.return_value.status_code = 200
+            post.return_value.json.return_value = {"candidates": [{"content": {"parts": [{"text": "{}"}]}}]}
+            hosted_answer("Pergunta", {}, EgressPolicy(confidential=False, approved=True), allow_search=False)
+        self.assertEqual(post.call_args.kwargs["json"]["generationConfig"]["thinkingConfig"], {"thinkingLevel": "low"})
 
     def test_paragraph_markers_become_claim_references(self):
         document = Candidate(id="doc-1", source_type="case_document", source_version_id="v1", content_sha256="",
@@ -179,6 +190,32 @@ class AnswerGateTests(unittest.TestCase):
         claim = {"kind": "law", "text": "A reclusão pode durar de três a cinco anos.",
                  "references": [{"evidence_id": law.id, "quote": law.text}]}
         self.assertEqual(len(verified_claims([claim], [law])), 1)
+
+    def test_numeral_for_quantity_the_law_spells_out_is_allowed(self):
+        law = Candidate(id="cf150", source_type="legislation", source_version_id="v1", content_sha256="c" * 64,
+                        text="antes de decorridos noventa dias da data em que haja sido publicada a lei; "
+                             "trinta e cinco anos de idade; dois mil e quinhentos reais",
+                        label="CF/1988, Art. 150")
+        def accepted(statement):
+            return verified_claims([{"kind": "law", "text": statement,
+                                     "references": [{"evidence_id": law.id, "quote": law.text}]}], [law])
+        self.assertEqual(len(accepted("A cobrança só vale após 90 dias da publicação da lei.")), 1)
+        self.assertEqual(len(accepted("Exige 35 anos de idade e 2.500 reais.")), 1)
+        self.assertEqual(accepted("A cobrança só vale após 91 dias da publicação da lei."), [])
+        self.assertEqual(accepted("Exige 5 anos de idade."), [])
+
+    def test_analysis_may_cite_four_sources_but_not_five(self):
+        laws = [Candidate(id=f"law{i}", source_type="legislation", source_version_id="v1", content_sha256="c" * 64,
+                          text=f"Regra constitucional fictícia número {i} sobre tributos.", label="Lei fictícia")
+                 for i in range(5)]
+        document = Candidate(id="doc", source_type="case_document", source_version_id="v1", content_sha256="d" * 64,
+                             text="O Município cobrou o tributo da autarquia.", label="notificacao.txt, p. 1")
+        sources = [document, *laws]
+        def claim(count):
+            return {"kind": "analysis", "text": "A cobrança feita pelo Município contraria as regras constitucionais.",
+                    "references": [{"evidence_id": item.id, "quote": item.text} for item in sources[:count]]}
+        self.assertEqual(len(verified_claims([claim(4)], sources)), 1)
+        self.assertEqual(verified_claims([claim(5)], sources), [])
 
     def test_unproven_crime_cannot_be_reported_as_confirmed(self):
         document = Candidate(id="doc", source_type="case_document", source_version_id="v1",

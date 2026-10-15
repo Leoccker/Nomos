@@ -1,6 +1,16 @@
+# Deterministic embeddings for integration tests only; never use these vectors for quality claims.
 services:
   embeddings:
     build:
       context: ./backend
       target: base
     command: ["uvicorn", "nomos.retrieval.fake_embeddings:app", "--host", "0.0.0.0", "--port", "8001"]
+  api:
+    environment:
+      NOMOS_EMBEDDING_URL: http://embeddings:8001
+  ingest:
+    environment:
+      NOMOS_EMBEDDING_URL: http://embeddings:8001
+  index-public:
+    environment:
+      NOMOS_EMBEDDING_URL: http://embeddings:8001

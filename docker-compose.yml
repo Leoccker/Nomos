@@ -44,11 +44,11 @@ services:
       NOMOS_DATA_KEY: ${NOMOS_DATA_KEY:?Set NOMOS_DATA_KEY in .env}
       NOMOS_BLOB_ROOT: /app/private_blobs
       NOMOS_LEDGER_PATH: /app/deletion_ledger/deletions.log
-      NOMOS_EMBEDDING_URL: http://embeddings:8001
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       NOMOS_LLM_PROVIDER: ${NOMOS_LLM_PROVIDER:-}
       NOMOS_LLM_MODEL: ${NOMOS_LLM_MODEL:-}
+      NOMOS_LLM_THINKING: ${NOMOS_LLM_THINKING:-}
       NOMOS_HOSTED_EGRESS_APPROVED: ${NOMOS_HOSTED_EGRESS_APPROVED:-false}
       NOMOS_COVERAGE_THRESHOLD: ${NOMOS_COVERAGE_THRESHOLD:-0.60}
       NOMOS_RRF_K: ${NOMOS_RRF_K:-60}
@@ -113,22 +113,11 @@ services:
       reconcile:
         condition: service_completed_successfully
 
-  embeddings:
-    profiles: ["semantic"]
-    build:
-      context: ./backend
-      target: embeddings
-    environment:
-      HF_HOME: /models
-      NOMOS_EMBEDDING_REVISION: ${NOMOS_EMBEDDING_REVISION:-main}
-    volumes:
-      - embedding_cache:/models
-
   reranker:
     profiles: ["reranker"]
     build:
       context: ./backend
-      target: embeddings
+      target: models
     mem_limit: 6g
     cpus: 4
     environment:
@@ -146,13 +135,12 @@ services:
       target: base
     environment:
       DATABASE_URL: postgresql+psycopg://nomos_admin:${NOMOS_DB_PASSWORD:?Set NOMOS_DB_PASSWORD in .env}@db:5432/nomos
-      NOMOS_EMBEDDING_URL: http://embeddings:8001
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      NOMOS_HOSTED_EGRESS_APPROVED: ${NOMOS_HOSTED_EGRESS_APPROVED:-false}
     command: ["python", "-m", "nomos.retrieval.index_corpus"]
     depends_on:
       migrate:
         condition: service_completed_successfully
-      embeddings:
-        condition: service_started
 
   frontend:
     build: ./frontend

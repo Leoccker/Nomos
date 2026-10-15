@@ -32,3 +32,22 @@ Em 25/09/2026, repetimos as seis buscas com E5 e índice aquecido: recall@8 **6/
 O Gemini recuperou termos doutrinários ausentes do texto constitucional que o E5 não encontrou: "cláusulas pétreas" (2º), "imunidade recíproca" (1º), "direito processual" (1º contra 10º). O resultado final não mudou porque o gargalo passou a estar depois da busca vetorial. Primeiro, o RRF rebaixa acertos que só a lista vetorial encontrou: imunidade recíproca caiu de 1º para 6º. Segundo, o limiar de cobertura lexical bloqueia evidência correta quando a pergunta usa palavras ausentes do texto, e ainda oscila conforme os três primeiros resultados mudam. Com o Gemini, duas perguntas passaram a ser bloqueadas e duas deixaram de ser. "Anterioridade nonagesimal" falhou com os dois modelos. Amostra pequena, perguntas e alvos definidos pelo próprio projeto: diagnóstico, não estimativa de qualidade.
 
 **Próximos passos:** antes de trocar o modelo, revisar a fusão (peso da lista vetorial, remoção da FTS conjuntiva, que retornou resultados em 1 de 18 perguntas) e o portão de suficiência (considerar a proximidade vetorial calibrada, não só a sobreposição lexical). Em seguida, repetir a comparação no conjunto de desenvolvimento ampliado, junto com um modelo local maior (BGE-M3 ou E5 grande).
+
+## Revisão de 15/10/2026 — somente `gemini-embedding-2`
+
+**Decisão:** o E5 local foi removido. Toda busca vetorial usa o `gemini-embedding-2` (768 dimensões, tarefas `RETRIEVAL_DOCUMENT`/`RETRIEVAL_QUERY`, vetores normalizados), **inclusive nos casos confidenciais**. A geração continua bloqueada no modo confidencial pela `EgressPolicy` (ADR-003): esses casos recebem só trechos (`evidence_only`) ou abstenção. A decisão foi do autor do projeto, com plano pago da Gemini API, para simplificar a operação (sem serviço de embeddings em CPU) e usar o modelo com melhor recuperação medida.
+
+**Isso substitui a regra de 02/10** de que casos confidenciais seriam exclusivamente locais. Agora, perguntas e trechos de documentos de **todos** os casos são enviados ao Google para gerar vetores, e a implantação precisa de `GEMINI_API_KEY` e `NOMOS_HOSTED_EGRESS_APPROVED=true` para indexar ou buscar. A interface avisa isso na criação do caso. Clientes, contratos ou políticas que proíbam qualquer processamento externo deixam de ser atendidos pelo modo confidencial.
+
+**Medição de 15/10/2026** com `scripts/comparar_embeddings.py` (as mesmas 18 perguntas exploratórias, mesma FTS, RRF e portão):
+
+| Medida (18 perguntas) | E5 pequeno | `gemini-embedding-001` | `gemini-embedding-2` |
+|---|---|---|---|
+| Dispositivo esperado em 1º na busca vetorial | 9 | 12 | **15** |
+| Dispositivo esperado no top 5 da busca vetorial | 12 | 15 | **17** |
+| Top 5 após RRF, com o trecho no menu do gerador | 13 | **15** | 14 |
+| Evidência chega ao gerador (portão atual) | 12 | **14** | 13 |
+
+O `gemini-embedding-2` é o melhor na busca vetorial; na etapa final as diferenças entre os modelos hospedados são de uma pergunta, dentro do ruído de uma amostra tão pequena. Os limiares do portão por reranker não dependem do modelo de embedding, mas foram calibrados com candidatos do E5; recalibrar com o conjunto ampliado continua pendente.
+
+**Consequências técnicas.** A migração `0012_hosted_embeddings` fixa as colunas em `vector(768)` e apaga os vetores E5 (as citações guardam o texto citado e a versão da fonte, e continuam legíveis). Rode `index-public` depois de migrar. Os vetores dos documentos de caso são gerados na primeira busca do caso. Sem modelo local de reserva, uma falha do Google (HTTP 429/5xx após duas novas tentativas) faz a busca falhar com HTTP 503. Os testes de integração e a CI usam o adaptador determinístico de `docker-compose.test-embeddings.yml`, apontado por `NOMOS_EMBEDDING_URL`, e não chamam o Google.

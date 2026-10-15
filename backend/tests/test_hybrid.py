@@ -1,14 +1,15 @@
-from contextlib import contextmanager
-from types import SimpleNamespace
-from contextlib import redirect_stdout
+from contextlib import contextmanager, redirect_stdout
 from io import StringIO
+import os
 from pathlib import Path
 import sys
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 from uuid import UUID
 
 from nomos.ingestion.constitution import CF_URN
+from nomos.retrieval import embedding_client
 from nomos.retrieval.embedding_client import Embeddings
 from nomos.retrieval.hybrid import retrieve
 from nomos.retrieval.ranking import RetrievalConfig
@@ -124,6 +125,41 @@ class PublicRetrievalTests(unittest.TestCase):
                      config=RetrievalConfig(reranker_enabled=True))
         reranker.assert_not_called()
         embedding.assert_not_called()
+
+
+class GeminiEmbeddingTests(unittest.TestCase):
+    class Client:
+        sent = []
+
+        def __init__(self, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def post(self, url, *, headers, json):
+            self.sent.append(json)
+            values = [[3.0, 4.0] + [0.0] * (embedding_client.DIMENSION - 2)] * len(json["requests"])
+            return SimpleNamespace(status_code=200, raise_for_status=lambda: None,
+                                   json=lambda: {"embeddings": [{"values": value} for value in values]})
+
+    def test_request_uses_task_type_and_returns_unit_vectors(self):
+        env = {"GEMINI_API_KEY": "test", "NOMOS_HOSTED_EGRESS_APPROVED": "true", "NOMOS_EMBEDDING_URL": ""}
+        with patch.dict(os.environ, env), patch.object(embedding_client.httpx, "Client", self.Client):
+            result = embedding_client.embed(["a", "b"], kind="query")
+        self.assertEqual({item["taskType"] for item in self.Client.sent[-1]["requests"]}, {"RETRIEVAL_QUERY"})
+        self.assertEqual(result.vectors[0][:2], [0.6, 0.8])
+        self.assertEqual((result.model, result.revision), ("gemini-embedding-2", "768d"))
+
+    def test_text_never_leaves_without_egress_approval(self):
+        env = {"GEMINI_API_KEY": "test", "NOMOS_HOSTED_EGRESS_APPROVED": "false", "NOMOS_EMBEDDING_URL": ""}
+        with patch.dict(os.environ, env), patch.object(embedding_client.httpx, "Client") as client, \
+             self.assertRaises(RuntimeError):
+            embedding_client.embed(["a"])
+        client.assert_not_called()
 
 
 class ComparisonOrderingTests(unittest.TestCase):

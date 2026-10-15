@@ -29,7 +29,7 @@ jobs:
       - run: ./scripts/smoke.sh
       - run: docker compose build admin
       - run: python scripts/smoke_stage23.py --project nomos-ci
-      - run: docker compose -f docker-compose.yml -f docker-compose.test-embeddings.yml up -d --build embeddings
+      - run: docker compose -f docker-compose.yml -f docker-compose.test-embeddings.yml up -d --build embeddings api
       - run: docker compose -f docker-compose.yml -f docker-compose.test-embeddings.yml run --rm --entrypoint python ingest -m nomos.retrieval.index_corpus
       - run: python scripts/smoke_stage45.py --project nomos-ci
       - run: python scripts/smoke_stage6.py --project nomos-ci --disposable

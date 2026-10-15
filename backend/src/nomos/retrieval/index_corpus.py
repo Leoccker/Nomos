@@ -8,7 +8,7 @@ from sqlalchemy import create_engine, text
 
 from nomos.ingestion.constitution import ADCT_URN, CF_URN
 from nomos.retrieval.chunking import CHUNKER_VERSION, split_text
-from nomos.retrieval.embedding_client import embed
+from nomos.retrieval.embedding_client import DIMENSION, embed
 from nomos.retrieval.hybrid import _vector
 
 
@@ -42,16 +42,24 @@ def main() -> None:
             {"hash": next(iter(hashes)), "model": first.model, "revision": first.revision,
              "chunker": CHUNKER_VERSION}).one_or_none()
         if existing and existing.active:
-            print(f"Index already active: {existing.id} ({len(chunks)} chunks expected)")
-            return
+            current = conn.execute(text("""SELECT count(*) FROM public_chunk pc
+                JOIN provision_version pv ON pv.id=pc.provision_version_id
+                JOIN norm_snapshot ns ON ns.id=pv.snapshot_id AND ns.active
+                WHERE pc.index_id=:id"""), {"id": existing.id}).scalar_one()
+            if current == len(chunks):
+                print(f"Index already active: {existing.id} ({len(chunks)} chunks expected)")
+                return
+            # shortcut: a re-ingest with a new parser keeps the source hash, so the active index is rebuilt in
+            # place and CF/ADCT search misses until it ends; add parser_version to the index identity to build a shadow.
+            print(f"Active index {existing.id} points at an inactive snapshot ({current}/{len(chunks)}); rebuilding")
         index_id = existing.id if existing else uuid4()
         if existing:
             conn.execute(text("DELETE FROM public_chunk WHERE index_id=:id"), {"id": index_id})
         else:
             conn.execute(text("""INSERT INTO retrieval_index(id,source_sha256,embedding_model,
-                embedding_revision,chunker_version,dimension) VALUES(:id,:hash,:model,:revision,:chunker,384)"""),
+                embedding_revision,chunker_version,dimension) VALUES(:id,:hash,:model,:revision,:chunker,:dimension)"""),
                 {"id": index_id, "hash": next(iter(hashes)), "model": first.model,
-                "revision": first.revision, "chunker": CHUNKER_VERSION})
+                "revision": first.revision, "chunker": CHUNKER_VERSION, "dimension": DIMENSION})
     for start in range(0, len(chunks), 16):
         batch = chunks[start:start + 16]
         encoded = first if start == 0 else embed([value for _, _, value in batch])
