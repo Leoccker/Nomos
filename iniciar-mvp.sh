@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Sobe o Nomos, importa CF/ADCT, ativa o índice E5 e cria a primeira conta.
+# Sobe o Nomos, importa CF/ADCT, ativa o índice gemini-embedding-2 e cria a primeira conta.
 set -Eeuo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")"
@@ -45,7 +45,7 @@ docker info >/dev/null 2>&1 || die 'O daemon Docker não está acessível. Inici
 
 if [[ "$action" == stop ]]; then
   # Inclui o reranker mesmo que o .env o tenha desligado depois de iniciá-lo.
-  docker compose --profile semantic --profile reranker down
+  docker compose --profile reranker down
   echo 'Nomos parado. Os volumes de dados foram preservados.'
   exit 0
 fi
@@ -94,16 +94,19 @@ if len(data_key) != 32:
     raise SystemExit('NOMOS_DATA_KEY deve codificar exatamente 32 bytes.')
 if len({values[key] for key in keys}) != len(keys):
     raise SystemExit('Use uma senha diferente para cada papel do banco no .env.')
+# A busca usa gemini-embedding-2 em todos os casos: sem chave e envio aprovado não há índice.
+if not values.get('GEMINI_API_KEY') or values.get('NOMOS_HOSTED_EGRESS_APPROVED') != 'true':
+    raise SystemExit('Defina GEMINI_API_KEY e NOMOS_HOSTED_EGRESS_APPROVED=true no .env (veja ADR-002).')
 PY
 
-profiles=(--profile semantic)
+profiles=()
 reranker=false
 if grep -qiE '^[[:space:]]*NOMOS_RERANKER_ENABLED[[:space:]]*=[[:space:]]*"?true"?[[:space:]]*$' .env; then
   reranker=true
   profiles+=(--profile reranker)
 fi
 
-echo 'Iniciando banco, API, worker, modelo local e interface...'
+echo 'Iniciando banco, API, worker e interface...'
 docker compose "${profiles[@]}" up -d --build
 
 echo 'Aguardando a API...'
@@ -119,16 +122,6 @@ PY
   sleep 1
 done
 [[ "$api_ready" == true ]] || die 'A API não ficou pronta. Confira: docker compose logs api db migrate reconcile'
-
-echo 'Aguardando o serviço de embeddings...'
-embeddings_ready=false
-for _ in {1..60}; do
-  if docker compose --profile semantic exec -T embeddings python -c \
-    'import urllib.request; urllib.request.urlopen("http://127.0.0.1:8001/health/live", timeout=2)' \
-    >/dev/null 2>&1; then embeddings_ready=true; break; fi
-  sleep 1
-done
-[[ "$embeddings_ready" == true ]] || die 'O serviço de embeddings não ficou pronto. Confira: docker compose logs embeddings'
 
 if [[ "$reranker" == true ]]; then
   echo 'Aguardando o reranker local...'
@@ -151,8 +144,8 @@ fi
 echo 'Importando a Constituição e o ADCT...'
 docker compose run -T --rm ingest
 
-echo 'Indexando com E5 e pgvector; na primeira execução o modelo será baixado...'
-docker compose --profile semantic run -T --rm index-public
+echo 'Indexando com gemini-embedding-2 e pgvector...'
+docker compose run -T --rm index-public
 
 docker compose --progress plain build admin
 account_state=$(docker compose run -T --rm --entrypoint python admin -c '

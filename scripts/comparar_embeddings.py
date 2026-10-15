@@ -5,6 +5,9 @@ comparison, each with the provision expected to answer it. Only the public corpu
 is embedded by the hosted model. Gemini vectors are cached outside the database in
 scripts/.cache/; FTS lists and RRF repeat nomos.retrieval.hybrid.retrieve.
 
+Since 2026-10-15 the runtime embed() is gemini-embedding-2 (ADR-002), so the column labelled
+"E5" reports the runtime model; the E5 numbers recorded in the ADR predate that change.
+
 Run inside the api image so it reaches the database and the local embedding service:
   docker compose run --rm --no-deps -T -v "$PWD/scripts:/work" api python /work/comparar_embeddings.py
 """

@@ -14,8 +14,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends tesseract-ocr t
     && rm -rf /var/lib/apt/lists/*
 CMD ["python", "-m", "nomos.documents.worker"]
 
-FROM base AS embeddings
+FROM base AS models
 RUN pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu \
     && pip install --no-cache-dir 'sentence-transformers>=5.1,<6'
 ENV HF_HOME=/models
-CMD ["uvicorn", "nomos.retrieval.embedding_service:app", "--host", "0.0.0.0", "--port", "8001"]

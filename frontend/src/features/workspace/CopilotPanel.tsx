@@ -151,7 +151,7 @@ export function CopilotPanel(props: Props) {
         </p>
       </div>
       {error && <div className="border-t border-red-bg px-[15px] py-2 text-12 text-red" role="alert">{error}</div>}
-      {selected?.is_confidential && <div className="flex-none bg-navy px-4 py-2 text-12 font-bold text-white"><span aria-hidden="true">🔒</span> Confidencial · só evidências locais</div>}
+      {selected?.is_confidential && <div className="flex-none bg-navy px-4 py-2 text-12 font-bold text-white"><span aria-hidden="true">🔒</span> Confidencial · só trechos, sem resposta gerada por IA</div>}
       {selected && <AskForm caseId={selected.id} mode={mode} busy={busy} onAsk={props.onAsk} />}
     </aside>
   </>

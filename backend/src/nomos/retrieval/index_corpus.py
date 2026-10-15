@@ -8,7 +8,7 @@ from sqlalchemy import create_engine, text
 
 from nomos.ingestion.constitution import ADCT_URN, CF_URN
 from nomos.retrieval.chunking import CHUNKER_VERSION, split_text
-from nomos.retrieval.embedding_client import embed
+from nomos.retrieval.embedding_client import DIMENSION, embed
 from nomos.retrieval.hybrid import _vector
 
 
@@ -49,9 +49,9 @@ def main() -> None:
             conn.execute(text("DELETE FROM public_chunk WHERE index_id=:id"), {"id": index_id})
         else:
             conn.execute(text("""INSERT INTO retrieval_index(id,source_sha256,embedding_model,
-                embedding_revision,chunker_version,dimension) VALUES(:id,:hash,:model,:revision,:chunker,384)"""),
+                embedding_revision,chunker_version,dimension) VALUES(:id,:hash,:model,:revision,:chunker,:dimension)"""),
                 {"id": index_id, "hash": next(iter(hashes)), "model": first.model,
-                "revision": first.revision, "chunker": CHUNKER_VERSION})
+                "revision": first.revision, "chunker": CHUNKER_VERSION, "dimension": DIMENSION})
     for start in range(0, len(chunks), 16):
         batch = chunks[start:start + 16]
         encoded = first if start == 0 else embed([value for _, _, value in batch])

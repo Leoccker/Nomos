@@ -22,5 +22,8 @@ export function NewCaseForm({ busy, onCreate, onCancel }: Props) {
       <button className={`${button} bg-navy text-white`} type="submit" disabled={busy}>Criar caso</button>
       {onCancel && <button className={`${button} bg-track text-muted`} type="button" onClick={onCancel}>Cancelar</button>}
     </div>
+    <p className="mt-2.5 text-12 leading-[1.5] text-muted">{confidential
+      ? 'Confidencial: perguntas e documentos vão ao Google só para a busca; a IA não gera respostas, o copiloto mostra apenas trechos encontrados.'
+      : 'Normal: perguntas e documentos são enviados ao Google (Gemini) para busca e geração das respostas.'}</p>
   </form>
 }

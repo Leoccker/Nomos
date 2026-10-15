@@ -105,7 +105,7 @@ Validar o suporte de cada afirmação pelas passagens recuperadas. Identificador
 
 Aplicar autorização por usuário/caso antes da recuperação e em toda expansão de contexto, remissão, prévia e exportação. Repetir testes entre usuários e entre dois casos do mesmo usuário ao alterar extratores, índices ou caches. Novos jobs devem revalidar o caso antes de publicar; excluir o caso remove também novos chunks, vetores, arquivos temporários e caches. Restaurações de backup reaplicam as exclusões antes de liberar acesso.
 
-Embeddings de casos confidenciais continuam locais; nos demais casos, seguem a política revista no [ADR-002](adr/002-embeddings-mvp.md). O modo confidencial retorna `evidence_only` quando há base ou `insufficient_basis` quando não há, sem geração externa. Textos recuperados são dados não confiáveis: testar documentos e decisões com instruções maliciosas, mantendo a validação de evidências e a política de egresso. Logs de revisão e operação devem registrar metadados necessários sem copiar conteúdo privado.
+Desde 15/10/2026, todos os casos, inclusive os confidenciais, geram embeddings com o `gemini-embedding-2` ([ADR-002](adr/002-embeddings-mvp.md)). O modo confidencial retorna `evidence_only` quando há base ou `insufficient_basis` quando não há, sem geração externa. Textos recuperados são dados não confiáveis: testar documentos e decisões com instruções maliciosas, mantendo a validação de evidências e a política de egresso. Logs de revisão e operação devem registrar metadados necessários sem copiar conteúdo privado.
 
 ### Medição e funcionalidades dependentes do corpus — ensaios B/D/G/H
 
