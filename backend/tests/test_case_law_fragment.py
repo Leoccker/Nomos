@@ -1,4 +1,4 @@
-"""Adding a constitution fragment to a case appends that line of the official text to the law note."""
+"""Linking from the constitution page: fragment lines appended to the law note, client names in the case list."""
 import base64
 from contextlib import nullcontext
 import os
@@ -11,8 +11,10 @@ os.environ.setdefault("NOMOS_DATA_KEY", base64.b64encode(b"k" * 32).decode())
 
 from fastapi import HTTPException
 
+import nomos.api.cases as cases
 import nomos.api.laws as laws
 from nomos.security.context import RequestContext
+from nomos.security.crypto import encrypt
 
 TEXT = "Art. 5º Todos são iguais.\n\nI - homens e mulheres são iguais;\nII - ninguém será obrigado."
 
@@ -69,6 +71,18 @@ class AddLawTests(unittest.TestCase):
         with self.assertRaises(HTTPException) as raised:
             self._add(1, note="x" * 1990)
         self.assertEqual(raised.exception.status_code, 422)
+
+
+class ClientNameTests(unittest.TestCase):
+    def test_reads_client_name_from_profile(self):
+        case_id = uuid4()
+        sealed = encrypt(b'{"client_name": "Maria"}', cases._profile_context(case_id))
+        self.assertEqual(cases._client_name(case_id, sealed), "Maria")
+
+    def test_missing_or_unreadable_profile_gives_empty_name(self):
+        self.assertEqual(cases._client_name(uuid4(), None), "")
+        sealed = encrypt(b'{"client_name": "Maria"}', cases._profile_context(uuid4()))
+        self.assertEqual(cases._client_name(uuid4(), sealed), "")
 
 
 if __name__ == "__main__":

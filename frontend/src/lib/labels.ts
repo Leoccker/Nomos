@@ -1,6 +1,7 @@
 import type { Article, Message, Norm } from './types'
 
 export const normLabel: Record<Norm, string> = { cf: 'Constituição Federal', adct: 'ADCT' }
+export const normShort: Record<Norm, string> = { cf: 'CF/1988', adct: 'ADCT' }
 export const answerLabel: Record<Message['status'], string> = { answered: 'Fundamentada', evidence_only: 'Somente evidências', insufficient_basis: 'Base insuficiente' }
 export const statusLabel: Record<string, string> = { queued: 'Na fila', processing: 'Processando', ready: 'Pronto', partial: 'Parcial', failed: 'Falhou', cancelled: 'Cancelado' }
 export const scopeLabel: Record<string, string> = { all: 'todas as fontes', public: 'Constituição e ADCT', case: 'documentos do caso' }

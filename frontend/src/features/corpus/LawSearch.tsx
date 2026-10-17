@@ -1,5 +1,5 @@
 import type { FormEvent } from 'react'
-import { normLabel } from '../../lib/labels'
+import { normLabel, normShort } from '../../lib/labels'
 import type { Article, Norm } from '../../lib/types'
 
 type Props = {
@@ -14,9 +14,8 @@ type Props = {
 }
 
 export function LawSearch({ norm, query, validation, results, searching, onQuery, onSubmit, onShowResults }: Props) {
-  const short = norm === 'cf' ? 'CF/1988' : 'ADCT'
   return <form onSubmit={onSubmit} role="search">
-    <label className="mb-[7px] block text-12 font-semibold" htmlFor="law-query">Buscar no texto integral de {short}</label>
+    <label className="mb-[7px] block text-12 font-semibold" htmlFor="law-query">Buscar no texto integral de {normShort[norm]}</label>
     <div className="flex min-h-[42px] max-w-[520px] items-center overflow-hidden rounded-md border border-border-strong bg-surface focus-within:outline-3 focus-within:outline-offset-2 focus-within:outline-navy-2 max-tablet:min-h-11">
       <span className="pr-2.5 pl-[13px] text-20 leading-none text-muted" aria-hidden="true">⌕</span>
       <input

@@ -3,6 +3,7 @@
 import json
 from uuid import UUID, uuid4
 
+from cryptography.exceptions import InvalidTag
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import text
@@ -37,6 +38,14 @@ def _profile_context(case_id: UUID) -> bytes:
     return f"case_profile:{case_id}".encode()
 
 
+def _client_name(case_id: UUID, ciphertext: bytes | None) -> str:
+    # One unreadable profile must not break the whole case list.
+    try:
+        return json.loads(decrypt(ciphertext, _profile_context(case_id))).get("client_name", "") if ciphertext else ""
+    except (InvalidTag, ValueError):
+        return ""
+
+
 class NewMember(BaseModel):
     email: EmailStr
     role: str = Field(pattern="^(editor|viewer)$")
@@ -54,8 +63,7 @@ def list_cases(with_client: bool = False, context: RequestContext = Depends(curr
         ciphertext = case.pop("profile_ciphertext")
         if with_client:
             # Not audited per case: the user chose a quiet audit log over a profile.read event per listed case.
-            stored = json.loads(decrypt(ciphertext, _profile_context(case["id"]))) if ciphertext else {}
-            case["client_name"] = stored.get("client_name", "")
+            case["client_name"] = _client_name(case["id"], ciphertext)
     return cases
 
 
