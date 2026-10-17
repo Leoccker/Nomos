@@ -4,10 +4,10 @@ import { ErrorCard } from '../../components/ErrorCard'
 import { SkipLink } from '../../components/SkipLink'
 import { useEscape, useTitle } from '../../hooks/a11y'
 import { json, mediaType, request, streamQuestion } from '../../lib/api'
-import { goLaws } from '../../hooks/useHash'
+import { goLaws, goProfile } from '../../hooks/useHash'
 import { lawKey } from '../../lib/citations'
 import { answerLabel, normLabel, statusLabel } from '../../lib/labels'
-import type { AuditEvent, Case, CaseDocument, ChatMode, Citation, CaseLaw, DocumentDetail, Reader, Vote } from '../../lib/types'
+import type { AuditEvent, Case, CaseDocument, CaseSection, ChatMode, Citation, CaseLaw, DocumentDetail, Reader, Vote } from '../../lib/types'
 import type { Question } from './AskForm'
 import { AuditDialog } from './AuditDialog'
 import { CaseHeader } from './CaseHeader'
@@ -16,10 +16,11 @@ import { CopilotPanel } from './CopilotPanel'
 import { DocumentsPanel } from './DocumentsPanel'
 import { LawsPanel } from './LawsPanel'
 import { NewCaseForm } from './NewCaseForm'
+import { ProfilePanel } from './ProfilePanel'
 import { SourceReader } from './SourceReader'
 import { useCaseData } from './useCaseData'
 
-type Props = { token: string; caseId: string | null; section: 'documentos' | 'leis'; onSelectCase: (id: string) => void; onCorpus: () => void; onLogout: () => void }
+type Props = { token: string; caseId: string | null; section: CaseSection; onSelectCase: (id: string) => void; onCorpus: () => void; onLogout: () => void }
 type LegislationText = { text: string; source_version_id: number; content_sha256: string; source_url: string }
 type VersionText = { text: string | null; version_no: number; processing_status: string; pages: { page_no: number; warning: string | null }[] }
 
@@ -38,7 +39,7 @@ export function WorkspacePage({ token, caseId: requestedId, section, onSelectCas
   const [caseMenu, setCaseMenu] = useState(false)
   const [showNewCase, setShowNewCase] = useState(false)
   const [chatOpen, setChatOpen] = useState(false)
-  const [mobileView, setMobileView] = useState<'chat' | 'documents'>(section === 'leis' ? 'documents' : 'chat')
+  const [mobileView, setMobileView] = useState<'chat' | 'documents'>(section !== 'documentos' ? 'documents' : 'chat')
   const copilot = useRef<HTMLElement>(null)
   const opener = useRef<HTMLElement | null>(null)
   useTitle(`${selected?.title ?? 'Meus casos'} · Nomos`)
@@ -238,6 +239,7 @@ export function WorkspacePage({ token, caseId: requestedId, section, onSelectCas
         section={section}
         onDocuments={() => { setMobileView('documents'); if (caseId) onSelectCase(caseId) }}
         onLaws={() => { setMobileView('documents'); if (caseId) goLaws(caseId) }}
+        onProfile={() => { setMobileView('documents'); if (caseId) goProfile(caseId) }}
         onChat={() => { remember(); setChatOpen(true); setMobileView('chat') }}
       />
       {error && <ErrorCard className="mx-[clamp(20px,2.5vw,36px)] mt-3.5" title="Não foi possível concluir." message={error} action="Fechar" onAction={() => setError('')} />}
@@ -246,7 +248,9 @@ export function WorkspacePage({ token, caseId: requestedId, section, onSelectCas
         {!selected
           ? <EmptyState icon="◇" title="Nenhum caso selecionado">Crie um caso para enviar documentos e consultar fontes.</EmptyState>
           : <>
-            {section === 'leis'
+            {section === 'perfil'
+              ? <ProfilePanel key={selected.id} token={token} caseId={selected.id} canEdit={selected.is_owner} onError={setError} />
+              : section === 'leis'
               ? <LawsPanel laws={laws} onOpen={openLaw} onRemove={removeLaw} onOpenCurrent={openCurrentLaw} onSaveNote={saveNote} onAdd={article => saveLaw(article.source_version_id, `${normLabel[article.norm]} · Art. ${article.article_ref}`)} />
               : <DocumentsPanel documents={documents} uploading={busy === 'upload'} onUpload={upload} onOpen={openDocument} />}
             {reader && <SourceReader reader={reader} onClose={dismissReader} />}
