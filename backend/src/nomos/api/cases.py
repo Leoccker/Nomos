@@ -45,7 +45,7 @@ class NewMember(BaseModel):
 @router.get("")
 def list_cases(context: RequestContext = Depends(current_context)) -> list[dict]:
     with transaction(context=context) as conn:
-        rows = conn.execute(text("SELECT id,title,is_confidential,owner_id=:user AS is_owner,created_at,updated_at FROM legal_case ORDER BY updated_at DESC"),
+        rows = conn.execute(text("SELECT id,number,title,is_confidential,owner_id=:user AS is_owner,created_at,updated_at FROM legal_case ORDER BY updated_at DESC"),
                             {"user": context.user_id})
         return [dict(row) for row in rows.mappings()]
 
@@ -61,8 +61,10 @@ def create_case(payload: NewCase, context: RequestContext = Depends(current_cont
                       "conf": payload.is_confidential})
         conn.execute(text("INSERT INTO case_member(case_id,user_id,role) VALUES(:id,:user,'owner')"),
                      {"id": case_id, "user": context.user_id})
+        # Read after the membership exists: RETURNING on the insert would fail the SELECT policy.
+        number = conn.execute(text("SELECT number FROM legal_case WHERE id=:id"), {"id": case_id}).scalar_one()
         audit(conn, context, case_id, "case.create")
-    return {"id": case_id, "title": payload.title.strip(), "is_confidential": payload.is_confidential,
+    return {"id": case_id, "number": number, "title": payload.title.strip(), "is_confidential": payload.is_confidential,
             "is_owner": True}
 
 
@@ -71,7 +73,7 @@ def get_case(case_id: UUID, context: RequestContext = Depends(current_context)) 
     with transaction(context=context, case_id=case_id) as conn:
         require_case(conn, case_id)
         audit(conn, context, case_id, "case.read")
-        row = conn.execute(text("SELECT id,title,is_confidential,owner_id=:user AS is_owner,created_at,updated_at FROM legal_case WHERE id=:id"),
+        row = conn.execute(text("SELECT id,number,title,is_confidential,owner_id=:user AS is_owner,created_at,updated_at FROM legal_case WHERE id=:id"),
                            {"id": case_id, "user": context.user_id}).mappings().one()
         return dict(row)
 
@@ -86,7 +88,7 @@ def update_case(case_id: UUID, payload: CaseChanges, context: RequestContext = D
         require_case(conn, case_id, "owner")
         row = conn.execute(text("""UPDATE legal_case SET title=COALESCE(:title,title),
             is_confidential=COALESCE(:conf,is_confidential),updated_at=now()
-            WHERE id=:id RETURNING id,title,is_confidential,updated_at"""),
+            WHERE id=:id RETURNING id,number,title,is_confidential,updated_at"""),
                            {"id": case_id, "title": payload.title.strip() if payload.title else None,
                             "conf": payload.is_confidential}).mappings().one()
         audit(conn, context, case_id, "case.update")

@@ -12,7 +12,7 @@ export function ConfidentialBadge({ confidential }: { confidential: boolean }) {
 
 export function CaseHeader({ selected, auditBusy, section, onAudit, onDocuments, onLaws, onProfile, onChat }: Props) {
   return <header className="flex-none px-[clamp(20px,2.5vw,36px)] pt-6 max-mobile:px-[17px] max-mobile:pt-[17px]">
-    <span className="mb-3 block truncate text-12 text-muted">Casos / {selected?.title || 'Novo caso'}</span>
+    <span className="mb-3 block truncate text-12 text-muted">Casos / {selected ? `nº ${selected.number} · ${selected.title}` : 'Novo caso'}</span>
     <div className="flex items-center justify-between gap-3.5 max-mobile:items-start">
       <div className="flex min-w-0 flex-wrap items-center gap-3 max-mobile:gap-2">
         <h1 className="text-20 leading-[1.3] wrap-anywhere text-navy-dark">{selected?.title || 'Meus casos'}</h1>
