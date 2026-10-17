@@ -7,21 +7,25 @@ import { useTitle } from '../../hooks/a11y'
 import { goArticle } from '../../hooks/useHash'
 import { normLabel } from '../../lib/labels'
 import type { Article, Norm } from '../../lib/types'
+import { AddToCaseDialog } from './AddToCaseDialog'
 import { ArticleOutline } from './ArticleOutline'
 import { ArticleEmpty, ArticleView } from './ArticleView'
 import { CorpusSidebar } from './CorpusSidebar'
 import { LawSearch } from './LawSearch'
 import { useCorpus } from './useCorpus'
 
-type Props = { norm: Norm; selectedRef: string; onWorkspace: () => void; onLogout: () => void }
+type Props = { token: string; norm: Norm; selectedRef: string; onWorkspace: () => void; onLogout: () => void }
 
-export function CorpusPage({ norm, selectedRef, onWorkspace, onLogout }: Props) {
+export function CorpusPage({ token, norm, selectedRef, onWorkspace, onLogout }: Props) {
   const [query, setQuery] = useState('')
   const [search, setSearch] = useState('')
   const [validation, setValidation] = useState('')
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [outlineOpen, setOutlineOpen] = useState(false)
   const readerRef = useRef<HTMLElement>(null)
+  // Trecho escolhido no "+": undefined é o artigo inteiro; null fecha o diálogo.
+  const [adding, setAdding] = useState<{ fragment?: number } | null>(null)
+  const opener = useRef<HTMLElement | null>(null)
   const { articles, results, detail, loadingList, loadingDetail, searching, error, setError, reload } = useCorpus(norm, selectedRef, search)
   useTitle(detail ? `Art. ${detail.article_ref} · ${detail.norm.toUpperCase()} · Nomos` : `${normLabel[norm]} · Nomos`)
   useEffect(() => { readerRef.current?.scrollTo({ top: 0 }) }, [norm, selectedRef])
@@ -48,6 +52,16 @@ export function CorpusPage({ norm, selectedRef, onWorkspace, onLogout }: Props) 
     setValidation('')
     setError('')
     setSearch(next)
+  }
+
+  function openAdd(fragment?: number) {
+    opener.current = document.activeElement as HTMLElement | null
+    setAdding({ fragment })
+  }
+
+  function closeAdd() {
+    setAdding(null)
+    opener.current?.focus()
   }
 
   const position = articles.findIndex(article => article.article_ref === selectedRef)
@@ -107,11 +121,12 @@ export function CorpusPage({ norm, selectedRef, onWorkspace, onLogout }: Props) 
           <p className="sr-only" role="status">{detail && !loadingDetail ? `Art. ${detail.article_ref} carregado` : ''}</p>
           <div>
             {loadingDetail ? <Skeleton variant="reader" label="Carregando artigo" />
-              : detail ? <ArticleView detail={detail} previous={previous} next={next} onGo={ref => goArticle(norm, ref)} />
+              : detail ? <ArticleView detail={detail} previous={previous} next={next} onGo={ref => goArticle(norm, ref)} onAdd={openAdd} />
               : <ArticleEmpty />}
           </div>
         </section>
       </div>
     </main>
+    {adding && detail && <AddToCaseDialog token={token} detail={detail} fragment={adding.fragment} onClose={closeAdd} />}
   </div>
 }

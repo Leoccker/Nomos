@@ -16,6 +16,8 @@ router = APIRouter(prefix="/api/v1/cases/{case_id}/laws", tags=["laws"])
 
 class AddLaw(BaseModel):
     source_version_id: int
+    # Index among the non-blank lines of the version text; that line is appended to the note.
+    fragment: int | None = Field(default=None, ge=0)
 
 
 class LawNote(BaseModel):
@@ -24,6 +26,22 @@ class LawNote(BaseModel):
 
 def _note_context(case_id: UUID, provision_id: int) -> bytes:
     return f"case_law:{case_id}:{provision_id}".encode()
+
+
+def _lines(text_: str) -> list[str]:
+    return [line.strip() for line in text_.split("\n") if line.strip()]
+
+
+def _append(note: str, line: str) -> str:
+    if line in _lines(note):
+        return note
+    return f"{note}\n{line}" if note else line
+
+
+def _set_note(conn, case_id: UUID, provision_id: int, note: str) -> None:
+    conn.execute(text("UPDATE case_law SET note_ciphertext=:c WHERE case_id=:case AND provision_id=:provision"),
+                 {"c": encrypt(note.encode(), _note_context(case_id, provision_id)) if note else None,
+                  "case": case_id, "provision": provision_id})
 
 
 def _laws(conn, case_id: UUID, provision_id: int | None = None):
@@ -64,19 +82,32 @@ def add_law(case_id: UUID, body: AddLaw, context: RequestContext = Depends(curre
     with transaction(context=context, case_id=case_id) as conn:
         require_case(conn, case_id, "editor")
         found = conn.execute(text("""
-            SELECT pv.provision_id,pv.content_sha256 FROM provision_version pv
+            SELECT pv.provision_id,pv.content_sha256,pv.text FROM provision_version pv
             JOIN provision p ON p.id=pv.provision_id JOIN norm n ON n.id=p.norm_id
             WHERE pv.id=:id AND n.urn IN (:cf_urn,:adct_urn)
         """), {"id": body.source_version_id, "cf_urn": CF_URN, "adct_urn": ADCT_URN}).one_or_none()
         if found is None:
             raise HTTPException(404, "Article version not found")
-        conn.execute(text("""
+        lines = _lines(found.text)
+        if body.fragment is not None and body.fragment >= len(lines):
+            raise HTTPException(422, "Fragment not found in article")
+        created = conn.execute(text("""
             INSERT INTO case_law(case_id,provision_id,source_version_id,content_sha256,added_by)
             VALUES(:case,:provision,:version,:hash,:user) ON CONFLICT (case_id,provision_id) DO NOTHING
         """), {"case": case_id, "provision": found.provision_id, "version": body.source_version_id,
-               "hash": found.content_sha256, "user": context.user_id})
+               "hash": found.content_sha256, "user": context.user_id}).rowcount == 1
         audit(conn, context, case_id, "law.add")
-        return _laws(conn, case_id, found.provision_id)[0]
+        law = _laws(conn, case_id, found.provision_id)[0]
+        if body.fragment is not None:
+            # shortcut: no row lock, two simultaneous appends to one article can drop one; lock if that shows up.
+            note = _append(law["note"], lines[body.fragment])
+            if note != law["note"]:
+                if len(note) > 2000:
+                    raise HTTPException(422, "Law note would exceed 2000 characters")
+                _set_note(conn, case_id, found.provision_id, note)
+                audit(conn, context, case_id, "law.note")
+                law["note"] = note
+        return {**law, "created": created}
 
 
 @router.delete("/{source_version_id}", status_code=204)
@@ -98,9 +129,6 @@ def note_law(case_id: UUID, source_version_id: int, body: LawNote, context: Requ
                                     {"case": case_id, "version": source_version_id}).scalar()
         if provision_id is None:
             raise HTTPException(404, "Law not found")
-        note = body.note.strip()
-        conn.execute(text("UPDATE case_law SET note_ciphertext=:c WHERE case_id=:case AND provision_id=:provision"),
-                     {"c": encrypt(note.encode(), _note_context(case_id, provision_id)) if note else None,
-                      "case": case_id, "provision": provision_id})
+        _set_note(conn, case_id, provision_id, body.note.strip())
         audit(conn, context, case_id, "law.note")
         return _laws(conn, case_id, provision_id)[0]

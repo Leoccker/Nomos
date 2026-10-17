@@ -1,13 +1,14 @@
-"""Case workspaces, memberships and metadata-only audit."""
+"""Case workspaces and metadata-only audit."""
 
 import json
 from uuid import UUID, uuid4
 
+from cryptography.exceptions import InvalidTag
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, Field
 from sqlalchemy import text
 
-from nomos.security.auth import auth_engine, current_context
+from nomos.security.auth import current_context
 from nomos.security.crypto import decrypt, encrypt
 from nomos.security.context import RequestContext, audit, require_case, transaction
 from nomos.security.delete import delete_case
@@ -37,17 +38,27 @@ def _profile_context(case_id: UUID) -> bytes:
     return f"case_profile:{case_id}".encode()
 
 
-class NewMember(BaseModel):
-    email: EmailStr
-    role: str = Field(pattern="^(editor|viewer)$")
+def _client_name(case_id: UUID, ciphertext: bytes | None) -> str:
+    # One unreadable profile must not break the whole case list.
+    try:
+        return json.loads(decrypt(ciphertext, _profile_context(case_id))).get("client_name", "") if ciphertext else ""
+    except (InvalidTag, ValueError):
+        return ""
 
 
 @router.get("")
-def list_cases(context: RequestContext = Depends(current_context)) -> list[dict]:
+def list_cases(with_client: bool = False, context: RequestContext = Depends(current_context)) -> list[dict]:
     with transaction(context=context) as conn:
-        rows = conn.execute(text("SELECT id,number,title,is_confidential,owner_id=:user AS is_owner,created_at,updated_at FROM legal_case ORDER BY updated_at DESC"),
-                            {"user": context.user_id})
-        return [dict(row) for row in rows.mappings()]
+        rows = conn.execute(text("""SELECT id,number,title,is_confidential,owner_id=:user AS is_owner,created_at,updated_at,
+            CASE WHEN :client THEN profile_ciphertext END AS profile_ciphertext
+            FROM legal_case ORDER BY updated_at DESC"""), {"user": context.user_id, "client": with_client})
+        cases = [dict(row) for row in rows.mappings()]
+    for case in cases:
+        ciphertext = case.pop("profile_ciphertext")
+        if with_client:
+            # Not audited per case: the user chose a quiet audit log over a profile.read event per listed case.
+            case["client_name"] = _client_name(case["id"], ciphertext)
+    return cases
 
 
 @router.post("", status_code=201)
@@ -119,48 +130,6 @@ def update_profile(case_id: UUID, payload: CaseProfile, context: RequestContext 
 @router.delete("/{case_id}", status_code=204)
 def remove_case(case_id: UUID, context: RequestContext = Depends(current_context)) -> None:
     delete_case(context, case_id)
-
-
-@router.get("/{case_id}/members")
-def list_members(case_id: UUID, context: RequestContext = Depends(current_context)) -> list[dict]:
-    with transaction(context=context, case_id=case_id) as conn:
-        require_case(conn, case_id)
-        audit(conn, context, case_id, "member.list")
-        rows = conn.execute(text("SELECT user_id,role,created_at FROM case_member ORDER BY created_at"))
-        return [dict(row) for row in rows.mappings()]
-
-
-@router.post("/{case_id}/members", status_code=201)
-def add_member(case_id: UUID, payload: NewMember, context: RequestContext = Depends(current_context)) -> dict:
-    with transaction(context=context, case_id=case_id) as conn:
-        require_case(conn, case_id, "owner")
-        # Logged before the lookup so failed e-mail probes also leave a trace.
-        audit(conn, context, case_id, "member.lookup")
-    with auth_engine().connect() as auth_conn:
-        user_id = auth_conn.execute(text("SELECT id FROM app_user WHERE email=:email AND active"),
-                                    {"email": str(payload.email).lower()}).scalar_one_or_none()
-    if user_id is None:
-        raise HTTPException(404, "User not found")
-    with transaction(context=context, case_id=case_id) as conn:
-        require_case(conn, case_id, "owner")
-        conn.execute(text("INSERT INTO case_member(case_id,user_id,role) VALUES(:case,:user,:role)"),
-                     {"case": case_id, "user": user_id, "role": payload.role})
-        audit(conn, context, case_id, "member.add")
-    return {"user_id": user_id, "role": payload.role}
-
-
-@router.delete("/{case_id}/members/{user_id}", status_code=204)
-def remove_member(case_id: UUID, user_id: UUID, context: RequestContext = Depends(current_context)) -> None:
-    with transaction(context=context, case_id=case_id) as conn:
-        require_case(conn, case_id, "owner")
-        owner = conn.execute(text("SELECT owner_id FROM legal_case WHERE id=:id"), {"id": case_id}).scalar_one()
-        if user_id == owner:
-            raise HTTPException(400, "Owner cannot be removed")
-        result = conn.execute(text("DELETE FROM case_member WHERE case_id=:case AND user_id=:user"),
-                              {"case": case_id, "user": user_id})
-        if not result.rowcount:
-            raise HTTPException(404, "Member not found")
-        audit(conn, context, case_id, "member.remove")
 
 
 @router.get("/{case_id}/auditoria")
