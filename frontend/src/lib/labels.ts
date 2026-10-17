@@ -14,5 +14,8 @@ export function sectionName(article: Article): string {
     || (article.norm === 'adct' ? 'Disposições transitórias' : 'Disposições gerais')
 }
 
+// Linhas não vazias do artigo; o índice é o mesmo que o backend usa para o trecho.
+export const articleLines = (text: string) => text.split('\n').filter(line => line.trim())
+
 // Incisos, parágrafos e alíneas ganham recuo pendente.
 export const hangs = (line: string) => /^(§|Parágrafo único|[IVXLC]+\s*[-–—]|[a-z]\))/.test(line)

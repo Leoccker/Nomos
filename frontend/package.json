@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 0.0.0.0",
-    "test": "node --experimental-strip-types src/lib/chat-keyboard.test.mjs && node --experimental-strip-types src/lib/citations.test.mjs && node --experimental-strip-types src/lib/lawQuery.test.mjs",
+    "test": "node --experimental-strip-types src/lib/chat-keyboard.test.mjs && node --experimental-strip-types src/lib/citations.test.mjs && node --experimental-strip-types src/lib/lawQuery.test.mjs && node --experimental-strip-types src/lib/caseSearch.test.mjs",
     "build": "tsc --noEmit && vite build"
   },
   "dependencies": {

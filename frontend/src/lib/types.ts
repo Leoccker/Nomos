@@ -15,7 +15,7 @@ export type ArticleDetail = Article & { text: string; source_url: string; source
 
 export type CaseSection = 'documentos' | 'leis' | 'perfil'
 export type CaseProfile = { client_name: string; opposing_party: string; area: string; process_number: string; notes: string }
-export type Case = { id: string; number: number; title: string; is_confidential: boolean; is_owner: boolean }
+export type Case = { id: string; number: number; title: string; is_confidential: boolean; is_owner: boolean; can_edit?: boolean; client_name?: string }
 export type CaseDocument = { id: string; name: string; current_version_id: string | null; processing_status: string | null; version_no: number | null; latest_processing_status: string | null; latest_version_no: number | null }
 export type Version = { id: string; version_no: number; processing_status: string; failure_code: string | null }
 export type DocumentDetail = CaseDocument & { versions: Version[] }

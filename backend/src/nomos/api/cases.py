@@ -43,11 +43,20 @@ class NewMember(BaseModel):
 
 
 @router.get("")
-def list_cases(context: RequestContext = Depends(current_context)) -> list[dict]:
+def list_cases(with_client: bool = False, context: RequestContext = Depends(current_context)) -> list[dict]:
     with transaction(context=context) as conn:
-        rows = conn.execute(text("SELECT id,number,title,is_confidential,owner_id=:user AS is_owner,created_at,updated_at FROM legal_case ORDER BY updated_at DESC"),
-                            {"user": context.user_id})
-        return [dict(row) for row in rows.mappings()]
+        rows = conn.execute(text("""SELECT id,number,title,is_confidential,owner_id=:user AS is_owner,
+            can_access_case(id,'editor') AS can_edit,created_at,updated_at,
+            CASE WHEN :client THEN profile_ciphertext END AS profile_ciphertext
+            FROM legal_case ORDER BY updated_at DESC"""), {"user": context.user_id, "client": with_client})
+        cases = [dict(row) for row in rows.mappings()]
+    for case in cases:
+        ciphertext = case.pop("profile_ciphertext")
+        if with_client:
+            # Not audited per case: the user chose a quiet audit log over a profile.read event per listed case.
+            stored = json.loads(decrypt(ciphertext, _profile_context(case["id"]))) if ciphertext else {}
+            case["client_name"] = stored.get("client_name", "")
+    return cases
 
 
 @router.post("", status_code=201)
