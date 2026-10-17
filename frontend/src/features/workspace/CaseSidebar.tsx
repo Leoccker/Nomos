@@ -18,7 +18,7 @@ const sideLink = 'mx-2.5 my-0.5 flex min-h-11 w-[calc(100%-20px)] items-center g
 export function CaseSidebar({ cases, caseId, open, onClose, onNewCase, onSelect, onCorpus, onLogout }: Props) {
   const [filter, setFilter] = useState('')
   const needle = filter.toLocaleLowerCase('pt-BR')
-  const visible = cases.filter(item => item.title.toLocaleLowerCase('pt-BR').includes(needle))
+  const visible = cases.filter(item => `${item.title} nº ${item.number}`.toLocaleLowerCase('pt-BR').includes(needle))
 
   return <>
     <aside
@@ -45,7 +45,7 @@ export function CaseSidebar({ cases, caseId, open, onClose, onNewCase, onSelect,
             onClick={() => onSelect(item.id)}
           >
             <strong className="text-14 leading-[1.3] wrap-anywhere">{item.title}</strong>
-            <small className="text-12 text-on-dark-muted">{item.is_confidential ? <><span aria-hidden="true">🔒</span> Confidencial</> : 'Normal'}</small>
+            <small className="text-12 text-on-dark-muted">nº {item.number} · {item.is_confidential ? <><span aria-hidden="true">🔒</span> Confidencial</> : 'Normal'}</small>
           </button>
         })}
         {cases.length === 0 && <p className="px-[9px] text-12 leading-normal text-on-dark-muted">Nenhum caso ainda. Crie o primeiro para começar.</p>}

@@ -1,5 +1,6 @@
 """Case workspaces, memberships and metadata-only audit."""
 
+import json
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -7,6 +8,7 @@ from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import text
 
 from nomos.security.auth import auth_engine, current_context
+from nomos.security.crypto import decrypt, encrypt
 from nomos.security.context import RequestContext, audit, require_case, transaction
 from nomos.security.delete import delete_case
 
@@ -23,6 +25,18 @@ class CaseChanges(BaseModel):
     is_confidential: bool | None = None
 
 
+class CaseProfile(BaseModel):
+    client_name: str = Field(default="", max_length=180)
+    opposing_party: str = Field(default="", max_length=180)
+    area: str = Field(default="", max_length=80)
+    process_number: str = Field(default="", max_length=60)
+    notes: str = Field(default="", max_length=4000)
+
+
+def _profile_context(case_id: UUID) -> bytes:
+    return f"case_profile:{case_id}".encode()
+
+
 class NewMember(BaseModel):
     email: EmailStr
     role: str = Field(pattern="^(editor|viewer)$")
@@ -31,7 +45,7 @@ class NewMember(BaseModel):
 @router.get("")
 def list_cases(context: RequestContext = Depends(current_context)) -> list[dict]:
     with transaction(context=context) as conn:
-        rows = conn.execute(text("SELECT id,title,is_confidential,owner_id=:user AS is_owner,created_at,updated_at FROM legal_case ORDER BY updated_at DESC"),
+        rows = conn.execute(text("SELECT id,number,title,is_confidential,owner_id=:user AS is_owner,created_at,updated_at FROM legal_case ORDER BY updated_at DESC"),
                             {"user": context.user_id})
         return [dict(row) for row in rows.mappings()]
 
@@ -47,8 +61,10 @@ def create_case(payload: NewCase, context: RequestContext = Depends(current_cont
                       "conf": payload.is_confidential})
         conn.execute(text("INSERT INTO case_member(case_id,user_id,role) VALUES(:id,:user,'owner')"),
                      {"id": case_id, "user": context.user_id})
+        # Read after the membership exists: RETURNING on the insert would fail the SELECT policy.
+        number = conn.execute(text("SELECT number FROM legal_case WHERE id=:id"), {"id": case_id}).scalar_one()
         audit(conn, context, case_id, "case.create")
-    return {"id": case_id, "title": payload.title.strip(), "is_confidential": payload.is_confidential,
+    return {"id": case_id, "number": number, "title": payload.title.strip(), "is_confidential": payload.is_confidential,
             "is_owner": True}
 
 
@@ -57,7 +73,7 @@ def get_case(case_id: UUID, context: RequestContext = Depends(current_context)) 
     with transaction(context=context, case_id=case_id) as conn:
         require_case(conn, case_id)
         audit(conn, context, case_id, "case.read")
-        row = conn.execute(text("SELECT id,title,is_confidential,owner_id=:user AS is_owner,created_at,updated_at FROM legal_case WHERE id=:id"),
+        row = conn.execute(text("SELECT id,number,title,is_confidential,owner_id=:user AS is_owner,created_at,updated_at FROM legal_case WHERE id=:id"),
                            {"id": case_id, "user": context.user_id}).mappings().one()
         return dict(row)
 
@@ -72,11 +88,32 @@ def update_case(case_id: UUID, payload: CaseChanges, context: RequestContext = D
         require_case(conn, case_id, "owner")
         row = conn.execute(text("""UPDATE legal_case SET title=COALESCE(:title,title),
             is_confidential=COALESCE(:conf,is_confidential),updated_at=now()
-            WHERE id=:id RETURNING id,title,is_confidential,updated_at"""),
+            WHERE id=:id RETURNING id,number,title,is_confidential,updated_at"""),
                            {"id": case_id, "title": payload.title.strip() if payload.title else None,
                             "conf": payload.is_confidential}).mappings().one()
         audit(conn, context, case_id, "case.update")
         return dict(row)
+
+
+@router.get("/{case_id}/perfil")
+def get_profile(case_id: UUID, context: RequestContext = Depends(current_context)) -> dict:
+    with transaction(context=context, case_id=case_id) as conn:
+        require_case(conn, case_id)
+        audit(conn, context, case_id, "profile.read")
+        ciphertext = conn.execute(text("SELECT profile_ciphertext FROM legal_case WHERE id=:id"), {"id": case_id}).scalar()
+    stored = json.loads(decrypt(ciphertext, _profile_context(case_id))) if ciphertext else {}
+    return CaseProfile(**stored).model_dump()
+
+
+@router.put("/{case_id}/perfil")
+def update_profile(case_id: UUID, payload: CaseProfile, context: RequestContext = Depends(current_context)) -> dict:
+    profile = {key: value.strip() for key, value in payload.model_dump().items()}
+    with transaction(context=context, case_id=case_id) as conn:
+        require_case(conn, case_id, "owner")
+        conn.execute(text("UPDATE legal_case SET profile_ciphertext=:c,updated_at=now() WHERE id=:id"),
+                     {"id": case_id, "c": encrypt(json.dumps(profile).encode(), _profile_context(case_id))})
+        audit(conn, context, case_id, "profile.update")
+    return profile
 
 
 @router.delete("/{case_id}", status_code=204)

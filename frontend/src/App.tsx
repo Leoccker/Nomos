@@ -20,5 +20,5 @@ export function App() {
   if (!token) return <LoginPage onLogin={login} />
   return route === 'lei'
     ? <CorpusPage norm={first === 'adct' ? 'adct' : 'cf'} selectedRef={second || '1'} onWorkspace={() => goCase(lastCase.current)} onLogout={logout} />
-    : <WorkspacePage token={token} caseId={route === 'casos' && first ? first : null} section={route === 'casos' && second === 'leis' ? 'leis' : 'documentos'} onSelectCase={goCase} onCorpus={() => goArticle('cf', '1')} onLogout={logout} />
+    : <WorkspacePage token={token} caseId={route === 'casos' && first ? first : null} section={route === 'casos' && (second === 'leis' || second === 'perfil') ? second : 'documentos'} onSelectCase={goCase} onCorpus={() => goArticle('cf', '1')} onLogout={logout} />
 }
