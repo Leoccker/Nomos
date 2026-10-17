@@ -66,24 +66,12 @@ export function AddToCaseDialog({ token, detail, fragment, onClose }: Props) {
       {error && <p role="alert" className="mt-3 text-14 text-red">{error}</p>}
       {!cases ? !error && <p className="my-4 text-14 text-muted">Carregando casos…</p>
         : !visible.length ? <p className="my-4 text-14 text-muted">{cases.length ? 'Nenhum caso encontrado.' : 'Você ainda não tem casos.'}</p>
-        : <ul className="my-3 max-h-[45vh] overflow-auto">{visible.map(item => {
-          // Somente leitura continua focável (aria-disabled) para o motivo ser lido pelo teclado.
-          const readOnly = item.can_edit === false
-          return <li key={item.id} className="border-t border-border">
-            <button
-              className="flex min-h-11 w-full flex-col items-start gap-0.5 px-2 py-2.5 text-left hover:bg-blue-bg disabled:opacity-60 aria-disabled:cursor-not-allowed aria-disabled:opacity-60 aria-disabled:hover:bg-transparent"
-              disabled={busy}
-              aria-disabled={readOnly || undefined}
-              onClick={() => { if (!readOnly) add(item) }}
-            >
-              <span className="text-14 font-semibold text-navy">{caseName(item)}</span>
-              <span className="text-12 text-muted">
-                {item.client_name ? `Cliente: ${item.client_name}` : 'Sem cliente informado'}
-                {readOnly && ' · somente leitura, você não pode editar este caso'}
-              </span>
-            </button>
-          </li>
-        })}</ul>}
+        : <ul className="my-3 max-h-[45vh] overflow-auto">{visible.map(item => <li key={item.id} className="border-t border-border">
+          <button className="flex min-h-11 w-full flex-col items-start gap-0.5 px-2 py-2.5 text-left hover:bg-blue-bg disabled:opacity-60" disabled={busy} onClick={() => add(item)}>
+            <span className="text-14 font-semibold text-navy">{caseName(item)}</span>
+            <span className="text-12 text-muted">{item.client_name ? `Cliente: ${item.client_name}` : 'Sem cliente informado'}</span>
+          </button>
+        </li>)}</ul>}
     </>}
   </Modal>
 }

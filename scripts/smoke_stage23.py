@@ -190,25 +190,20 @@ for case in (first,second,first):
     assert expect(*call(f"/api/v1/cases/{a}/documents/{doc}", token=alice), 200)["current_version_id"] == version
     assert "contraditorio" in expect(*call(f"/api/v1/cases/{a}/documents/{doc}/versions/{version}/text",
                                          token=alice), 200)["text"]
-    # Viewer may read, but cannot upload or alter the case.
-    expect(*call(f"/api/v1/cases/{a}/members", method="POST", token=alice,
-                 payload={"email": emails[1], "role": "viewer"}), 201)
-    expect(*call(f"/api/v1/cases/{a}/documents/{doc}", token=bob), 200)
-    expect(*call(f"/api/v1/cases/{a}/laws", token=bob), 200)
+    # Another account cannot alter the case either; it does not even learn the case exists.
     expect(*call(f"/api/v1/cases/{a}/laws", method="POST", token=bob,
-                 payload={"source_version_id": 1}), 403)
-    expect(*call(f"/api/v1/cases/{a}/laws/1", method="DELETE", token=bob), 403)
-    expect(*call(f"/api/v1/cases/{a}/laws/1", method="PATCH", token=bob, payload={"note": "x"}), 403)
+                 payload={"source_version_id": 1}), 404)
+    expect(*call(f"/api/v1/cases/{a}/laws/1", method="DELETE", token=bob), 404)
+    expect(*call(f"/api/v1/cases/{a}/laws/1", method="PATCH", token=bob, payload={"note": "x"}), 404)
     expect(*call(f"/api/v1/cases/{a}", method="PATCH", token=bob,
-                 payload={"title": "Denied"}), 403)
+                 payload={"title": "Denied"}), 404)
     expect(*call(f"/api/v1/cases/{a}/documents", method="POST", token=bob,
-                 raw=b"sem permissao", headers={"Content-Type": "text/plain", "X-Filename": "x.txt"}), 403)
+                 raw=b"sem permissao", headers={"Content-Type": "text/plain", "X-Filename": "x.txt"}), 404)
     audit = expect(*call(f"/api/v1/cases/{a}/auditoria", token=alice), 200)
     assert audit and all("text" not in str(entry) for entry in audit)
     assert any(entry["outcome"] == "denied" and entry["operation"] == "case.access" for entry in audit)
-    # Membership lookups are labeled as such; only reading the audit itself logs audit.read.
-    operations = [entry["operation"] for entry in audit]
-    assert "member.lookup" in operations and "audit.read" not in operations
+    # Only reading the audit itself logs audit.read.
+    assert "audit.read" not in [entry["operation"] for entry in audit]
     assert "audit.read" in [entry["operation"] for entry in
                             expect(*call(f"/api/v1/cases/{a}/auditoria", token=alice), 200)]
     expect(*call(f"/api/v1/cases/{a}", method="DELETE", token=alice), 204)
