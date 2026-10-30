@@ -78,6 +78,25 @@ class RerankingTests(unittest.TestCase):
         with patch("nomos.retrieval.reranker.httpx.Client", return_value=client), self.assertRaises(ValueError):
             score_passages("query", ["passage"] * 32)
 
+    def test_gemini_scores_follow_ids_and_reject_incomplete_answers(self):
+        import json, os
+        import httpx
+        from nomos.retrieval.reranker import GEMINI_REVISION, score_passages
+        answers = iter([[{"id": 1, "nota": 2}, {"id": 0, "nota": 9}], [{"id": 0, "nota": 9}]])
+        def response(request):
+            text = json.dumps({"notas": next(answers)})
+            return httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": text}]}}]})
+        real = httpx.Client
+        env = {"NOMOS_RERANKER_PROVIDER": "gemini", "NOMOS_HOSTED_EGRESS_APPROVED": "true", "GEMINI_API_KEY": "k"}
+        with patch.dict(os.environ, env), patch("nomos.retrieval.reranker.httpx.Client",
+                                                side_effect=lambda **_: real(transport=httpx.MockTransport(response))):
+            scores = score_passages("q", ["a", "b"])
+            self.assertEqual((scores.revision, scores.values), (GEMINI_REVISION, [9, 2]))
+            with self.assertRaises(ValueError):
+                score_passages("q", ["a", "b"])
+        with patch.dict(os.environ, {**env, "NOMOS_HOSTED_EGRESS_APPROVED": "false"}), self.assertRaises(RuntimeError):
+            score_passages("q", ["a"])
+
     def test_only_actual_quote_menu_is_scored_and_inputs_are_not_mutated(self):
         from nomos.retrieval.reranker import Scores, rerank
         items = [candidate("first", "A educação é direito de todos e dever do Estado e da família.", 0),

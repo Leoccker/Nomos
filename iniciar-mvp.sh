@@ -101,7 +101,9 @@ PY
 
 profiles=()
 reranker=false
-if grep -qiE '^[[:space:]]*NOMOS_RERANKER_ENABLED[[:space:]]*=[[:space:]]*"?true"?[[:space:]]*$' .env; then
+# O provedor gemini não usa o contêiner local.
+if grep -qiE '^[[:space:]]*NOMOS_RERANKER_ENABLED[[:space:]]*=[[:space:]]*"?true"?[[:space:]]*$' .env \
+  && ! grep -qiE '^[[:space:]]*NOMOS_RERANKER_PROVIDER[[:space:]]*=[[:space:]]*"?gemini"?[[:space:]]*$' .env; then
   reranker=true
   profiles+=(--profile reranker)
 fi
