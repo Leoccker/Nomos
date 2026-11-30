@@ -23,6 +23,10 @@ from nomos.security.crypto import decrypt, encrypt
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/v1/cases/{case_id}/chat", tags=["chat"])
 SCOPE_TYPES = {"all": {"legislation", "case_document"}, "public": {"legislation"}, "case": {"case_document"}}
+HISTORY_TURNS = 10
+TRIMMED_NOTICE = ("O caso excede o limite enviado ao modelo: só parte das páginas dos documentos está aqui, "
+                  "escolhidas pela relevância para a pergunta. Não conclua que algo está ausente dos documentos; "
+                  "diga que pode estar em páginas não enviadas.")
 
 
 class Ask(BaseModel):
@@ -73,8 +77,57 @@ def _excerpts(prefix: str, items: list[Candidate], context: CaseContext) -> list
     return listed
 
 
-def _case_context(conn, case_id: UUID, scope: str) -> tuple[CaseContext, dict]:
-    """Documents, saved laws and history, whole. shortcut: no token ceiling yet; add one before large cases."""
+def _tokens(value) -> int:
+    # shortcut: about 4 characters per token for Portuguese JSON; switch to the provider's token count if it drifts.
+    return len(json.dumps(value, ensure_ascii=False)) // 4
+
+
+def _fit(context: RequestContext, case_id: UUID, question: str, built: CaseContext,
+         documents: list, budget: int) -> int:
+    """Trim an oversized case to the budget; returns how many pages were kept.
+
+    Laws and notes always go. The oldest history goes first, then document pages are added
+    best-ranked first (case search), the rest in document order, until the budget is spent.
+    """
+    payload = built.payload
+    payload["documentos"] = [{"id": item.id, "nome": item.name, "total_paginas": len(item.pages), "paginas": []}
+                             for item in documents]
+    payload["aviso_contexto"] = TRIMMED_NOTICE
+    while payload["historico"] and _tokens(payload) > budget:
+        payload["historico"].pop(0)
+    try:
+        found, _ = _retrieve(context, case_id, question, "case", limit=40)
+    except HTTPException:
+        found = []  # no ranking: pages go in document order
+    position = {item.version_id: index for index, item in enumerate(documents)}
+    ranked = [(position[item.document_version_id], item.page_no) for item in found
+              if item.document_version_id in position]
+    natural = [(index, page["pagina"]) for index, item in enumerate(documents) for page in item.pages]
+    pages = {(index, page["pagina"]): page for index, item in enumerate(documents) for page in item.pages}
+    remaining, kept = budget - _tokens(payload), set()
+    for key in dict.fromkeys(ranked + natural):
+        page = pages.get(key)
+        if page is None:
+            continue
+        cost = _tokens(page) + 1
+        if cost > remaining:
+            if remaining < 1000:
+                continue
+            # A page larger than what is left still lends its beginning; any quote from it stays literal.
+            page = {**page, "texto": page["texto"][:remaining * 4 - 200], "cortada": True}
+            cost = remaining
+        kept.add(key)
+        remaining -= cost
+    for index, item in enumerate(documents):
+        payload["documentos"][index]["paginas"] = [page for page in item.pages if (index, page["pagina"]) in kept]
+    return len(kept)
+
+
+def _case_context(conn, context: RequestContext, case_id: UUID, scope: str, question: str) -> tuple[CaseContext, dict]:
+    """Documents, saved laws and recent history; whole when they fit NOMOS_CONTEXT_TOKENS, trimmed otherwise.
+
+    The budget covers the case; a search round later adds up to five short CF/ADCT excerpts on top.
+    """
     types = SCOPE_TYPES[scope]
     built = CaseContext(payload={})
     documents = load_documents(conn, case_id) if "case_document" in types else []
@@ -88,7 +141,7 @@ def _case_context(conn, case_id: UUID, scope: str) -> tuple[CaseContext, dict]:
     built.documents = {item.id: item for item in documents}
     built.sources.update({item.id: item.source for item in documents})
     built.sources.update({law.id: law for law, _, _ in laws})
-    history = load_history(conn, case_id, types)
+    history = load_history(conn, case_id, types, limit=HISTORY_TURNS)
     for _, prior in history:
         for key, citation in prior.items():
             built.frozen[key] = citation
@@ -97,7 +150,14 @@ def _case_context(conn, case_id: UUID, scope: str) -> tuple[CaseContext, dict]:
                                            content_sha256=citation["content_sha256"],
                                            text=citation["quoted_text"], label=citation["label"])
     built.payload["historico"] = [item for item, _ in reversed(history)]
-    meta = {"document_count": len(documents), "law_count": len(laws), "history_messages": len(history)}
+    pages_total = sum(len(item.pages) for item in documents)
+    meta = {"document_count": len(documents), "law_count": len(laws), "history_messages": len(history),
+            "pages_total": pages_total, "pages_sent": pages_total, "trimmed": False}
+    budget = int(os.environ.get("NOMOS_CONTEXT_TOKENS", "100000"))
+    if _tokens(built.payload) > budget:
+        meta.update(trimmed=True, pages_sent=_fit(context, case_id, question, built, documents, budget),
+                    history_messages=len(built.payload["historico"]))
+    meta["estimated_tokens"] = _tokens(built.payload)
     return built, meta
 
 
@@ -123,7 +183,7 @@ def _resolve(conn, case_id: UUID, built: CaseContext, source_id: str, quote: str
 
 def _contextual(conn, context: RequestContext, case_id: UUID, scope: str, question: str) -> tuple:
     policy = EgressPolicy(confidential=False, approved=True)
-    built, context_meta = _case_context(conn, case_id, scope)
+    built, context_meta = _case_context(conn, context, case_id, scope, question)
     allow_search = "legislation" in SCOPE_TYPES[scope]
     reply = hosted_answer(question, built.payload, policy, allow_search=allow_search)
     queries: list[str] = []
@@ -202,13 +262,18 @@ def _ask(case_id: UUID, payload: Ask, context: RequestContext) -> dict:
         citations = [_citation(item) for item in found[:5]] if supported else []
         nearest_topics = [] if supported else list(dict.fromkeys(item.label for item in found[:3]))
     status = response_status(safe_claims, citations, generator_status)
+    notice = "A vigência em data específica não foi validada para o texto consolidado."
+    shown = meta.get("context") or {}
+    if shown.get("pages_sent", 0) < shown.get("pages_total", 0):
+        notice = (f"Caso grande: foram enviadas {shown['pages_sent']} de {shown['pages_total']} páginas, "
+                  f"escolhidas pela relevância para a pergunta. {notice}")
     message_id = uuid4()
     result = {"id": str(message_id), "status": status, "scope": payload.scope,
               "mode": payload.mode, "nearest_topics": nearest_topics,
               "claims": safe_claims, "citations": citations, "retrieval": meta,
               "generator_status": generator_status, "generator_error": generator_error,
               "confidential": confidential,
-              "notice": "A vigência em data específica não foi validada para o texto consolidado."}
+              "notice": notice}
     with transaction(context=context, case_id=case_id) as conn:
         require_case(conn, case_id, "editor")
         conn.execute(text("""INSERT INTO chat_message(id,case_id,actor_id,mode,status,
