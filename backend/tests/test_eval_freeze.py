@@ -37,7 +37,8 @@ class FreezeGateTests(unittest.TestCase):
             dev_path = temp / "reviewed.json"
             dev_path.write_text(json.dumps(reviewed))
             final_rows = []
-            used = {row["article_ref"] for row in self.queue["examples"] if row.get("norm") == "cf"}
+            used = {ref["article_ref"] for row in self.queue["examples"]
+                    for ref in [row] + row.get("alternative_refs", []) if ref.get("norm") == "cf"}
             free = [item for item in self.parsed["cf"]
                     if item.ref not in used and item.source_status == "texto_consolidado"][:10]
             for number, article in enumerate(free, 1):

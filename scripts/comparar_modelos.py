@@ -22,7 +22,7 @@ from sqlalchemy import text
 from nomos.api import chat
 from nomos.db import get_engine
 from nomos.retrieval import answer
-from nomos.retrieval.eval_dataset import load_eval_examples
+from nomos.retrieval.eval_dataset import load_eval_examples, outcome, outcome_summary
 from nomos.retrieval.experiments import write_report
 from nomos.security.context import RequestContext, require_case
 
@@ -152,6 +152,7 @@ def summarize(rows: list[dict], model: str) -> dict:
         'public_positives_quoting_anchor': sum(row['quotes_anchor'] for row in positives),
         'public_negatives': len(negatives),
         'public_negatives_answered': sum(row['status'] == 'answered' for row in negatives),
+        'public_outcomes': outcome_summary(public),
         'demo_questions': len(demo), 'demo_matching_expectation': sum(row['matches_expectation'] for row in demo),
         'seconds_total_p50': percentile([row['seconds_total'] for row in done], 50),
         'seconds_total_p95': percentile([row['seconds_total'] for row in done], 95),
@@ -207,7 +208,8 @@ def main():
             cited = cited_articles(row)
             if part == 'public':
                 row.update(id=expected.id, supported=expected.supported, vocabulary=expected.vocabulary,
-                           cites_expected_article=row['status'] == 'answered' and (expected.norm, expected.article_ref) in cited,
+                           partial=bool(expected.partial), outcome=outcome(expected, row['status'], cited),
+                           cites_expected_article=row['status'] == 'answered' and bool(expected.gold() & cited),
                            quotes_anchor=row['status'] == 'answered' and bool(expected.evidence_anchor)
                            and any(expected.evidence_anchor in quote for quote in quotes(row)))
             else:

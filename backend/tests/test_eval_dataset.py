@@ -31,6 +31,29 @@ class DatasetTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.load({'examples': [row]})
 
+    def test_alternative_gold_and_partial_outcomes(self):
+        base = {'split': 'development', 'review_status': 'draft'}
+        positive, negative = self.load({'examples': [
+            {**base, 'id': 'p', 'question': 'manifestação', 'supported': True, 'norm': 'cf', 'article_ref': '220',
+             'evidence_anchor': 'x', 'alternative_refs': [{'norm': 'cf', 'article_ref': '5'}]},
+            {**base, 'id': 'n', 'question': 'salário mínimo hoje', 'supported': False,
+             'partial_refs': [{'norm': 'cf', 'article_ref': '7'}]}]}, allow_draft=True)
+        item = Candidate('a', 'legislation', 'v', 'h', 'x', 'CF', norm='cf', article_ref='5')
+        self.assertTrue(eval_dataset.measure_hit(positive, [item])['article_hit'])
+        outcome = eval_dataset.outcome
+        self.assertEqual(outcome(positive, 'answered', {('cf', '5')}), 'acerto')
+        self.assertEqual(outcome(positive, 'answered', {('cf', '6')}), 'erro')
+        self.assertEqual(outcome(negative, 'answered', {('cf', '7')}), 'parcial')
+        self.assertEqual(outcome(negative, 'answered', {('cf', '6')}), 'erro')
+        self.assertEqual(outcome(negative, 'insufficient_basis', set()), 'abstencao')
+        self.assertEqual(outcome(negative, 'error', set()), 'falha')
+        summary = eval_dataset.outcome_summary([{'supported': False, 'partial': True, 'outcome': 'parcial'},
+                                                {'supported': False, 'partial': True, 'outcome': 'abstencao'}])
+        self.assertEqual(summary['negativas_parciais']['taxa_abstencao'], 0.5)
+        with self.assertRaises(ValueError):
+            self.load({'examples': [{**base, 'id': 'x', 'question': 'q', 'supported': False,
+                                     'alternative_refs': [{'norm': 'cf', 'article_ref': '5'}]}]}, allow_draft=True)
+
     def test_final_is_rejected_even_with_draft_opt_in(self):
         with self.assertRaises(ValueError):
             self.load({'final_test': []}, allow_draft=True)

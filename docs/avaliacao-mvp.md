@@ -18,6 +18,12 @@ O arquivo [`backend/data/eval/review_queue.json`](../backend/data/eval/review_qu
 
 Para cada linha, confira se a pergunta tem resposta no dispositivo apontado, se a âncora sustenta a resposta e se um usuário real faria essa pergunta. Corrija ou retire itens ambíguos. Marque os aprovados com `review_status: approved`, `reviewed_by` e `reviewed_at`. Mantenha variantes quase iguais na mesma partição.
 
+A pré-revisão de 30/11/2026 trocou expressões que apareciam em mais de um artigo, corrigiu rótulos e substituiu 22 variantes com prefixo por perguntas sobre artigos novos. Cada partição tem agora 40 positivas sobre 27 artigos. Dois campos opcionais completam o gabarito:
+- `alternative_refs`, numa positiva: outros artigos que também respondem a pergunta e contam como acerto;
+- `partial_refs`, numa negativa: artigos que respondem só parte da pergunta.
+
+Os relatórios de geração classificam cada resposta como `acerto`, `parcial` (negativa respondida com a citação de `partial_refs`), `abstencao`, `erro` ou `falha` (erro técnico). A contagem e a taxa de abstenção saem separadas para positivas, negativas e negativas parciais.
+
 Crie **ao menos dez** perguntas finais novas em um arquivo privado **fora do repositório**, seguindo [`final_test_template.json`](../backend/data/eval/final_test_template.json). O assistente que ajustar ranking, prompt ou limiar não deve ver esse arquivo. O conjunto final deve incluir consultas positivas, negativas fora da CF/ADCT e paráfrases. Revise e aprove essas perguntas antes de qualquer execução final.
 
 Quando as três partições estiverem revisadas, congele-as uma vez:

@@ -17,7 +17,7 @@ from sqlalchemy import text
 from comparar_embeddings import CASES
 from nomos.db import get_engine
 from nomos.retrieval.answer import EgressPolicy, hosted_claims, verified_claims
-from nomos.retrieval.eval_dataset import EvalExample, load_eval_examples
+from nomos.retrieval.eval_dataset import EvalExample, load_eval_examples, outcome, outcome_summary
 from nomos.retrieval.evidence_menu import build_menu
 from nomos.retrieval.experiments import write_report
 from nomos.retrieval.public_candidates import _public_candidate
@@ -42,7 +42,7 @@ def summarize(rows: list[dict]) -> dict:
             'negatives': len(negatives), 'negatives_answered': sum(map(answered, negatives)),
             'negatives_answered_by_vocabulary': {vocabulary: sum(answered(row) for row in negatives if row['vocabulary'] == vocabulary)
                                                  for vocabulary in sorted({row['vocabulary'] for row in negatives})},
-            'errors': sum(row['status'] == 'error' for row in rows)}
+            'errors': sum(row['status'] == 'error' for row in rows), 'outcomes': outcome_summary(rows)}
 
 
 def main():
@@ -78,6 +78,7 @@ def main():
             entry = {'id': row['id'], 'partition': row['partition'], 'supported': row['supported'],
                      'vocabulary': row['vocabulary'], 'retrieval_sufficient': row['sufficient'],
                      'status': 'insufficient_basis', 'claims': [], 'cites_expected_article': False, 'quotes_anchor': False}
+            cited = set()
             if row['sufficient']:
                 fetched = conn.execute(text(FETCH), {'index': report['index']['id'], 'ids': row['top5_ids']}).mappings().all()
                 by_id = {str(item.id): _public_candidate(item) for item in fetched}
@@ -93,7 +94,7 @@ def main():
                     cited = {(by_id[ref['evidence_id']].norm, by_id[ref['evidence_id']].article_ref)
                              for claim in claims for ref in claim['references']}
                     entry.update(status='answered' if claims else 'no_supported_claims', claims=claims,
-                                 cites_expected_article=(example.norm, example.article_ref) in cited,
+                                 cites_expected_article=bool(example.gold() & cited),
                                  quotes_anchor=bool(example.evidence_anchor) and any(
                                      example.evidence_anchor in ref['quote'] for claim in claims for ref in claim['references']))
                 except Exception as error:
@@ -101,6 +102,7 @@ def main():
                                  http_status=getattr(getattr(error, 'response', None), 'status_code', None))
                 failures = failures + 1 if entry['status'] == 'error' else 0
                 time.sleep(args.pause)
+            entry.update(partial=bool(example.partial), outcome=outcome(example, entry['status'], cited))
             output.append(entry)
             print(f'Generated {number}/{len(selected)} {entry["status"]}', file=sys.stderr, flush=True)
             if failures >= 3:

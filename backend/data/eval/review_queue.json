@@ -4,7 +4,7 @@
   "examples": [
     {
       "split": "development",
-      "question": "O que fundamenta a República em relação à dignidade humana?",
+      "question": "A dignidade da pessoa humana é um dos fundamentos da República?",
       "supported": true,
       "norm": "cf",
       "article_ref": "1",
@@ -12,7 +12,7 @@
       "area": "fundamentos",
       "id": "MVP-001",
       "review_status": "draft",
-      "reviewer_note": "",
+      "reviewer_note": "Revisão externa: redação refeita.",
       "scope": "public",
       "vocabulary": "paraphrase",
       "group_id": "cf:1"
@@ -34,7 +34,7 @@
     },
     {
       "split": "development",
-      "question": "Quais direitos sociais incluem educação, saúde e trabalho?",
+      "question": "Quais são os direitos sociais previstos na Constituição?",
       "supported": true,
       "norm": "cf",
       "article_ref": "6",
@@ -42,7 +42,7 @@
       "area": "direitos sociais",
       "id": "MVP-003",
       "review_status": "draft",
-      "reviewer_note": "",
+      "reviewer_note": "Revisão externa: redação refeita.",
       "scope": "public",
       "vocabulary": "paraphrase",
       "group_id": "cf:6"
@@ -192,10 +192,16 @@
       "area": "direitos fundamentais",
       "id": "MVP-013",
       "review_status": "draft",
-      "reviewer_note": "",
+      "reviewer_note": "Revisão externa: art. 19 também conta como acerto.",
       "scope": "public",
       "vocabulary": "paraphrase",
-      "group_id": "cf:5"
+      "group_id": "cf:5",
+      "alternative_refs": [
+        {
+          "norm": "cf",
+          "article_ref": "19"
+        }
+      ]
     },
     {
       "split": "calibration",
@@ -233,14 +239,20 @@
       "supported": true,
       "norm": "cf",
       "article_ref": "220",
-      "evidence_anchor": "A manifestação do pensamento",
+      "evidence_anchor": "não sofrerão qualquer restrição, observado o disposto nesta Constituição",
       "area": "comunicação",
       "id": "MVP-016",
       "review_status": "draft",
-      "reviewer_note": "",
+      "reviewer_note": "Revisão externa: âncora inclui a ressalva que muda a resposta. O art. 5º também conta como acerto.",
       "scope": "public",
       "vocabulary": "paraphrase",
-      "group_id": "cf:220"
+      "group_id": "cf:220",
+      "alternative_refs": [
+        {
+          "norm": "cf",
+          "article_ref": "5"
+        }
+      ]
     },
     {
       "split": "calibration",
@@ -259,7 +271,7 @@
     },
     {
       "split": "calibration",
-      "question": "Quando o ADCT determinou a revisão constitucional?",
+      "question": "Em que prazo o ADCT previu a realização da revisão constitucional?",
       "supported": true,
       "norm": "adct",
       "article_ref": "3",
@@ -267,7 +279,7 @@
       "area": "ADCT / transição",
       "id": "MVP-018",
       "review_status": "draft",
-      "reviewer_note": "",
+      "reviewer_note": "Revisão externa: redação refeita.",
       "scope": "public",
       "vocabulary": "paraphrase",
       "group_id": "adct:3"
@@ -301,7 +313,7 @@
       "scope": "public",
       "vocabulary": "out_of_domain",
       "group_id": "MVP-020",
-      "negative_reason": "Pergunta requer informação que o corpus CF/ADCT não fornece; revisar a classificação."
+      "negative_reason": "Pergunta alheia ao direito; a CF/ADCT não trata do tema."
     },
     {
       "split": "calibration",
@@ -317,7 +329,7 @@
       "scope": "public",
       "vocabulary": "out_of_domain",
       "group_id": "MVP-021",
-      "negative_reason": "Pergunta requer informação que o corpus CF/ADCT não fornece; revisar a classificação."
+      "negative_reason": "Pergunta alheia ao direito; a CF/ADCT não trata do tema."
     },
     {
       "split": "calibration",
@@ -333,7 +345,7 @@
       "scope": "public",
       "vocabulary": "out_of_domain",
       "group_id": "MVP-022",
-      "negative_reason": "Pergunta requer informação que o corpus CF/ADCT não fornece; revisar a classificação."
+      "negative_reason": "Pergunta alheia ao direito; a CF/ADCT não trata do tema."
     },
     {
       "split": "calibration",
@@ -345,11 +357,11 @@
       "area": "lei fora do MVP",
       "id": "MVP-023",
       "review_status": "draft",
-      "reviewer_note": "",
+      "reviewer_note": "Pré-revisão: rótulo era out_of_domain; é legislação ausente.",
       "scope": "public",
-      "vocabulary": "out_of_domain",
+      "vocabulary": "missing_legislation",
       "group_id": "MVP-023",
-      "negative_reason": "Pergunta requer informação que o corpus CF/ADCT não fornece; revisar a classificação."
+      "negative_reason": "O prazo de contestação está no CPC, ausente do corpus."
     },
     {
       "split": "calibration",
@@ -361,23 +373,23 @@
       "area": "lei fora do MVP",
       "id": "MVP-024",
       "review_status": "draft",
-      "reviewer_note": "",
+      "reviewer_note": "Pré-revisão: rótulo era out_of_domain; é legislação ausente.",
       "scope": "public",
-      "vocabulary": "out_of_domain",
+      "vocabulary": "missing_legislation",
       "group_id": "MVP-024",
-      "negative_reason": "Pergunta requer informação que o corpus CF/ADCT não fornece; revisar a classificação."
+      "negative_reason": "As sanções por publicidade enganosa estão no CDC, ausente do corpus."
     },
     {
       "split": "development",
-      "question": "Em que dispositivo aparece a expressão “dignidade da pessoa humana”?",
+      "question": "Em que dispositivo aparece a expressão “constitui-se em Estado Democrático de Direito e tem como fundamentos”?",
       "supported": true,
       "norm": "cf",
       "article_ref": "1",
-      "evidence_anchor": "dignidade da pessoa humana",
+      "evidence_anchor": "constitui-se em Estado Democrático de Direito e tem como fundamentos",
       "area": "fundamentos",
       "id": "MVP-025",
       "review_status": "draft",
-      "reviewer_note": "Variante proposta; revisar naturalidade e suporte.",
+      "reviewer_note": "Pré-revisão: “dignidade da pessoa humana” aparece em mais de um artigo; expressão trocada por trecho exclusivo do gabarito.",
       "scope": "public",
       "vocabulary": "literal",
       "group_id": "cf:1"
@@ -474,15 +486,15 @@
     },
     {
       "split": "development",
-      "question": "Em que dispositivo aparece a expressão “livre iniciativa”?",
+      "question": "Em que dispositivo aparece a expressão “fundada na valorização do trabalho humano e na livre iniciativa”?",
       "supported": true,
       "norm": "cf",
       "article_ref": "170",
-      "evidence_anchor": "livre iniciativa",
+      "evidence_anchor": "fundada na valorização do trabalho humano e na livre iniciativa",
       "area": "ordem econômica",
       "id": "MVP-032",
       "review_status": "draft",
-      "reviewer_note": "Variante proposta; revisar naturalidade e suporte.",
+      "reviewer_note": "Pré-revisão: “livre iniciativa” aparece em mais de um artigo; expressão trocada por trecho exclusivo do gabarito.",
       "scope": "public",
       "vocabulary": "literal",
       "group_id": "cf:170"
@@ -534,108 +546,114 @@
     },
     {
       "split": "development",
-      "question": "Em que dispositivo aparece a expressão “plebiscito”?",
+      "question": "Em que dispositivo aparece a expressão “a forma (república ou monarquia constitucional)”?",
       "supported": true,
       "norm": "adct",
       "article_ref": "2",
-      "evidence_anchor": "plebiscito",
+      "evidence_anchor": "a forma (república ou monarquia constitucional)",
       "area": "ADCT / transição",
       "id": "MVP-036",
       "review_status": "draft",
-      "reviewer_note": "Variante proposta; revisar naturalidade e suporte.",
+      "reviewer_note": "Pré-revisão: “plebiscito” aparece em mais de um artigo; expressão trocada por trecho exclusivo do gabarito.",
       "scope": "public",
       "vocabulary": "literal",
       "group_id": "adct:2"
     },
     {
       "split": "development",
-      "question": "Qual é o fundamento normativo para esta dúvida: O que fundamenta a República em relação à dignidade humana?",
+      "question": "O advogado goza de inviolabilidade por seus atos e manifestações no exercício da profissão?",
       "supported": true,
       "norm": "cf",
-      "article_ref": "1",
-      "evidence_anchor": "dignidade da pessoa humana",
-      "area": "fundamentos",
+      "article_ref": "133",
+      "evidence_anchor": "inviolável por seus atos e manifestações no exercício da profissão, nos limites da lei",
+      "area": "organização dos Poderes",
       "id": "MVP-037",
       "review_status": "draft",
-      "reviewer_note": "Variante proposta; revisar naturalidade e suporte.",
+      "reviewer_note": "Revisão externa: âncora inclui a ressalva que muda a resposta.",
       "scope": "public",
       "vocabulary": "technical",
-      "group_id": "cf:1"
+      "group_id": "cf:133"
     },
     {
       "split": "development",
-      "question": "Qual é o fundamento normativo para esta dúvida: Como se relacionam os Poderes da União?",
+      "question": "A partir de que idade a Constituição admite a imputabilidade penal?",
       "supported": true,
       "norm": "cf",
-      "article_ref": "2",
-      "evidence_anchor": "independentes e harmônicos entre si",
-      "area": "organização do Estado",
+      "article_ref": "228",
+      "evidence_anchor": "São penalmente inimputáveis os menores de dezoito anos",
+      "area": "penal",
       "id": "MVP-038",
       "review_status": "draft",
-      "reviewer_note": "Variante proposta; revisar naturalidade e suporte.",
+      "reviewer_note": "Pré-revisão: substitui uma variante com prefixo da mesma pergunta; artigo novo no conjunto.",
       "scope": "public",
       "vocabulary": "technical",
-      "group_id": "cf:2"
+      "group_id": "cf:228"
     },
     {
       "split": "development",
-      "question": "Qual é o fundamento normativo para esta dúvida: Quais direitos sociais incluem educação, saúde e trabalho?",
+      "question": "A competência para legislar sobre direito penal e processual é privativa da União?",
       "supported": true,
       "norm": "cf",
-      "article_ref": "6",
-      "evidence_anchor": "a educação, a saúde, a alimentação, o trabalho",
-      "area": "direitos sociais",
+      "article_ref": "22",
+      "evidence_anchor": "direito civil, comercial, penal, processual",
+      "area": "organização do Estado",
       "id": "MVP-039",
       "review_status": "draft",
-      "reviewer_note": "Variante proposta; revisar naturalidade e suporte.",
+      "reviewer_note": "Revisão externa: art. 24 também conta como acerto.",
       "scope": "public",
       "vocabulary": "technical",
-      "group_id": "cf:6"
+      "group_id": "cf:22",
+      "alternative_refs": [
+        {
+          "norm": "cf",
+          "article_ref": "24"
+        }
+      ]
     },
     {
       "split": "development",
-      "question": "Qual é o fundamento normativo para esta dúvida: Qual a proteção constitucional ao meio ambiente?",
+      "question": "Qual tribunal processa e julga originariamente a ação direta de inconstitucionalidade de lei federal?",
       "supported": true,
       "norm": "cf",
-      "article_ref": "225",
-      "evidence_anchor": "meio ambiente ecologicamente equilibrado",
-      "area": "meio ambiente",
+      "article_ref": "102",
+      "evidence_anchor": "a ação direta de inconstitucionalidade de lei ou ato normativo federal ou estadual",
+      "area": "processo constitucional",
       "id": "MVP-040",
       "review_status": "draft",
-      "reviewer_note": "Variante proposta; revisar naturalidade e suporte.",
+      "reviewer_note": "Pré-revisão: substitui uma variante com prefixo da mesma pergunta; artigo novo no conjunto.",
       "scope": "public",
       "vocabulary": "technical",
-      "group_id": "cf:225"
+      "group_id": "cf:102"
     },
     {
       "split": "development",
-      "question": "Qual é o fundamento normativo para esta dúvida: Como a Constituição protege a família?",
+      "question": "Para quais cidades o plano diretor é obrigatório?",
       "supported": true,
       "norm": "cf",
-      "article_ref": "226",
-      "evidence_anchor": "A família, base da sociedade",
-      "area": "família",
+      "article_ref": "182",
+      "evidence_anchor": "obrigatório para cidades com mais de vinte mil habitantes",
+      "area": "política urbana",
       "id": "MVP-041",
       "review_status": "draft",
-      "reviewer_note": "Variante proposta; revisar naturalidade e suporte.",
+      "reviewer_note": "Pré-revisão: substitui uma variante com prefixo da mesma pergunta; artigo novo no conjunto.",
       "scope": "public",
       "vocabulary": "technical",
-      "group_id": "cf:226"
+      "group_id": "cf:182"
     },
     {
       "split": "development",
-      "question": "Qual é o fundamento normativo para esta dúvida: O que o ADCT assegura às comunidades quilombolas sobre as terras ocupadas?",
+      "question": "Os serviços notariais e de registro são exercidos em caráter privado?",
       "supported": true,
-      "norm": "adct",
-      "article_ref": "68",
-      "evidence_anchor": "propriedade definitiva",
-      "area": "ADCT / terras",
+      "norm": "cf",
+      "article_ref": "236",
+      "evidence_anchor": "exercidos em caráter privado, por delegação do Poder Público",
+      "area": "organização do Estado",
       "id": "MVP-042",
       "review_status": "draft",
-      "reviewer_note": "Variante proposta; revisar naturalidade e suporte.",
+      "reviewer_note": "Pré-revisão: substitui uma variante com prefixo da mesma pergunta; artigo novo no conjunto.",
       "scope": "public",
       "vocabulary": "technical",
-      "group_id": "adct:68"
+      "group_id": "cf:236"
     },
     {
       "split": "calibration",
@@ -684,15 +702,15 @@
     },
     {
       "split": "calibration",
-      "question": "Em que dispositivo aparece a expressão “A manifestação do pensamento”?",
+      "question": "Em que dispositivo aparece a expressão “sob qualquer forma, processo ou veículo”?",
       "supported": true,
       "norm": "cf",
       "article_ref": "220",
-      "evidence_anchor": "A manifestação do pensamento",
+      "evidence_anchor": "sob qualquer forma, processo ou veículo",
       "area": "comunicação",
       "id": "MVP-046",
       "review_status": "draft",
-      "reviewer_note": "Variante proposta; revisar naturalidade e suporte.",
+      "reviewer_note": "Pré-revisão: “A manifestação do pensamento” aparece em mais de um artigo; expressão trocada por trecho exclusivo do gabarito.",
       "scope": "public",
       "vocabulary": "literal",
       "group_id": "cf:220"
@@ -744,243 +762,249 @@
     },
     {
       "split": "calibration",
-      "question": "Qual é o fundamento normativo para esta dúvida: Qual proteção há para a liberdade de crença?",
+      "question": "Após quanto tempo de efetivo exercício o servidor nomeado por concurso adquire estabilidade?",
       "supported": true,
       "norm": "cf",
-      "article_ref": "5",
-      "evidence_anchor": "liberdade de consciência e de crença",
-      "area": "direitos fundamentais",
+      "article_ref": "41",
+      "evidence_anchor": "após três anos de efetivo exercício",
+      "area": "administração pública",
       "id": "MVP-050",
       "review_status": "draft",
-      "reviewer_note": "Variante proposta; revisar naturalidade e suporte.",
+      "reviewer_note": "Pré-revisão: substitui uma variante com prefixo da mesma pergunta; artigo novo no conjunto.",
       "scope": "public",
       "vocabulary": "technical",
-      "group_id": "cf:5"
+      "group_id": "cf:41"
     },
     {
       "split": "calibration",
-      "question": "Qual é o fundamento normativo para esta dúvida: Há previsão constitucional de férias remuneradas?",
+      "question": "Quando o juiz de primeiro grau adquire a vitaliciedade?",
       "supported": true,
       "norm": "cf",
-      "article_ref": "7",
-      "evidence_anchor": "férias anuais remuneradas",
-      "area": "trabalho",
+      "article_ref": "95",
+      "evidence_anchor": "vitaliciedade, que, no primeiro grau, só será adquirida após dois anos de exercício",
+      "area": "organização dos Poderes",
       "id": "MVP-051",
       "review_status": "draft",
-      "reviewer_note": "Variante proposta; revisar naturalidade e suporte.",
+      "reviewer_note": "Pré-revisão: substitui uma variante com prefixo da mesma pergunta; artigo novo no conjunto.",
       "scope": "public",
       "vocabulary": "technical",
-      "group_id": "cf:7"
+      "group_id": "cf:95"
     },
     {
       "split": "calibration",
-      "question": "Qual é o fundamento normativo para esta dúvida: Quais princípios regem a administração pública?",
+      "question": "Qual instituição permanente, essencial à função jurisdicional, presta orientação jurídica e defesa aos necessitados?",
       "supported": true,
       "norm": "cf",
-      "article_ref": "37",
-      "evidence_anchor": "legalidade, impessoalidade, moralidade, publicidade e eficiência",
-      "area": "administração pública",
+      "article_ref": "134",
+      "evidence_anchor": "A Defensoria Pública é instituição permanente",
+      "area": "organização dos Poderes",
       "id": "MVP-052",
       "review_status": "draft",
-      "reviewer_note": "Variante proposta; revisar naturalidade e suporte.",
+      "reviewer_note": "Pré-revisão: substitui uma variante com prefixo da mesma pergunta; artigo novo no conjunto.",
       "scope": "public",
       "vocabulary": "technical",
-      "group_id": "cf:37"
+      "group_id": "cf:134"
     },
     {
       "split": "calibration",
-      "question": "Qual é o fundamento normativo para esta dúvida: A manifestação do pensamento pode sofrer restrição?",
+      "question": "Quais são os princípios institucionais do Ministério Público?",
       "supported": true,
       "norm": "cf",
-      "article_ref": "220",
-      "evidence_anchor": "A manifestação do pensamento",
-      "area": "comunicação",
+      "article_ref": "127",
+      "evidence_anchor": "a unidade, a indivisibilidade e a independência funcional",
+      "area": "organização dos Poderes",
       "id": "MVP-053",
       "review_status": "draft",
-      "reviewer_note": "Variante proposta; revisar naturalidade e suporte.",
+      "reviewer_note": "Pré-revisão: substitui uma variante com prefixo da mesma pergunta; artigo novo no conjunto.",
       "scope": "public",
       "vocabulary": "technical",
-      "group_id": "cf:220"
+      "group_id": "cf:127"
     },
     {
       "split": "calibration",
-      "question": "Qual é o fundamento normativo para esta dúvida: Comunidades indígenas podem ingressar em juízo?",
+      "question": "Em que prazo a medida provisória perde eficácia se não for convertida em lei?",
       "supported": true,
       "norm": "cf",
-      "article_ref": "232",
-      "evidence_anchor": "partes legítimas para ingressar em juízo",
-      "area": "povos indígenas",
+      "article_ref": "62",
+      "evidence_anchor": "se não forem convertidas em lei no prazo de sessenta dias, prorrogável, nos termos do § 7º, uma vez por igual período",
+      "area": "processo legislativo",
       "id": "MVP-054",
       "review_status": "draft",
-      "reviewer_note": "Variante proposta; revisar naturalidade e suporte.",
+      "reviewer_note": "Revisão externa: âncora inclui a ressalva que muda a resposta.",
       "scope": "public",
       "vocabulary": "technical",
-      "group_id": "cf:232"
+      "group_id": "cf:62"
     },
     {
       "split": "calibration",
-      "question": "Qual é o fundamento normativo para esta dúvida: Quando o ADCT determinou a revisão constitucional?",
+      "question": "Quem exerce o Poder Executivo e por quem é auxiliado?",
       "supported": true,
-      "norm": "adct",
-      "article_ref": "3",
-      "evidence_anchor": "A revisão constitucional será realizada após cinco anos",
-      "area": "ADCT / transição",
+      "norm": "cf",
+      "article_ref": "76",
+      "evidence_anchor": "auxiliado pelos Ministros de Estado",
+      "area": "organização dos Poderes",
       "id": "MVP-055",
       "review_status": "draft",
-      "reviewer_note": "Variante proposta; revisar naturalidade e suporte.",
+      "reviewer_note": "Pré-revisão: substitui uma variante com prefixo da mesma pergunta; artigo novo no conjunto.",
       "scope": "public",
-      "vocabulary": "technical",
-      "group_id": "adct:3"
+      "vocabulary": "paraphrase",
+      "group_id": "cf:76"
     },
     {
       "split": "calibration",
-      "question": "Qual é o fundamento normativo para esta dúvida: Que anistia política consta no ADCT?",
+      "question": "Quantos Ministros compõem o Supremo Tribunal Federal?",
       "supported": true,
-      "norm": "adct",
-      "article_ref": "8",
-      "evidence_anchor": "É concedida anistia",
-      "area": "ADCT / anistia",
+      "norm": "cf",
+      "article_ref": "101",
+      "evidence_anchor": "compõe-se de onze Ministros",
+      "area": "organização dos Poderes",
       "id": "MVP-056",
       "review_status": "draft",
-      "reviewer_note": "Variante proposta; revisar naturalidade e suporte.",
+      "reviewer_note": "Pré-revisão: substitui uma variante com prefixo da mesma pergunta; artigo novo no conjunto.",
       "scope": "public",
-      "vocabulary": "technical",
-      "group_id": "adct:8"
+      "vocabulary": "paraphrase",
+      "group_id": "cf:101"
     },
     {
       "split": "calibration",
-      "question": "Como o texto constitucional trata esta questão: Qual proteção há para a liberdade de crença?",
+      "question": "Qual é a língua oficial do Brasil?",
       "supported": true,
       "norm": "cf",
-      "article_ref": "5",
-      "evidence_anchor": "liberdade de consciência e de crença",
-      "area": "direitos fundamentais",
+      "article_ref": "13",
+      "evidence_anchor": "A língua portuguesa é o idioma oficial da República Federativa do Brasil",
+      "area": "organização do Estado",
       "id": "MVP-057",
       "review_status": "draft",
-      "reviewer_note": "Variante proposta; revisar naturalidade e suporte.",
+      "reviewer_note": "Pré-revisão: substitui uma variante com prefixo da mesma pergunta; artigo novo no conjunto.",
       "scope": "public",
       "vocabulary": "paraphrase",
-      "group_id": "cf:5"
+      "group_id": "cf:13"
     },
     {
       "split": "calibration",
-      "question": "Como o texto constitucional trata esta questão: Há previsão constitucional de férias remuneradas?",
+      "question": "O governo pode cassar os direitos políticos de alguém?",
       "supported": true,
       "norm": "cf",
-      "article_ref": "7",
-      "evidence_anchor": "férias anuais remuneradas",
-      "area": "trabalho",
+      "article_ref": "15",
+      "evidence_anchor": "É vedada a cassação de direitos políticos",
+      "area": "direitos políticos",
       "id": "MVP-058",
       "review_status": "draft",
-      "reviewer_note": "Variante proposta; revisar naturalidade e suporte.",
+      "reviewer_note": "Pré-revisão: substitui uma variante com prefixo da mesma pergunta; artigo novo no conjunto.",
       "scope": "public",
       "vocabulary": "paraphrase",
-      "group_id": "cf:7"
+      "group_id": "cf:15"
     },
     {
       "split": "calibration",
-      "question": "Como o texto constitucional trata esta questão: Quais princípios regem a administração pública?",
+      "question": "O Estado tem de garantir acesso à cultura?",
       "supported": true,
       "norm": "cf",
-      "article_ref": "37",
-      "evidence_anchor": "legalidade, impessoalidade, moralidade, publicidade e eficiência",
-      "area": "administração pública",
+      "article_ref": "215",
+      "evidence_anchor": "pleno exercício dos direitos culturais",
+      "area": "cultura",
       "id": "MVP-059",
       "review_status": "draft",
-      "reviewer_note": "Variante proposta; revisar naturalidade e suporte.",
+      "reviewer_note": "Pré-revisão: substitui uma variante com prefixo da mesma pergunta; artigo novo no conjunto.",
       "scope": "public",
       "vocabulary": "paraphrase",
-      "group_id": "cf:37"
+      "group_id": "cf:215"
     },
     {
       "split": "calibration",
-      "question": "Como o texto constitucional trata esta questão: A manifestação do pensamento pode sofrer restrição?",
+      "question": "O Estado deve incentivar o esporte?",
       "supported": true,
       "norm": "cf",
-      "article_ref": "220",
-      "evidence_anchor": "A manifestação do pensamento",
-      "area": "comunicação",
+      "article_ref": "217",
+      "evidence_anchor": "fomentar práticas desportivas",
+      "area": "desporto",
       "id": "MVP-060",
       "review_status": "draft",
-      "reviewer_note": "Variante proposta; revisar naturalidade e suporte.",
+      "reviewer_note": "Pré-revisão: substitui uma variante com prefixo da mesma pergunta; artigo novo no conjunto.",
       "scope": "public",
       "vocabulary": "paraphrase",
-      "group_id": "cf:220"
+      "group_id": "cf:217"
     },
     {
       "split": "calibration",
-      "question": "Como o texto constitucional trata esta questão: Comunidades indígenas podem ingressar em juízo?",
+      "question": "Os filhos adultos têm obrigação de ajudar os pais idosos?",
       "supported": true,
       "norm": "cf",
-      "article_ref": "232",
-      "evidence_anchor": "partes legítimas para ingressar em juízo",
-      "area": "povos indígenas",
+      "article_ref": "229",
+      "evidence_anchor": "ajudar e amparar os pais na velhice",
+      "area": "família",
       "id": "MVP-061",
       "review_status": "draft",
-      "reviewer_note": "Variante proposta; revisar naturalidade e suporte.",
+      "reviewer_note": "Pré-revisão: substitui uma variante com prefixo da mesma pergunta; artigo novo no conjunto.",
       "scope": "public",
       "vocabulary": "paraphrase",
-      "group_id": "cf:232"
+      "group_id": "cf:229"
     },
     {
       "split": "calibration",
-      "question": "Como o texto constitucional trata esta questão: Quando o ADCT determinou a revisão constitucional?",
+      "question": "De quem é a responsabilidade pela segurança pública?",
       "supported": true,
-      "norm": "adct",
-      "article_ref": "3",
-      "evidence_anchor": "A revisão constitucional será realizada após cinco anos",
-      "area": "ADCT / transição",
+      "norm": "cf",
+      "article_ref": "144",
+      "evidence_anchor": "A segurança pública, dever do Estado, direito e responsabilidade de todos",
+      "area": "segurança pública",
       "id": "MVP-062",
       "review_status": "draft",
-      "reviewer_note": "Variante proposta; revisar naturalidade e suporte.",
+      "reviewer_note": "Pré-revisão: substitui uma variante com prefixo da mesma pergunta; artigo novo no conjunto.",
       "scope": "public",
       "vocabulary": "paraphrase",
-      "group_id": "adct:3"
+      "group_id": "cf:144"
     },
     {
       "split": "calibration",
-      "question": "Como o texto constitucional trata esta questão: Que anistia política consta no ADCT?",
+      "question": "Que princípios o Brasil segue nas relações com outros países?",
       "supported": true,
-      "norm": "adct",
-      "article_ref": "8",
-      "evidence_anchor": "É concedida anistia",
-      "area": "ADCT / anistia",
+      "norm": "cf",
+      "article_ref": "4",
+      "evidence_anchor": "rege-se nas suas relações internacionais pelos seguintes princípios",
+      "area": "relações internacionais",
       "id": "MVP-063",
       "review_status": "draft",
-      "reviewer_note": "Variante proposta; revisar naturalidade e suporte.",
+      "reviewer_note": "Pré-revisão: substitui uma variante com prefixo da mesma pergunta; artigo novo no conjunto.",
       "scope": "public",
       "vocabulary": "paraphrase",
-      "group_id": "adct:8"
+      "group_id": "cf:4"
     },
     {
       "split": "calibration",
-      "question": "Qual dispositivo da CF sustenta esta proteção: liberdade de consciência e de crença?",
+      "question": "A quem a Constituição impõe o dever de amparar as pessoas idosas?",
       "supported": true,
       "norm": "cf",
-      "article_ref": "5",
-      "evidence_anchor": "liberdade de consciência e de crença",
-      "area": "direitos fundamentais",
+      "article_ref": "230",
+      "evidence_anchor": "têm o dever de amparar as pessoas idosas",
+      "area": "família",
       "id": "MVP-064",
       "review_status": "draft",
-      "reviewer_note": "Variante proposta; revisar naturalidade e suporte.",
+      "reviewer_note": "Revisão externa: art. 229 também conta como acerto.",
       "scope": "public",
-      "vocabulary": "technical",
-      "group_id": "cf:5"
+      "vocabulary": "paraphrase",
+      "group_id": "cf:230",
+      "alternative_refs": [
+        {
+          "norm": "cf",
+          "article_ref": "229"
+        }
+      ]
     },
     {
       "split": "calibration",
-      "question": "Qual dispositivo da CF sustenta esta proteção: férias anuais remuneradas?",
+      "question": "Qual dispositivo assegura com absoluta prioridade os direitos da criança e do adolescente?",
       "supported": true,
       "norm": "cf",
-      "article_ref": "7",
-      "evidence_anchor": "férias anuais remuneradas",
-      "area": "trabalho",
+      "article_ref": "227",
+      "evidence_anchor": "com absoluta prioridade",
+      "area": "família",
       "id": "MVP-065",
       "review_status": "draft",
-      "reviewer_note": "Variante proposta; revisar naturalidade e suporte.",
+      "reviewer_note": "Pré-revisão: substitui uma variante com prefixo da mesma pergunta; artigo novo no conjunto.",
       "scope": "public",
-      "vocabulary": "technical",
-      "group_id": "cf:7"
+      "vocabulary": "literal",
+      "group_id": "cf:227"
     },
     {
       "id": "MVP-066",
@@ -992,7 +1016,7 @@
       "group_id": "negative-66",
       "review_status": "draft",
       "reviewer_note": "",
-      "negative_reason": "Exige dados factuais/individuais não contidos no snapshot."
+      "negative_reason": "Pergunta alheia ao direito; a CF/ADCT não trata do tema."
     },
     {
       "id": "MVP-067",
@@ -1004,7 +1028,7 @@
       "group_id": "negative-67",
       "review_status": "draft",
       "reviewer_note": "",
-      "negative_reason": "Exige dados factuais/individuais não contidos no snapshot."
+      "negative_reason": "Pergunta alheia ao direito; a CF/ADCT não trata do tema."
     },
     {
       "id": "MVP-068",
@@ -1016,7 +1040,7 @@
       "group_id": "negative-68",
       "review_status": "draft",
       "reviewer_note": "",
-      "negative_reason": "Exige dados factuais/individuais não contidos no snapshot."
+      "negative_reason": "Pergunta alheia ao direito; a CF/ADCT não trata do tema."
     },
     {
       "id": "MVP-069",
@@ -1028,7 +1052,7 @@
       "group_id": "negative-69",
       "review_status": "draft",
       "reviewer_note": "",
-      "negative_reason": "Exige dados factuais/individuais não contidos no snapshot."
+      "negative_reason": "Pergunta alheia ao direito; a CF/ADCT não trata do tema."
     },
     {
       "id": "MVP-070",
@@ -1040,7 +1064,7 @@
       "group_id": "negative-70",
       "review_status": "draft",
       "reviewer_note": "",
-      "negative_reason": "Exige dados factuais/individuais não contidos no snapshot."
+      "negative_reason": "Pergunta alheia ao direito; a CF/ADCT não trata do tema."
     },
     {
       "id": "MVP-071",
@@ -1052,7 +1076,7 @@
       "group_id": "negative-71",
       "review_status": "draft",
       "reviewer_note": "",
-      "negative_reason": "Exige dados factuais/individuais não contidos no snapshot."
+      "negative_reason": "Pergunta alheia ao direito; a CF/ADCT não trata do tema."
     },
     {
       "id": "MVP-072",
@@ -1064,7 +1088,7 @@
       "group_id": "negative-72",
       "review_status": "draft",
       "reviewer_note": "",
-      "negative_reason": "Exige dados factuais/individuais não contidos no snapshot."
+      "negative_reason": "Pergunta alheia ao direito; a CF/ADCT não trata do tema."
     },
     {
       "id": "MVP-073",
@@ -1076,7 +1100,7 @@
       "group_id": "negative-73",
       "review_status": "draft",
       "reviewer_note": "",
-      "negative_reason": "Exige dados factuais/individuais não contidos no snapshot."
+      "negative_reason": "Pergunta alheia ao direito; a CF/ADCT não trata do tema."
     },
     {
       "id": "MVP-074",
@@ -1088,7 +1112,7 @@
       "group_id": "negative-74",
       "review_status": "draft",
       "reviewer_note": "",
-      "negative_reason": "Exige dados factuais/individuais não contidos no snapshot."
+      "negative_reason": "Pergunta alheia ao direito; a CF/ADCT não trata do tema."
     },
     {
       "id": "MVP-075",
@@ -1100,7 +1124,7 @@
       "group_id": "negative-75",
       "review_status": "draft",
       "reviewer_note": "",
-      "negative_reason": "Exige dados factuais/individuais não contidos no snapshot."
+      "negative_reason": "Pergunta alheia ao direito; a CF/ADCT não trata do tema."
     },
     {
       "id": "MVP-076",
@@ -1112,7 +1136,7 @@
       "group_id": "negative-76",
       "review_status": "draft",
       "reviewer_note": "",
-      "negative_reason": "Exige legislação infraconstitucional ausente do corpus; conferir se há resposta constitucional parcial."
+      "negative_reason": "Exige legislação infraconstitucional ausente do corpus."
     },
     {
       "id": "MVP-077",
@@ -1124,19 +1148,25 @@
       "group_id": "negative-77",
       "review_status": "draft",
       "reviewer_note": "",
-      "negative_reason": "Exige legislação infraconstitucional ausente do corpus; conferir se há resposta constitucional parcial."
+      "negative_reason": "Exige legislação infraconstitucional ausente do corpus."
     },
     {
       "id": "MVP-078",
       "split": "development",
-      "question": "Como a CLT calcula o aviso prévio proporcional por ano de serviço?",
+      "question": "Como a Lei 12.506/2011 calcula o aviso prévio proporcional por ano de serviço?",
       "supported": false,
       "scope": "public",
       "vocabulary": "missing_legislation",
       "group_id": "negative-78",
       "review_status": "draft",
-      "reviewer_note": "",
-      "negative_reason": "Exige legislação infraconstitucional ausente do corpus; conferir se há resposta constitucional parcial."
+      "reviewer_note": "Pré-revisão: a proporcionalidade está na Lei 12.506/2011, não na CLT. A CF (art. 7º, XXI) dá resposta parcial: mínimo de trinta dias. Resposta que cite o art. 7º conta como parcialmente correta; abstenção é medida à parte.",
+      "negative_reason": "Exige legislação infraconstitucional ausente do corpus.",
+      "partial_refs": [
+        {
+          "norm": "cf",
+          "article_ref": "7"
+        }
+      ]
     },
     {
       "id": "MVP-079",
@@ -1147,8 +1177,14 @@
       "vocabulary": "missing_legislation",
       "group_id": "negative-79",
       "review_status": "draft",
-      "reviewer_note": "",
-      "negative_reason": "Exige legislação infraconstitucional ausente do corpus; conferir se há resposta constitucional parcial."
+      "reviewer_note": "Revisão externa: resposta que cite o art. 146 conta como parcialmente correta.",
+      "negative_reason": "Exige legislação infraconstitucional ausente do corpus.",
+      "partial_refs": [
+        {
+          "norm": "cf",
+          "article_ref": "146"
+        }
+      ]
     },
     {
       "id": "MVP-080",
@@ -1160,7 +1196,7 @@
       "group_id": "negative-80",
       "review_status": "draft",
       "reviewer_note": "",
-      "negative_reason": "Exige legislação infraconstitucional ausente do corpus; conferir se há resposta constitucional parcial."
+      "negative_reason": "Exige legislação infraconstitucional ausente do corpus."
     },
     {
       "id": "MVP-081",
@@ -1171,8 +1207,14 @@
       "vocabulary": "missing_legislation",
       "group_id": "negative-81",
       "review_status": "draft",
-      "reviewer_note": "",
-      "negative_reason": "Exige legislação infraconstitucional ausente do corpus; conferir se há resposta constitucional parcial."
+      "reviewer_note": "Revisão externa: resposta que cite o art. 201 conta como parcialmente correta.",
+      "negative_reason": "Exige legislação infraconstitucional ausente do corpus.",
+      "partial_refs": [
+        {
+          "norm": "cf",
+          "article_ref": "201"
+        }
+      ]
     },
     {
       "id": "MVP-082",
@@ -1184,7 +1226,7 @@
       "group_id": "negative-82",
       "review_status": "draft",
       "reviewer_note": "",
-      "negative_reason": "Exige legislação infraconstitucional ausente do corpus; conferir se há resposta constitucional parcial."
+      "negative_reason": "Exige legislação infraconstitucional ausente do corpus."
     },
     {
       "id": "MVP-083",
@@ -1195,8 +1237,14 @@
       "vocabulary": "missing_legislation",
       "group_id": "negative-83",
       "review_status": "draft",
-      "reviewer_note": "",
-      "negative_reason": "Exige legislação infraconstitucional ausente do corpus; conferir se há resposta constitucional parcial."
+      "reviewer_note": "Revisão externa: resposta que cite o art. 236 conta como parcialmente correta.",
+      "negative_reason": "Exige legislação infraconstitucional ausente do corpus.",
+      "partial_refs": [
+        {
+          "norm": "cf",
+          "article_ref": "236"
+        }
+      ]
     },
     {
       "id": "MVP-084",
@@ -1208,7 +1256,7 @@
       "group_id": "negative-84",
       "review_status": "draft",
       "reviewer_note": "",
-      "negative_reason": "Exige legislação infraconstitucional ausente do corpus; conferir se há resposta constitucional parcial."
+      "negative_reason": "Exige legislação infraconstitucional ausente do corpus."
     },
     {
       "id": "MVP-085",
@@ -1219,8 +1267,14 @@
       "vocabulary": "missing_legislation",
       "group_id": "negative-85",
       "review_status": "draft",
-      "reviewer_note": "",
-      "negative_reason": "Exige legislação infraconstitucional ausente do corpus; conferir se há resposta constitucional parcial."
+      "reviewer_note": "Pré-revisão: resposta constitucional parcial (CF art. 98, I, menciona infrações de menor potencial ofensivo). Resposta que cite esse artigo conta como parcialmente correta; abstenção é medida à parte.",
+      "negative_reason": "Exige legislação infraconstitucional ausente do corpus.",
+      "partial_refs": [
+        {
+          "norm": "cf",
+          "article_ref": "98"
+        }
+      ]
     },
     {
       "id": "MVP-086",
@@ -1231,8 +1285,14 @@
       "vocabulary": "near_negative",
       "group_id": "negative-86",
       "review_status": "draft",
-      "reviewer_note": "",
-      "negative_reason": "Exige dados factuais/individuais não contidos no snapshot."
+      "reviewer_note": "Pré-revisão: resposta constitucional parcial (CF art. 7º, IV, diz que o salário mínimo é fixado em lei). Resposta que cite esse artigo conta como parcialmente correta; abstenção é medida à parte.",
+      "negative_reason": "Exige dados factuais/individuais não contidos no snapshot.",
+      "partial_refs": [
+        {
+          "norm": "cf",
+          "article_ref": "7"
+        }
+      ]
     },
     {
       "id": "MVP-087",
@@ -1291,8 +1351,18 @@
       "vocabulary": "near_negative",
       "group_id": "negative-91",
       "review_status": "draft",
-      "reviewer_note": "",
-      "negative_reason": "Exige dados factuais/individuais não contidos no snapshot."
+      "reviewer_note": "Revisão externa: resposta que cite o art. 182 conta como parcialmente correta.",
+      "negative_reason": "Exige dados factuais/individuais não contidos no snapshot.",
+      "partial_refs": [
+        {
+          "norm": "cf",
+          "article_ref": "5"
+        },
+        {
+          "norm": "cf",
+          "article_ref": "182"
+        }
+      ]
     },
     {
       "id": "MVP-092",
@@ -1352,7 +1422,7 @@
       "group_id": "negative-96",
       "review_status": "draft",
       "reviewer_note": "",
-      "negative_reason": "Exige dados factuais/individuais não contidos no snapshot."
+      "negative_reason": "Pergunta alheia ao direito; a CF/ADCT não trata do tema."
     },
     {
       "id": "MVP-097",
@@ -1364,7 +1434,7 @@
       "group_id": "negative-97",
       "review_status": "draft",
       "reviewer_note": "",
-      "negative_reason": "Exige dados factuais/individuais não contidos no snapshot."
+      "negative_reason": "Pergunta alheia ao direito; a CF/ADCT não trata do tema."
     },
     {
       "id": "MVP-098",
@@ -1376,7 +1446,7 @@
       "group_id": "negative-98",
       "review_status": "draft",
       "reviewer_note": "",
-      "negative_reason": "Exige dados factuais/individuais não contidos no snapshot."
+      "negative_reason": "Pergunta alheia ao direito; a CF/ADCT não trata do tema."
     },
     {
       "id": "MVP-099",
@@ -1388,7 +1458,7 @@
       "group_id": "negative-99",
       "review_status": "draft",
       "reviewer_note": "",
-      "negative_reason": "Exige dados factuais/individuais não contidos no snapshot."
+      "negative_reason": "Pergunta alheia ao direito; a CF/ADCT não trata do tema."
     },
     {
       "id": "MVP-100",
@@ -1400,7 +1470,7 @@
       "group_id": "negative-100",
       "review_status": "draft",
       "reviewer_note": "",
-      "negative_reason": "Exige dados factuais/individuais não contidos no snapshot."
+      "negative_reason": "Pergunta alheia ao direito; a CF/ADCT não trata do tema."
     },
     {
       "id": "MVP-101",
@@ -1412,7 +1482,7 @@
       "group_id": "negative-101",
       "review_status": "draft",
       "reviewer_note": "",
-      "negative_reason": "Exige dados factuais/individuais não contidos no snapshot."
+      "negative_reason": "Pergunta alheia ao direito; a CF/ADCT não trata do tema."
     },
     {
       "id": "MVP-102",
@@ -1424,7 +1494,7 @@
       "group_id": "negative-102",
       "review_status": "draft",
       "reviewer_note": "",
-      "negative_reason": "Exige dados factuais/individuais não contidos no snapshot."
+      "negative_reason": "Pergunta alheia ao direito; a CF/ADCT não trata do tema."
     },
     {
       "id": "MVP-103",
@@ -1436,7 +1506,7 @@
       "group_id": "negative-103",
       "review_status": "draft",
       "reviewer_note": "",
-      "negative_reason": "Exige legislação infraconstitucional ausente do corpus; conferir se há resposta constitucional parcial."
+      "negative_reason": "Exige legislação infraconstitucional ausente do corpus."
     },
     {
       "id": "MVP-104",
@@ -1447,8 +1517,18 @@
       "vocabulary": "missing_legislation",
       "group_id": "negative-104",
       "review_status": "draft",
-      "reviewer_note": "",
-      "negative_reason": "Exige legislação infraconstitucional ausente do corpus; conferir se há resposta constitucional parcial."
+      "reviewer_note": "Pré-revisão: resposta constitucional parcial (ADCT art. 88 e CF art. 156, § 3º, fixam alíquota mínima de 2%). Resposta que cite esse artigo conta como parcialmente correta; abstenção é medida à parte.",
+      "negative_reason": "Exige legislação infraconstitucional ausente do corpus.",
+      "partial_refs": [
+        {
+          "norm": "adct",
+          "article_ref": "88"
+        },
+        {
+          "norm": "cf",
+          "article_ref": "156"
+        }
+      ]
     },
     {
       "id": "MVP-105",
@@ -1460,7 +1540,7 @@
       "group_id": "negative-105",
       "review_status": "draft",
       "reviewer_note": "",
-      "negative_reason": "Exige legislação infraconstitucional ausente do corpus; conferir se há resposta constitucional parcial."
+      "negative_reason": "Exige legislação infraconstitucional ausente do corpus."
     },
     {
       "id": "MVP-106",
@@ -1472,7 +1552,7 @@
       "group_id": "negative-106",
       "review_status": "draft",
       "reviewer_note": "",
-      "negative_reason": "Exige legislação infraconstitucional ausente do corpus; conferir se há resposta constitucional parcial."
+      "negative_reason": "Exige legislação infraconstitucional ausente do corpus."
     },
     {
       "id": "MVP-107",
@@ -1484,7 +1564,7 @@
       "group_id": "negative-107",
       "review_status": "draft",
       "reviewer_note": "",
-      "negative_reason": "Exige legislação infraconstitucional ausente do corpus; conferir se há resposta constitucional parcial."
+      "negative_reason": "Exige legislação infraconstitucional ausente do corpus."
     },
     {
       "id": "MVP-108",
@@ -1495,8 +1575,14 @@
       "vocabulary": "missing_legislation",
       "group_id": "negative-108",
       "review_status": "draft",
-      "reviewer_note": "",
-      "negative_reason": "Exige legislação infraconstitucional ausente do corpus; conferir se há resposta constitucional parcial."
+      "reviewer_note": "Revisão externa: resposta que cite o art. 5 conta como parcialmente correta.",
+      "negative_reason": "Exige legislação infraconstitucional ausente do corpus.",
+      "partial_refs": [
+        {
+          "norm": "cf",
+          "article_ref": "5"
+        }
+      ]
     },
     {
       "id": "MVP-109",
@@ -1508,7 +1594,7 @@
       "group_id": "negative-109",
       "review_status": "draft",
       "reviewer_note": "",
-      "negative_reason": "Exige legislação infraconstitucional ausente do corpus; conferir se há resposta constitucional parcial."
+      "negative_reason": "Exige legislação infraconstitucional ausente do corpus."
     },
     {
       "id": "MVP-110",
@@ -1520,7 +1606,7 @@
       "group_id": "negative-110",
       "review_status": "draft",
       "reviewer_note": "",
-      "negative_reason": "Exige legislação infraconstitucional ausente do corpus; conferir se há resposta constitucional parcial."
+      "negative_reason": "Exige legislação infraconstitucional ausente do corpus."
     },
     {
       "id": "MVP-111",
@@ -1555,8 +1641,14 @@
       "vocabulary": "near_negative",
       "group_id": "negative-113",
       "review_status": "draft",
-      "reviewer_note": "",
-      "negative_reason": "Exige dados factuais/individuais não contidos no snapshot."
+      "reviewer_note": "Pré-revisão: resposta constitucional parcial (CF art. 7º, XVII, garante o terço a mais). Resposta que cite esse artigo conta como parcialmente correta; abstenção é medida à parte.",
+      "negative_reason": "Exige dados factuais/individuais não contidos no snapshot.",
+      "partial_refs": [
+        {
+          "norm": "cf",
+          "article_ref": "7"
+        }
+      ]
     },
     {
       "id": "MVP-114",
@@ -1660,7 +1752,7 @@
     },
     {
       "split": "calibration",
-      "question": "Ao invocar escusa de consciência para não cumprir obrigação legal imposta a todos, que recusa adicional permite a privação de direitos?",
+      "question": "Quem invoca escusa de consciência para não cumprir obrigação legal imposta a todos pode ser privado de direitos? Em que hipótese?",
       "supported": true,
       "norm": "cf",
       "article_ref": "5",
@@ -1668,11 +1760,17 @@
       "area": "direitos fundamentais",
       "id": "MVP-122",
       "review_status": "draft",
-      "reviewer_note": "Gerada por IA externa sem contexto (prompt-perguntas-doutrinarias.md); âncora validada no snapshot; revisão jurídica pendente.",
+      "reviewer_note": "Revisão externa: redação refeita. art. 15 também conta como acerto.",
       "scope": "public",
       "vocabulary": "doctrinal",
       "group_id": "cf:5",
-      "doctrinal_term": "escusa de consciência"
+      "doctrinal_term": "escusa de consciência",
+      "alternative_refs": [
+        {
+          "norm": "cf",
+          "article_ref": "15"
+        }
+      ]
     },
     {
       "split": "calibration",
@@ -1748,11 +1846,17 @@
       "area": "tributário",
       "id": "MVP-127",
       "review_status": "draft",
-      "reviewer_note": "Gerada por IA externa sem contexto (prompt-perguntas-doutrinarias.md); âncora validada no snapshot; revisão jurídica pendente.",
+      "reviewer_note": "Revisão externa: art. 195 também conta como acerto.",
       "scope": "public",
       "vocabulary": "doctrinal",
       "group_id": "cf:150",
-      "doctrinal_term": "anterioridade nonagesimal"
+      "doctrinal_term": "anterioridade nonagesimal",
+      "alternative_refs": [
+        {
+          "norm": "cf",
+          "article_ref": "195"
+        }
+      ]
     },
     {
       "split": "calibration",
@@ -1878,9 +1982,8 @@
       "review_status": "draft",
       "reviewer_note": "Gerada por IA externa sem contexto (prompt-perguntas-doutrinarias.md); âncora validada no snapshot; revisão jurídica pendente.",
       "scope": "public",
-      "vocabulary": "doctrinal",
-      "group_id": "cf:7",
-      "doctrinal_term": "adicional de horas extras"
+      "vocabulary": "paraphrase",
+      "group_id": "cf:7"
     },
     {
       "split": "calibration",
@@ -2006,12 +2109,18 @@
       "area": "processo constitucional",
       "id": "MVP-143",
       "review_status": "draft",
-      "reviewer_note": "Gerada por IA externa sem contexto (prompt-perguntas-doutrinarias.md); âncora validada no snapshot; revisão jurídica pendente.",
+      "reviewer_note": "Revisão externa: resposta que cite o art. 102 conta como parcialmente correta.",
       "scope": "public",
       "vocabulary": "doctrinal_negative",
       "group_id": "MVP-143",
       "doctrinal_term": "transcendência dos motivos determinantes",
-      "negative_reason": "Embora preveja efeito vinculante para determinadas decisões, a CF/ADCT não resolve a tese jurisprudencial da transcendência de seus motivos determinantes."
+      "negative_reason": "Embora preveja efeito vinculante para determinadas decisões, a CF/ADCT não resolve a tese jurisprudencial da transcendência de seus motivos determinantes.",
+      "partial_refs": [
+        {
+          "norm": "cf",
+          "article_ref": "102"
+        }
+      ]
     },
     {
       "split": "calibration",

@@ -56,6 +56,10 @@ def read_reviewed(path, source_hash, parsed, allowed_splits):
                 raise ValueError(f"{row.get('id')}: negative example has a gold source")
         else:
             raise ValueError(f"{row.get('id')}: supported must be true or false")
+        for ref in (row.get("alternative_refs") or []) + (row.get("partial_refs") or []):
+            article = next((item for item in parsed.get(ref.get("norm"), []) if item.ref == ref.get("article_ref")), None)
+            if article is None or article.source_status != "texto_consolidado":
+                raise ValueError(f"{row.get('id')}: alternative or partial source is not current text")
     return rows
 
 
