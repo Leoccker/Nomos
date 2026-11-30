@@ -107,7 +107,7 @@ A exclusão de vetores privados é verificada por `smoke_stage6.py`. A interface
 Em ordem:
 1. O responsável revisa as perguntas.
 2. Recalibrar o limiar de cobertura e medir busca, resposta e custo por pergunta com os modelos hospedados.
-3. Definir um teto para o contexto enviado ao gerador.
+3. ~~Definir um teto para o contexto enviado ao gerador.~~ Feito em 30/11/2026 (`NOMOS_CONTEXT_TOKENS`).
 4. Congelar o teste final e avaliar sem ajustá-lo depois de aberto.
 5. Executar as tarefas humanas e ligar o `axe-core` na CI.
 

@@ -197,8 +197,18 @@ sequenceDiagram
     R->>R: ordena da mais antiga para a mais recente
 ```
 
-**Sem teto de tamanho, por enquanto.** Documentos, leis e as até 50 mensagens mais recentes do histórico vão inteiros
-a cada pergunta. Um orçamento de tokens (com corte do histórico mais antigo) fica para uma mudança futura.
+**Teto de tamanho.** Vão as 10 trocas mais recentes do histórico. Se documentos, leis, notas e histórico couberem em
+`NOMOS_CONTEXT_TOKENS` (padrão 100 mil, estimado em 4 caracteres por token), vão inteiros. Se não couberem:
+1. leis e notas sempre vão;
+2. sai o histórico mais antigo até sobrar espaço;
+3. a lista de documentos vai completa, mas o texto vai só das páginas que a busca nos documentos do caso põe à frente,
+   seguidas das demais em ordem, até gastar o orçamento. Uma página maior que o espaço restante vai cortada;
+4. o pacote leva `aviso_contexto`, para o modelo não concluir que algo falta nos documentos;
+5. a resposta mostra "Caso grande: foram enviadas X de Y páginas…", e `retrieval.context` registra `trimmed`,
+   `pages_sent`, `pages_total` e `estimated_tokens`.
+
+A rodada de busca na CF/ADCT soma até cinco trechos curtos por cima do orçamento. Perguntas que dependem do caso
+inteiro ("resuma o caso") veem só parte dele num caso grande; resumos por documento ficam para quando fizer falta.
 
 **Casos confidenciais** nunca chegam aqui: o contexto não é montado e nada do histórico é lido para envio.
 

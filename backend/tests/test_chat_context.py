@@ -119,10 +119,11 @@ class CaseContextChatTests(unittest.TestCase):
                            (1, self.doc, "notificou a empresa Alfa Ltda. para pagar a taxa de fiscalização"),
                            (2, "lei-150", "exigir ou aumentar tributo sem lei que o estabeleça"))
 
-    def ask(self, question, *replies, case=CASE, scope="all", found=()):
+    def ask(self, question, *replies, case=CASE, scope="all", found=(), env=None, retrieval_error=None):
         generator = Mock(side_effect=list(replies))
-        retrieval = Mock(return_value=(list(found), {"sufficient": bool(found), "counts": {}}))
-        with patch.dict(os.environ, {"NOMOS_HOSTED_EGRESS_APPROVED": "true"}), \
+        retrieval = Mock(return_value=(list(found), {"sufficient": bool(found), "counts": {}}),
+                         side_effect=retrieval_error)
+        with patch.dict(os.environ, {"NOMOS_HOSTED_EGRESS_APPROVED": "true", **(env or {})}), \
              patch.object(chat, "transaction", lambda **kwargs: nullcontext(self.store)), \
              patch.object(chat, "require_case"), patch.object(chat, "audit"), \
              patch.object(chat, "hosted_answer", generator), patch.object(chat, "retrieve", retrieval):
@@ -239,6 +240,58 @@ class CaseContextChatTests(unittest.TestCase):
         self.assertFalse(generator.call_args.kwargs["allow_search"])
         _, generator, _ = self.ask("resuma", answer(), scope="public")
         self.assertEqual((self.sent(generator)["documentos"], len(self.sent(generator)["leis_salvas"])), ([], 1))
+
+    def test_history_sends_only_the_last_ten_turns(self):
+        for number in range(12):
+            self.ask(f"pergunta {number}", self.good)
+        result, generator, _ = self.ask("e agora?", self.good)
+        self.assertEqual([item["pergunta"] for item in self.sent(generator)["historico"]],
+                         [f"pergunta {number}" for number in range(2, 12)])
+        self.assertFalse(result["retrieval"]["context"]["trimmed"])
+
+    def test_oversized_history_drops_the_oldest_turns_but_keeps_every_page(self):
+        for number in range(5):
+            self.ask(f"pergunta {number} " + "detalhe " * 200, self.good)
+        result, generator, _ = self.ask("e agora?", self.good, env={"NOMOS_CONTEXT_TOKENS": "1500"})
+        context = self.sent(generator)
+        self.assertTrue(0 < len(context["historico"]) < 5)
+        self.assertTrue(context["historico"][-1]["pergunta"].startswith("pergunta 4 "))
+        self.assertEqual([page["texto"] for page in context["documentos"][0]["paginas"]], PAGES)
+        self.assertTrue(result["retrieval"]["context"]["trimmed"])
+        self.assertFalse(result["notice"].startswith("Caso grande"))
+
+    def add_contract(self):
+        pages = [f"Página {number}: " + "cláusula sem relação com a pergunta " * 60 for number in range(1, 31)]
+        pages[19] = "Página 20: o contrato prevê multa de dez por cento por atraso. " + pages[19]
+        doc, version = self.store.add_document(CASE, "contrato.pdf", pages)
+        hit = Candidate(id="c", source_type="case_document", source_version_id=str(version), content_sha256="e" * 64,
+                        text=pages[19], label="contrato.pdf, p. 20", document_version_id=str(version), page_no=20)
+        return doc, hit
+
+    def test_large_case_sends_the_most_relevant_pages_within_the_budget(self):
+        doc, hit = self.add_contract()
+        result, generator, retrieval = self.ask("qual a multa?", answer(), found=[hit],
+                                                env={"NOMOS_CONTEXT_TOKENS": "3000"})
+        context = self.sent(generator)
+        contract = next(item for item in context["documentos"] if item["id"] == doc)
+        numbers = [page["pagina"] for page in contract["paginas"]]
+        self.assertIn(20, numbers)
+        self.assertLess(len(numbers), 30)
+        self.assertEqual(contract["total_paginas"], 30)
+        self.assertEqual(context["aviso_contexto"], chat.TRIMMED_NOTICE)
+        self.assertTrue(any(call.args[3] == "case" for call in retrieval.call_args_list))
+        shown = result["retrieval"]["context"]
+        self.assertLessEqual(shown["estimated_tokens"], 3000)
+        self.assertTrue(result["notice"].startswith(f"Caso grande: foram enviadas {shown['pages_sent']} de 32 páginas"))
+
+    def test_large_case_without_search_sends_pages_in_document_order(self):
+        doc, _ = self.add_contract()
+        _, generator, _ = self.ask("qual a multa?", answer(), env={"NOMOS_CONTEXT_TOKENS": "3000"},
+                                   retrieval_error=RuntimeError("embeddings down"))
+        contract = next(item for item in self.sent(generator)["documentos"] if item["id"] == doc)
+        numbers = [page["pagina"] for page in contract["paginas"]]
+        self.assertEqual(numbers, list(range(1, len(numbers) + 1)))
+        self.assertNotIn(20, numbers)
 
     def test_provider_outage_keeps_its_status_code(self):
         request = httpx.Request("POST", "https://example.invalid")
