@@ -1,6 +1,6 @@
-# ADR-002 — embeddings locais do MVP
+# ADR-002 — embeddings do MVP
 
-**Status:** escolha provisória para o MVP em 24 de setembro de 2026. Reavaliar no conjunto ampliado antes do teste final.
+**Status:** em vigor a revisão de 15/10/2026 (`gemini-embedding-2` para todos os casos). As seções anteriores registram o histórico: E5 local de 24/09/2026 e a política de 02/10/2026, ambos substituídos. Reavaliar no conjunto revisado antes do teste final.
 
 O índice CF/ADCT usa `intfloat/multilingual-e5-small` local, em CPU, com vetores de 384 dimensões. Consultas recebem o prefixo `query:` e trechos recebem `passage:`. A identidade do índice inclui modelo, revisão do snapshot e versão do chunker. O índice novo é ativado somente após todos os trechos serem gravados.
 

@@ -1,6 +1,6 @@
 # Caminho até o MVP do Nomos
 
-**Estado:** em desenvolvimento. Este documento define um recorte entregável do produto; `../plano-implementacao.md` e `../../requisitos.md` continuam sendo as referências para o projeto completo. Não há datas de calendário nesta sequência.
+**Estado em 30/11/2026:** etapas 0 a 5 implementadas; etapa 6 com automação concluída e validação humana pendente. Este documento define um recorte entregável do produto; `../plano-implementacao.md` e `../../requisitos.md` continuam sendo as referências para o projeto completo. Não há datas de calendário nesta sequência.
 
 ## O que significa “MVP completo”
 
@@ -8,7 +8,7 @@ Uma pessoa autorizada consegue entrar, criar um caso, consultar a Constituição
 
 O corpus público do MVP completo contém **somente a Constituição Federal de 1988 e o ADCT**. O CDC permanece no repositório como protótipo inicial, mas não entra na importação padrão nem nas buscas do MVP. As demais leis e a jurisprudência curada continuam no planejamento do projeto completo.
 
-Ficam para depois do MVP: geração de contestação cível, exportações PDF/DOCX e ABNT, anotações e grifos, linha do tempo e tags. Permanecem nos requisitos do projeto; a ausência deles no MVP não os cancela. RF16 e RF19 seguem fora do escopo.
+Ficam para depois do MVP: geração de contestação cível, exportações PDF/DOCX e ABNT, anotações e grifos, linha do tempo, tags, consulta histórica por data e envio de nova versão de documento pela interface (a API já o oferece). Permanecem nos requisitos do projeto; a ausência deles no MVP não os cancela. RF16 e RF19 seguem fora do escopo.
 
 ## Sequência de entregas
 
@@ -35,13 +35,20 @@ Ficam para depois do MVP: geração de contestação cível, exportações PDF/D
 ### 2. Contas e casos isolados — concluída tecnicamente na API
 
 - [x] Implementar login, sessão e recuperação de acesso operada pelo administrador; criar/listar/renomear/excluir casos.
-- [x] Aplicar papéis `owner/editor/viewer` e RLS por usuário **e caso**, com contexto `SET LOCAL` a cada transação.
+- [x] Aplicar RLS por usuário **e caso**, com contexto `SET LOCAL` a cada transação. Os papéis `owner/editor/viewer` existem no banco, mas desde 17/10/2026 cada caso tem um único dono: o convite de membros foi retirado porque não tinha tela.
 - [x] Registrar auditoria sem conteúdo de documentos ou perguntas; definir exclusão idempotente e reaplicação de exclusões antes da API após restauração.
 - [x] Testar dois usuários e dois casos do **mesmo** usuário, inclusive conexão reutilizada do pool.
 
 **Aceite:** nenhuma rota privada aceita acesso sem autorização; buscas, histórico e dados de um caso não aparecem no outro. Só depois desse portão serão admitidos documentos privados.
 
-**Evidência local:** `scripts/smoke_stage23.py` cobre login, recuperação de acesso, papéis, negação entre usuários/casos, pool reutilizado, auditoria, exclusão repetida e simulação de restauração de linha e blob removidos pelo `reconcile`. Histórico de conversa ainda não existe e será incluído no teste de isolamento da etapa 4. A operação real de backup cifrado e sua retenção permanecem pré-requisitos de implantação e terão ensaio completo na etapa 6.
+**Evidência local:** `scripts/smoke_stage23.py` cobre:
+- login e recuperação de acesso;
+- dono único e negação entre usuários e casos;
+- pool de conexões reutilizado;
+- auditoria e exclusão repetida;
+- simulação de restauração de linha e blob removidos pelo `reconcile`.
+
+O isolamento do histórico de conversa é coberto por `smoke_stage45.py`, e o backup cifrado por `smoke_stage6.py`. A operação real de backup e a retenção continuam pré-requisitos de implantação.
 
 ### 3. Documentos de caso e jobs — concluída tecnicamente na API
 
@@ -52,32 +59,43 @@ Ficam para depois do MVP: geração de contestação cível, exportações PDF/D
 
 **Aceite:** documento de um caso é recuperável apenas nele; PDF escaneado legível passa por OCR; arquivo sem texto útil não entra silenciosamente na busca.
 
-**Evidência local:** o mesmo ensaio cobre TXT, DOCX, PDF sem camada de texto, arquivo vazio, limite de upload, qualidade por página, busca do caso, versão v2, restauração de v1 e retentativa. O índice vetorial ainda não existe; a exclusão de vetores será acrescentada com o pgvector na etapa 4. A interface de upload e leitor fica na etapa 5.
+**Evidência local:** o mesmo ensaio cobre:
+- TXT, DOCX, PDF sem camada de texto e arquivo vazio;
+- limite de upload e qualidade por página;
+- busca do caso;
+- versão v2, restauração de v1 e retentativa.
+
+A exclusão de vetores privados é verificada por `smoke_stage6.py`. A interface envia documentos e abre o leitor; envio de nova versão, restauração e retentativa existem só na API.
 
 ### 4. Recuperação híbrida e resposta fundamentada — Gemini integrado e validado com dado fictício
 
-- [x] Implementar embeddings **locais** E5 multilíngue (384 dimensões), índices pgvector públicos e privados, busca textual + vetorial com RRF, RLS e filtro de fonte atual. O ensaio funcional passou com vetores simulados e também com E5 real. BGE-M3 não foi adotado inicialmente pelo custo observado de indexação em CPU neste ambiente.
-- [x] Medir o E5 no conjunto exploratório de desenvolvimento (recall@8 **6/6**, latência mediana **557 ms**, p95 **761 ms**) e calibrar o limiar 0,60 em partição separada (classificação **6/6**). O conjunto é pequeno; p95 supera o alvo provisório de 500 ms. Ainda não existe uma partição final formal: ela precisa ser criada e congelada antes da avaliação final na etapa 6. Dados e limitações: `docs/adr/002-embeddings-mvp.md`.
-- [x] Implementar gerador hospedado no modo normal por `EgressPolicy`, resposta estruturada em linguagem própria e citações para cada parte. O Gemini 3.5 Flash-Lite foi integrado para casos normais, com consentimento do responsável e egresso fechado por padrão. “Explique o caso” agora reúne fatos dos documentos e artigos constitucionais recuperados para uma análise inicial. Um teste real com dados fictícios produziu cinco partes com fontes verificáveis. A conferência automática das citações é estrutural; qualidade jurídica em casos reais ainda precisa de avaliação humana (`docs/adr/003-geracao-hospedada.md`).
-- [x] Implementar estados `answered`, `evidence_only` e `insufficient_basis`, temas próximos na abstenção, dois modos de consulta, feedback nos três estados e SSE sem texto antes da validação. O teste com provedor espião confirmou zero chamadas externas no modo confidencial. O limiar calibrado ainda precisa de um conjunto maior.
+- [x] Implementar índices pgvector públicos e privados, busca textual + vetorial com RRF, RLS e filtro de fonte atual. Até 15/10/2026 os embeddings eram locais (E5 multilíngue, 384 dimensões). Desde então, todos os casos, inclusive os confidenciais, usam o `gemini-embedding-2` (768 dimensões), sem modelo local de reserva. A CI usa um adaptador determinístico. Detalhes em `docs/adr/002-embeddings-mvp.md`.
+- [x] Medir no conjunto exploratório. Com o E5: recall@8 **6/6**, mediana **557 ms**, p95 **761 ms**; limiar de cobertura 0,60 calibrado em partição separada (**6/6**). Em 18 perguntas comparativas, o `gemini-embedding-2` pôs o dispositivo esperado em 1º lugar em **15/18**, contra 9/18 do E5. Os conjuntos são pequenos. **Pendentes:** recalibrar o limiar e medir a latência com o Gemini, e criar e congelar a partição final antes da avaliação da etapa 6.
+- [x] Implementar gerador hospedado no modo normal por `EgressPolicy`, resposta estruturada em linguagem própria e citações para cada parte. O Gemini foi integrado para casos normais (padrão `gemini-4-hydrogen` desde 30/11/2026, escolhido na [comparação exploratória](experiments/2026-11-30-comparar-modelos/README.md) entre quatro modelos), com consentimento do responsável e egresso fechado por padrão. Desde 13/10/2026, cada pergunta envia ao modelo o caso inteiro: documentos atuais, leis aplicáveis, notas e histórico. O modelo pode pedir uma busca na CF/ADCT. Um teste real com dados fictícios produziu cinco partes com fontes verificáveis. A conferência automática das citações é estrutural (trecho literal na fonte indicada); a qualidade jurídica em casos reais ainda precisa de avaliação humana. Também falta um teto de tamanho para o contexto (`docs/adr/003-geracao-hospedada.md`).
+- [x] Implementar estados `answered`, `evidence_only` e `insufficient_basis`, temas próximos na abstenção, dois modos de consulta, feedback nos três estados e SSE sem texto antes da validação. O teste com provedor espião confirmou zero chamadas ao gerador no modo confidencial. O SSE ainda emite uma única fase de progresso (`retrieving`) antes do resultado; as fases de geração e validação estão em `docs/fluxo-chat.md` como pendência.
 
-**Aceite:** cada afirmação jurídica exibida tem citação verificável com `chunk_id`, `source_version_id`, hash e trecho. Sem suporte, o sistema se abstém. Um provedor espião recebe zero conteúdo de um caso confidencial.
+**Aceite:** cada afirmação jurídica exibida tem citação verificável com `chunk_id`, `source_version_id`, hash e trecho. Sem suporte, o sistema se abstém. Um gerador espião recebe zero conteúdo de um caso confidencial; os embeddings desse caso continuam indo ao Google (ADR-002).
 
-### 5. Interface do fluxo principal — implementada; novo layout aguarda inspeção visual
+### 5. Interface do fluxo principal — implementada; inspeção em todas as larguras pendente
 
 - [x] Criar frontend React/Vite/TypeScript com login, lista de casos, corpus navegável, upload, chat e leitor de fonte.
 - [x] Mostrar escopo consultado, progresso sem texto provisório, aviso temporal e estado do documento.
 - [x] Abrir a versão exata da Constituição/ADCT ou de documento do caso ao clicar numa citação; o painel foi verificado em toque e com foco/Escape pelo teclado.
 - [x] Entregar estados vazio/carregando/erro/parcial e layout responsivo de celular, tablet e desktop. Em 26/09/2026, o espaço do caso foi reorganizado conforme o mockup: documentos/leitor no centro e copiloto à direita; o build TypeScript passou. A inspeção visual das novas larguras em navegador ainda precisa ser repetida.
-- [x] Incluir alternância Pergunta/Situação, feedback inclusive em abstenções, consulta de auditoria para o dono do caso e progresso SSE no estilo do mockup.
+- [x] Incluir alternância Pergunta/Situação, feedback inclusive em abstenções, consulta de auditoria para o dono do caso e indicador de progresso.
+- [x] Acrescentar funções do fluxo de caso que não estavam no recorte original:
+  - leis aplicáveis por caso, com nota e trecho, adicionadas pelo chat ou pelo “+” do corpus;
+  - perfil do caso (cliente, parte contrária, área, processo e observações);
+  - número sequencial curto por caso;
+  - aviso, na criação do caso, sobre o que vai ao Google em cada modo.
 
 **Aceite:** a jornada inteira do primeiro parágrafo funciona pela interface, inclusive teclado e tela de 375 px, sem usar o Swagger para completar tarefas.
 
 ### 6. Fechamento do MVP — automação executada; validação humana pendente
 
 - [x] Executar em Compose descartável testes adversariais de autorização, injeção por documento, exclusão durante job e restauração de backup cifrado com reaplicação das exclusões. O ensaio está em `scripts/smoke_stage6.py` e na CI.
-- [x] Preparar 24 perguntas para revisão humana, modelo da partição final privada e ferramenta que valida e congela as três partições. **Ainda não há dataset aprovado nem teste final congelado**; essa parte aguarda a revisão do responsável.
-- [x] Medir E5 real/pgvector, SSE e resposta local com 1 e 5 clientes; registrar as metas não atingidas. A revisão de alegações por pessoa, custo de provedor, acessibilidade com participantes e tarefas humanas continuam pendentes.
+- [x] Preparar perguntas para revisão humana (hoje 150 em rascunho: 75 de desenvolvimento e 75 de calibração), o modelo da partição final privada e a ferramenta que valida e congela as três partições. **Ainda não há dataset aprovado nem teste final congelado**; essa parte aguarda a revisão do responsável.
+- [x] Medir E5 real/pgvector, SSE e resposta local com 1 e 5 clientes; registrar as metas não atingidas. A medição precisa ser repetida com o `gemini-embedding-2`. A revisão de alegações por pessoa, custo de provedor, acessibilidade com participantes e tarefas humanas continuam pendentes.
 - [x] Atualizar README, matriz de aceite e ADRs com a evidência e os limites medidos.
 
 **Estado:** fechamento técnico parcial. Os resultados, o roteiro da revisão e as instruções de congelamento estão em `docs/avaliacao-mvp.md`.
@@ -86,4 +104,11 @@ Ficam para depois do MVP: geração de contestação cível, exportações PDF/D
 
 ## Próximo portão
 
-O responsável revisará as perguntas e executará as tarefas humanas posteriormente. Depois, congelar o teste final e avaliar sem ajustá-lo após a abertura; otimizar a latência da busca. Revisar as condições de tratamento de dados e avaliar respostas geradas em casos reais não confidenciais antes de alegar qualidade jurídica. A revisão jurídica da vigência em data específica continua necessária antes de afirmar temporalidade na resposta.
+Em ordem:
+1. O responsável revisa as perguntas.
+2. Recalibrar o limiar de cobertura e medir busca, resposta e custo por pergunta com os modelos hospedados.
+3. Definir um teto para o contexto enviado ao gerador.
+4. Congelar o teste final e avaliar sem ajustá-lo depois de aberto.
+5. Executar as tarefas humanas e ligar o `axe-core` na CI.
+
+A Gemini API usada é de plano pago; antes de usar dados reais, falta revisar o tratamento de dados. A revisão jurídica da vigência em data específica continua necessária antes de afirmar temporalidade na resposta.

@@ -1,18 +1,20 @@
 # Avaliação e fechamento do MVP CF/ADCT
 
+**Atualização de 30/11/2026:** desde 15/10/2026 os embeddings usam o `gemini-embedding-2` ([ADR-002](adr/002-embeddings-mvp.md)), e o Gemini gera respostas em casos normais desde 27/09/2026 ([ADR-003](adr/003-geracao-hospedada.md)). As medições de latência e calibração abaixo são do E5 local e precisam ser repetidas com o modelo atual.
+
 **Estado em 25/09/2026:** os ensaios automáticos de isolamento, ingestão, recuperação e recuperação após restauração foram executados. A revisão jurídica dos gabaritos, o teste final independente e as tarefas humanas permanecem pendentes. Nenhum resultado desta página deve ser apresentado como eficácia jurídica validada.
 
 ## Evidência automática disponível
 
 - Corpus fixado pelo SHA-256 `c7ac5d4894a3f910700f5a0acd0c66c090233ca9008163d88a80da6e6b5464ff`: CF e ADCT; 761 trechos de 411 artigos consolidados indexados.
-- Modelo local E5 pequeno, 384 dimensões e pgvector. A medição exploratória inicial de seis consultas teve recall@8 de 6/6, mediana 557 ms e p95 761 ms. Repetida nesta etapa com índice aquecido, teve 6/6, mediana **384 ms** e p95 **810 ms**. O alvo provisório de busca p95 < 500 ms **não foi alcançado** em nenhuma das duas execuções. A calibração separada de seis perguntas classificou 6/6 com limiar de cobertura 0,60 (também 6/6 com 0,80 nesta repetição). Essas amostras não estimam qualidade geral.
+- Até 15/10/2026: modelo local E5 pequeno, 384 dimensões e pgvector. A medição exploratória inicial de seis consultas teve recall@8 de 6/6, mediana 557 ms e p95 761 ms. Repetida nesta etapa com índice aquecido, teve 6/6, mediana **384 ms** e p95 **810 ms**. O alvo provisório de busca p95 < 500 ms **não foi alcançado** em nenhuma das duas execuções. A calibração separada de seis perguntas classificou 6/6 com limiar de cobertura 0,60 (também 6/6 com 0,80 nesta repetição). Essas amostras não estimam qualidade geral.
 - `scripts/smoke_stage6.py` restaurou um `pg_dump` real e arquivos privados de um backup cifrado de teste. O ledger de exclusões, mantido fora do backup, foi reaplicado antes de reabrir a API; o caso excluído não reapareceu. O ensaio também excluiu um caso enquanto o worker processava seu arquivo, conferiu remoção de linhas/vetores/blobs e rejeitou uma instrução hostil copiada de um documento.
 - Com E5 real e índice pgvector aquecido, `scripts/benchmark_mvp.py` fez 15 consultas por nível no mesmo computador (Intel Core i5-1135G7, 8 CPUs lógicas, 15 GiB RAM). Com 1 cliente: primeiro evento SSE p50 **5 ms** / p95 **19 ms**, resultado local p50 **453 ms** / p95 **648 ms**. Com 5 clientes: primeiro evento p50 **12 ms** / p95 **33 ms**, resultado p50 **943 ms** / p95 **1250 ms**. As 30 consultas terminaram em `evidence_only`; nenhuma usou gerador externo. O primeiro evento só sinaliza progresso, não uma resposta. A amostra pequena e sequências de cinco perguntas repetidas não representam tráfego real.
-- Geração hospedada e custo por consulta externa: **não medidos**, pois não há provedor selecionado nem egresso aprovado. O custo de API externa dos ensaios locais é zero; uso de CPU, energia e armazenamento não é zero e ainda não foi contabilizado.
+- Geração hospedada e custo por consulta externa: **não medidos**. O Gemini está integrado para casos normais. Só a [comparação exploratória de 30/11/2026](experiments/2026-11-30-comparar-modelos/README.md) mediu latência e custo de geração: `gemini-4-hydrogen`, agora padrão, teve mediana de 7 s e cerca de US$ 0,01 por pergunta, em perguntas em rascunho. O custo dos embeddings hospedados não foi medido. Uso de CPU, energia e armazenamento também não foi contabilizado.
 
 ## Revisão do conjunto de perguntas
 
-O arquivo [`backend/data/eval/review_queue.json`](../backend/data/eval/review_queue.json) contém 24 exemplos de desenvolvimento/calibração com artigo e âncora verificados automaticamente no snapshot. Todos têm `review_status: draft` porque a pertinência jurídica e a redação da pergunta exigem sua revisão.
+O arquivo [`backend/data/eval/review_queue.json`](../backend/data/eval/review_queue.json) contém 150 exemplos (75 de desenvolvimento e 75 de calibração, 30 com vocabulário doutrinário), com artigo e âncora verificados automaticamente no snapshot. Todos têm `review_status: draft` porque a pertinência jurídica e a redação da pergunta exigem sua revisão.
 
 Para cada linha, confira se a pergunta tem resposta no dispositivo apontado, se a âncora sustenta a resposta e se um usuário real faria essa pergunta. Corrija ou retire itens ambíguos. Marque os aprovados com `review_status: approved`, `reviewed_by` e `reviewed_at`. Mantenha variantes quase iguais na mesma partição.
 

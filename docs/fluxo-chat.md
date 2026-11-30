@@ -31,7 +31,7 @@ O router `backend/src/nomos/api/chat.py` expõe duas variantes do mesmo fluxo:
 
 As duas chamam `_ask(case_id, payload, context)`, que segue um de dois caminhos:
 
-1. **Autorização**: sessão válida e papel `editor` no caso, com RLS ativo em toda transação.
+1. **Autorização**: sessão válida e papel `editor` ou superior no caso (hoje só o dono, que tem `owner`), com RLS ativo em toda transação.
 2. **Caminho com contexto** (caso não confidencial e `NOMOS_HOSTED_EGRESS_APPROVED=true`): o backend monta o contexto do caso (documentos inteiros, leis salvas, notas e histórico), e o modelo responde ou pede uma busca na CF/ADCT. Cada trecho citado é conferido literalmente na fonte indicada.
 3. **Caminho local** (caso confidencial, egress não aprovado ou falha do gerador): busca híbrida e gate de cobertura; a resposta traz só trechos (`evidence_only`) ou `insufficient_basis`.
 4. **Persistência**: mensagem e citações cifradas com AES-GCM, mais um evento de auditoria.
@@ -61,7 +61,7 @@ Payload de entrada (`Ask`):
 | Criptografia | `backend/src/nomos/security/crypto.py` | `encrypt` (AES-GCM, `NOMOS_DATA_KEY`) |
 | Busca híbrida | `backend/src/nomos/retrieval/hybrid.py` | `retrieve`, `_ensure_private_vectors` |
 | Termos e cobertura | `backend/src/nomos/retrieval/query.py` | `_terms`, `article_reference`, `coverage` |
-| Embeddings | `backend/src/nomos/retrieval/embedding_client.py` | `embed` (serviço local, vetores de 384 dimensões) |
+| Embeddings | `backend/src/nomos/retrieval/embedding_client.py` | `embed` (`gemini-embedding-2`, 768 dimensões; nos testes, o adaptador de `NOMOS_EMBEDDING_URL`) |
 | Geração e validação | `backend/src/nomos/retrieval/answer.py` | `EgressPolicy`, `hosted_answer`, `_gemini_json`, `paragraph_claims`, `verified_claims`, `response_status` |
 | Modelo de candidato | `backend/src/nomos/retrieval/models.py` | `Candidate`, `citable_text`, `without_context_header` |
 
@@ -213,7 +213,7 @@ sequenceDiagram
     participant R as chat._ask
     participant HY as hybrid.retrieve
     participant Q as query.py
-    participant EM as Embeddings (local)
+    participant EM as Embeddings (Gemini)
     participant DB as PostgreSQL + pgvector
 
     R->>HY: busca pergunta no escopo
@@ -254,7 +254,7 @@ sequenceDiagram
 | Artigo exato | CF/ADCT | `p.article_ref = ref` (e a norma, se citada), +1,0 no score | 8 |
 | FTS conjuntiva | Ambas | `websearch_to_tsquery('portuguese', termos)`, ordenada por `ts_rank_cd` | 30 |
 | FTS disjuntiva | Ambas | Termos unidos por `OR`, ordenada por `ts_rank_cd` | 30 |
-| Densa | Ambas | `embedding <=> vetor` (384 dimensões) | 30 |
+| Densa | Ambas | `embedding <=> vetor` (768 dimensões) | 30 |
 | Resultado | Ambas | RRF com `k = 60`, ordenado por `(-score, id)` | `limit` (padrão 8) |
 
 Na legislação, só entram chunks do snapshot ativo com `source_status = 'texto_consolidado'`.
@@ -300,7 +300,7 @@ sequenceDiagram
 | Bloqueio | `SELECT is_confidential FROM legal_case WHERE id = :id FOR SHARE`, transação aberta até o fim das chamadas. |
 | Autorização | `EgressPolicy.authorize()` em cada chamada: confidencial → `PermissionError`; sem aprovação → `RuntimeError`. |
 | Endpoint | `POST https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent`, header `x-goog-api-key`. |
-| Modelo padrão | `gemini-3.5-flash-lite`. |
+| Modelo padrão | `gemini-4-hydrogen` (desde 30/11/2026). |
 | Chamadas | No máximo 2 por pergunta: a segunda só existe depois de um `search`. 75 s cada. Um 503 ("high demand", sem custo de cota) é repetido até duas vezes, após 2 s e 4 s; 429 e outros erros não são repetidos. |
 | Saída | `maxOutputTokens = 4096`. Seis parágrafos de até 650 caracteres (~1.000 tokens) e até três trechos literais de até 700 caracteres por parágrafo (~3.000 tokens no pior caso realista) cabem com folga para o JSON; o limite anterior, 1.600, cortaria respostas longas no meio do JSON. |
 | Prompt `situacao` | Prefixo "Identifique os dispositivos aplicáveis aos fatos descritos". |
@@ -442,7 +442,7 @@ Os três estados retornam HTTP 200. A abstenção é um resultado válido, não 
 | Token ausente, inválido ou expirado | `HTTPException(401)` em `current_context` | HTTP 401, antes do stream abrir. |
 | Sem acesso ao caso | `require_case` | `event: error` com 404 (caso invisível) ou 403 (papel insuficiente). A negação é registrada em uma transação separada (`log_case_denial`). |
 | Índice público ausente ou de outro modelo | `RuntimeError` em `retrieve` (também na busca pedida pelo modelo) | `event: error`, 503 com a mensagem. |
-| Serviço de embeddings fora do ar ou resposta inválida | `httpx.HTTPError` / `ValueError` | `event: error`, 503 "Local retrieval is temporarily unavailable". |
+| Google indisponível (429/5xx após duas novas tentativas) ou resposta inválida dos embeddings | `httpx.HTTPError` / `ValueError` | `event: error`, 503 "Local retrieval is temporarily unavailable". |
 | Egress não aprovado | `NOMOS_HOSTED_EGRESS_APPROVED` ≠ `true` | Sem chamada; `generator_status = unconfigured`, caminho local. |
 | Chave ausente ou provedor desconhecido | `RuntimeError` em `hosted_answer` | `generator_status = unconfigured`, caminho local. |
 | Erro HTTP do Gemini (503 depois das retentativas, 429, timeout), JSON inválido, sem candidato | qualquer `Exception` | `generator_status = unavailable`, caminho local; a UI avisa que o modelo não respondeu. |
@@ -453,13 +453,12 @@ Os três estados retornam HTTP 200. A abstenção é um resultado válido, não 
 
 | Variável | Padrão | Efeito no fluxo |
 |---|---|---|
-| `NOMOS_EMBEDDING_URL` | `http://embeddings:8001` | Endereço do serviço local de embeddings. |
-| `NOMOS_EMBEDDING_TIMEOUT` | `900` s | Timeout das chamadas `/embed`. A primeira pode baixar o modelo. |
+| `NOMOS_EMBEDDING_URL` | vazio | Vazio usa o `gemini-embedding-2` (exige `GEMINI_API_KEY` e `NOMOS_HOSTED_EGRESS_APPROVED=true`). Preenchido aponta para o adaptador determinístico dos testes. Timeout fixo de 60 s. |
 | `NOMOS_COVERAGE_THRESHOLD` | `0.60` | Limiar do gate de recuperação no caminho local (deve ser calibrado só na partição de calibração). |
 | `NOMOS_HOSTED_EGRESS_APPROVED` | `false` | Sem `true`, nenhuma chamada sai para o modelo hospedado. |
 | `NOMOS_LLM_PROVIDER` | `gemini` se houver `GEMINI_API_KEY`, senão `openai` | Escolhe o gerador. |
 | `GEMINI_API_KEY` | — | Chave da API do Gemini. |
-| `NOMOS_LLM_MODEL` | `gemini-3.5-flash-lite` (Gemini) | Nome do modelo, validado por regex. |
+| `NOMOS_LLM_MODEL` | `gemini-4-hydrogen` (Gemini) | Nome do modelo, validado por regex. |
 | `OPENAI_API_KEY` | — | Alternativa ao Gemini. |
 | `NOMOS_DATA_KEY` | — | Chave AES-256 (base64, 32 bytes) usada para cifrar mensagens e citações. |
 
