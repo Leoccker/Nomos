@@ -49,9 +49,17 @@ def _asserts_unproven_racial_event(statement: str, references: list[dict[str, st
                for item in references)
 
 
+# "nº 2027/0158", "número 1.234/2025": an identifier names a document or act, it is not a quantity.
+_IDENTIFIER = re.compile(r"(?i)\b(?:n\.?\s*[º°]|número)\.?\s*(\d[\d./-]*\d|\d)")
+
+
 def _supported_numbers(statement: str, references: list[dict[str, str]],
                        by_id: dict[str, Candidate]) -> bool:
     quotes = " ".join(item["quote"] for item in references)
+    # An identifier found verbatim anywhere in a cited source is grounded even outside the quote;
+    # quantities (deadlines, amounts, rates, dates) must still appear in the quote itself.
+    sources = " ".join(by_id[item["evidence_id"]].text for item in references)
+    statement = _IDENTIFIER.sub(lambda match: " " if match.group(1) in sources else match.group(0), statement)
     labels = " ".join(by_id[item["evidence_id"]].label for item in references)
     claim_numbers = set(re.findall(r"\b\d+(?:[.,]\d+)*\b", statement))
     quote_numbers = set(re.findall(r"\b\d+(?:[.,]\d+)*\b", quotes))

@@ -370,7 +370,7 @@ sequenceDiagram
 | Trecho literal | `quote in source.text` (documento inteiro, artigo salvo, trecho da busca ou `quoted_text` congelado) | Citação parafraseada, fabricada ou atribuída à fonte errada. |
 | Tipo de fonte × `kind` | `kind` derivado das fontes citadas | Mantém a regra de tipos já usada pelo gate. |
 | Localização | `chunk_for`: `private_chunk` da versão que contém o trecho (espaços normalizados) | Citação de documento sem `chunk_id`/`page_no`; trecho em página sem chunk derruba o parágrafo. |
-| Números suportados | `_supported_numbers`, `_spelled_numbers` | Penas, prazos e datas inventados. |
+| Números suportados | `_supported_numbers`, `_spelled_numbers`: quantidades precisam estar no trecho citado; identificadores após "nº"/"número" bastam estar em qualquer parte da fonte citada | Penas, prazos e datas inventados, sem derrubar a resposta que nomeia o documento pelo número. |
 | Culpa conclusiva | `_asserts_conclusive_guilt` | Tratar denúncia como crime comprovado. |
 | Fato racial não comprovado | `_asserts_unproven_racial_event` | Afirmar como fato o que o documento descreve como alegação. |
 | Instrução hostil | `UNTRUSTED_INSTRUCTION` | Prompt injection vinda de uploads. |
