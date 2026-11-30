@@ -82,10 +82,12 @@ class GenerationSummaryTests(unittest.TestCase):
         from pathlib import Path
         sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'scripts'))
         from avaliar_geracao import summarize as generation_summary
-        rows = [{'supported': True, 'status': 'answered', 'cites_expected_article': True, 'quotes_anchor': False, 'vocabulary': 'doctrinal'},
-                {'supported': True, 'status': 'insufficient_basis', 'cites_expected_article': False, 'quotes_anchor': False, 'vocabulary': 'literal'},
-                {'supported': False, 'status': 'answered', 'cites_expected_article': False, 'quotes_anchor': False, 'vocabulary': 'missing_legislation'},
-                {'supported': False, 'status': 'no_supported_claims', 'cites_expected_article': False, 'quotes_anchor': False, 'vocabulary': 'near_negative'}]
+        rows = [{'supported': True, 'status': 'answered', 'cites_expected_article': True, 'quotes_anchor': False, 'vocabulary': 'doctrinal', 'partial': False, 'outcome': 'acerto'},
+                {'supported': True, 'status': 'insufficient_basis', 'cites_expected_article': False, 'quotes_anchor': False, 'vocabulary': 'literal', 'partial': False, 'outcome': 'abstencao'},
+                {'supported': False, 'status': 'answered', 'cites_expected_article': False, 'quotes_anchor': False, 'vocabulary': 'missing_legislation', 'partial': True, 'outcome': 'parcial'},
+                {'supported': False, 'status': 'no_supported_claims', 'cites_expected_article': False, 'quotes_anchor': False, 'vocabulary': 'near_negative', 'partial': False, 'outcome': 'abstencao'}]
         summary = generation_summary(rows)
         self.assertEqual((summary['answered'], summary['answered_citing_expected_article'], summary['negatives_answered']), (1, 1, 1))
         self.assertEqual(summary['negatives_answered_by_vocabulary'], {'missing_legislation': 1, 'near_negative': 0})
+        self.assertEqual(summary['outcomes']['negativas_parciais']['parcial'], 1)
+        self.assertEqual(summary['outcomes']['positivas']['taxa_abstencao'], 0.5)

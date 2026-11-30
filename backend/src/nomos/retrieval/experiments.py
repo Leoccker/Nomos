@@ -59,7 +59,7 @@ def evaluate_policy(example: EvalExample, candidates: list[Candidate], *,
     cfg = policy_config(policy, config)
     decision = sufficiency(example.question, selected, model='', revision='', scope=example.scope, config=cfg)
     hit = measure_hit(example, selected)
-    matching = [item for item in selected if item.norm == example.norm and item.article_ref == example.article_ref]
+    matching = [item for item in selected if (item.norm, item.article_ref) in example.gold()]
     menu_hit = approved = None
     if example.supported and example.evidence_anchor:
         menu_hit = any(example.evidence_anchor in option.text for item in matching for option in build_menu(item).options)
