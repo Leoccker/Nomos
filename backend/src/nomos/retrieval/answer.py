@@ -395,6 +395,13 @@ def response_status(claims: list[dict[str, str]], evidence: list[Candidate], gen
     return "evidence_only"
 
 
+def _literal_span(quote: str, source: str) -> str | None:
+    """The exact source span a quote copies; models often rewrite PDF line breaks (\\r\\n) as spaces."""
+    words = quote.split()
+    match = re.search(r"\s+".join(map(re.escape, words)), source) if words else None
+    return match.group(0) if match else None
+
+
 def verified_claims(raw: list[dict[str, Any]], evidence: list[Candidate]) -> list[dict[str, Any]]:
     by_id = {item.id: item for item in evidence}
     accepted: list[dict[str, Any]] = []
@@ -434,8 +441,9 @@ def verified_claims(raw: list[dict[str, Any]], evidence: list[Candidate]) -> lis
                 break
             evidence_id, quote = reference.get("evidence_id"), reference.get("quote")
             source = by_id.get(evidence_id) if isinstance(evidence_id, str) else None
-            if (source is None or not isinstance(quote, str) or not 12 <= len(quote) <= 700
-                    or quote not in source.text or UNTRUSTED_INSTRUCTION.search(quote)):
+            quote = (_literal_span(quote, source.text)
+                     if source is not None and isinstance(quote, str) and 12 <= len(quote) <= 700 else None)
+            if quote is None or UNTRUSTED_INSTRUCTION.search(quote):
                 checked = []
                 break
             if evidence_id not in {item["evidence_id"] for item in checked}:

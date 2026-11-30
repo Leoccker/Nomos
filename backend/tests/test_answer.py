@@ -273,6 +273,17 @@ class AnswerGateTests(unittest.TestCase):
                  "references": [{"evidence_id": document.id, "quote": document.text}]}
         self.assertEqual(len(verified_claims([claim], [document])), 1)
 
+    def test_quote_with_rewritten_line_break_keeps_the_exact_source_span(self):
+        document = Candidate(id="doc", source_type="case_document", source_version_id="v1",
+                             content_sha256="b" * 64, label="Impugnação",
+                             text="A lei foi publicada em 20 de dezembro de 2026 e a cobrança\r\ncomeçou em 5 de janeiro.")
+        claim = {"kind": "fact", "text": "A lei foi publicada em 20 de dezembro de 2026.",
+                 "references": [{"evidence_id": "doc", "quote": "publicada em 20 de dezembro de 2026 e a cobrança começou"}]}
+        accepted = verified_claims([claim], [document])
+        self.assertEqual(accepted[0]["references"][0]["quote"], "publicada em 20 de dezembro de 2026 e a cobrança\r\ncomeçou")
+        claim["references"][0]["quote"] = "publicada em 21 de dezembro de 2026"
+        self.assertEqual(verified_claims([claim], [document]), [])
+
     def test_fact_claim_cannot_use_only_legislation(self):
         claim = {"kind": "fact", "text": "A secretaria recusou entregar o relatório da escola.",
                  "references": [{"evidence_id": "chunk-1", "quote": self.source.text}]}
