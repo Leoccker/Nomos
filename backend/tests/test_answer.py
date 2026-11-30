@@ -172,6 +172,21 @@ class AnswerGateTests(unittest.TestCase):
                  "references": [{"evidence_id": "chunk-1", "quote": self.source.text}]}
         self.assertEqual(verified_claims([claim], [self.source]), [])
 
+    def test_identifier_elsewhere_in_the_cited_document_is_allowed(self):
+        document = Candidate(id="doc", source_type="case_document", source_version_id="v1", content_sha256="b" * 64,
+                             text="NOTIFICAÇÃO FISCAL Nº 2027/0158\nValor: R$ 1.000,00.\n"
+                                  "Prazo para impugnação administrativa: 30 dias contados do recebimento desta notificação.",
+                             label="notificacao.txt")
+        quote = "Prazo para impugnação administrativa: 30 dias contados do recebimento desta notificação."
+        def accepted(statement):
+            return verified_claims([{"kind": "fact", "text": statement,
+                                     "references": [{"evidence_id": "doc", "quote": quote}]}], [document])
+        self.assertEqual(len(accepted("Conforme a Notificação Fiscal nº 2027/0158, o prazo para impugnar é de 30 dias.")), 1)
+        # An identifier absent from the document, or a quantity outside the quote, is still rejected.
+        self.assertEqual(accepted("Conforme a Notificação Fiscal nº 2027/0999, o prazo para impugnar é de 30 dias."), [])
+        self.assertEqual(accepted("O prazo para impugnar é de 30 dias e o valor é de R$ 1.000,00."), [])
+        self.assertEqual(accepted("Conforme a notificação nº 2027/0158, o prazo é de 60 dias."), [])
+
     def test_spelled_out_sentence_length_without_source_is_rejected(self):
         law = Candidate(id="cf5", source_type="legislation", source_version_id="v1",
                         content_sha256="c" * 64,
