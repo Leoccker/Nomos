@@ -11,6 +11,7 @@ import type { AuditEvent, Case, CaseDocument, CaseSection, ChatMode, Citation, C
 import type { Question } from './AskForm'
 import { AuditDialog } from './AuditDialog'
 import { CaseHeader } from './CaseHeader'
+import { DeleteCaseDialog } from './DeleteCaseDialog'
 import { CaseSidebar } from './CaseSidebar'
 import { CopilotPanel } from './CopilotPanel'
 import { DocumentsPanel } from './DocumentsPanel'
@@ -31,6 +32,7 @@ export function WorkspacePage({ token, caseId: requestedId, section, onSelectCas
   const [mode, setMode] = useState<ChatMode>('pergunta')
   const [feedback, setFeedback] = useState<Record<string, string>>({})
   const [auditEvents, setAuditEvents] = useState<AuditEvent[] | null>(null)
+  const [confirmDelete, setConfirmDelete] = useState(false)
   const [busy, setBusy] = useState('')
   // Pergunta em andamento; só aparece no caso em que foi feita.
   const [pending, setPending] = useState<(Question & { caseId: string }) | null>(null)
@@ -49,6 +51,7 @@ export function WorkspacePage({ token, caseId: requestedId, section, onSelectCas
   const restore = () => { opener.current?.focus(); opener.current = null }
   const dismissReader = () => { setReader(null); restore() }
   const dismissAudit = () => { setAuditEvents(null); restore() }
+  const dismissDelete = () => { setConfirmDelete(false); restore() }
   const dismissChat = () => { setChatOpen(false); restore() }
 
   useEscape(chatOpen, dismissChat)
@@ -74,6 +77,19 @@ export function WorkspacePage({ token, caseId: requestedId, section, onSelectCas
       created = true
     })
     return created
+  }
+
+  async function deleteCase() {
+    if (!selected) return
+    const target = selected.id
+    await run('delete', async () => {
+      await request(token, `/api/v1/cases/${target}`, { method: 'DELETE' })
+      const rest = cases.filter(item => item.id !== target)
+      setCases(rest); setReader(null)
+      if (rest[0]) onSelectCase(rest[0].id); else location.hash = ''
+    })
+    // Fecha também na falha, para o aviso de erro da página ficar visível.
+    setConfirmDelete(false)
   }
 
   function selectCase(id: string) {
@@ -236,6 +252,7 @@ export function WorkspacePage({ token, caseId: requestedId, section, onSelectCas
         selected={selected}
         auditBusy={busy === 'audit'}
         onAudit={openAudit}
+        onDelete={() => { remember(); setConfirmDelete(true) }}
         section={section}
         onDocuments={() => { setMobileView('documents'); if (caseId) onSelectCase(caseId) }}
         onLaws={() => { setMobileView('documents'); if (caseId) goLaws(caseId) }}
@@ -285,5 +302,6 @@ export function WorkspacePage({ token, caseId: requestedId, section, onSelectCas
       onCreateCase={() => { dismissChat(); setMobileView('documents'); setShowNewCase(true) }}
     />
     {auditEvents && <AuditDialog events={auditEvents} onClose={dismissAudit} />}
+    {confirmDelete && selected && <DeleteCaseDialog item={selected} busy={busy === 'delete'} onConfirm={deleteCase} onClose={dismissDelete} />}
   </div>
 }
