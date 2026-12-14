@@ -11,6 +11,7 @@ import type { AuditEvent, Case, CaseDocument, CaseSection, ChatMode, Citation, C
 import type { Question } from './AskForm'
 import { AuditDialog } from './AuditDialog'
 import { CaseHeader } from './CaseHeader'
+import { DeleteCaseDialog } from './DeleteCaseDialog'
 import { CaseSidebar } from './CaseSidebar'
 import { CopilotPanel } from './CopilotPanel'
 import { DocumentsPanel } from './DocumentsPanel'
@@ -31,6 +32,7 @@ export function WorkspacePage({ token, caseId: requestedId, section, onSelectCas
   const [mode, setMode] = useState<ChatMode>('pergunta')
   const [feedback, setFeedback] = useState<Record<string, string>>({})
   const [auditEvents, setAuditEvents] = useState<AuditEvent[] | null>(null)
+  const [deleting, setDeleting] = useState<Case | null>(null)
   const [busy, setBusy] = useState('')
   // Pergunta em andamento; só aparece no caso em que foi feita.
   const [pending, setPending] = useState<(Question & { caseId: string }) | null>(null)
@@ -49,6 +51,7 @@ export function WorkspacePage({ token, caseId: requestedId, section, onSelectCas
   const restore = () => { opener.current?.focus(); opener.current = null }
   const dismissReader = () => { setReader(null); restore() }
   const dismissAudit = () => { setAuditEvents(null); restore() }
+  const dismissDelete = () => { setDeleting(null); restore() }
   const dismissChat = () => { setChatOpen(false); restore() }
 
   useEscape(chatOpen, dismissChat)
@@ -74,6 +77,23 @@ export function WorkspacePage({ token, caseId: requestedId, section, onSelectCas
       created = true
     })
     return created
+  }
+
+  async function deleteCase() {
+    if (!deleting) return
+    const target = deleting.id
+    await run('delete', async () => {
+      await request(token, `/api/v1/cases/${target}`, { method: 'DELETE' })
+      setCases(current => current.filter(item => item.id !== target))
+      // Só sai do caso aberto se foi ele o excluído.
+      if (target === caseId) {
+        const next = cases.find(item => item.id !== target)
+        setReader(null); if (next) onSelectCase(next.id); else location.hash = ''
+      }
+    })
+    // Fecha também na falha (e a gaveta do celular), para o aviso de erro da página ficar visível.
+    // O foco volta depois que o diálogo sai: enquanto ele está aberto, o resto da página é inerte.
+    setCaseMenu(false); setDeleting(null); setTimeout(restore)
   }
 
   function selectCase(id: string) {
@@ -224,7 +244,7 @@ export function WorkspacePage({ token, caseId: requestedId, section, onSelectCas
 
   return <div className="grid h-screen min-h-[560px] grid-cols-[282px_minmax(0,1fr)_auto] overflow-hidden bg-paper max-laptop:grid-cols-[252px_minmax(0,1fr)] max-mobile:block max-mobile:h-dvh max-mobile:min-h-0">
     <SkipLink />
-    <CaseSidebar cases={cases} caseId={caseId} open={caseMenu} onClose={() => setCaseMenu(false)} onNewCase={newCase} onSelect={selectCase} onCorpus={onCorpus} onLogout={onLogout} />
+    <CaseSidebar cases={cases} caseId={caseId} open={caseMenu} onClose={() => setCaseMenu(false)} onNewCase={newCase} onSelect={selectCase} onDelete={item => { remember(); setDeleting(item) }} onCorpus={onCorpus} onLogout={onLogout} />
 
     <main className={`flex min-h-0 min-w-0 flex-col overflow-y-auto bg-paper max-mobile:h-dvh ${mobileView === 'chat' ? 'max-mobile:hidden' : ''}`} id="main" tabIndex={-1}>
       <div className="focus-on-dark hidden items-center justify-between bg-navy-dark px-4 py-2.5 text-white max-mobile:flex">
@@ -236,6 +256,7 @@ export function WorkspacePage({ token, caseId: requestedId, section, onSelectCas
         selected={selected}
         auditBusy={busy === 'audit'}
         onAudit={openAudit}
+        onDelete={() => { remember(); setDeleting(selected ?? null) }}
         section={section}
         onDocuments={() => { setMobileView('documents'); if (caseId) onSelectCase(caseId) }}
         onLaws={() => { setMobileView('documents'); if (caseId) goLaws(caseId) }}
@@ -285,5 +306,6 @@ export function WorkspacePage({ token, caseId: requestedId, section, onSelectCas
       onCreateCase={() => { dismissChat(); setMobileView('documents'); setShowNewCase(true) }}
     />
     {auditEvents && <AuditDialog events={auditEvents} onClose={dismissAudit} />}
+    {deleting && <DeleteCaseDialog item={deleting} busy={busy === 'delete'} onConfirm={deleteCase} onClose={dismissDelete} />}
   </div>
 }

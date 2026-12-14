@@ -1,6 +1,6 @@
 import type { Case, CaseSection } from '../../lib/types'
 
-type Props = { selected?: Case; auditBusy: boolean; onAudit: () => void; section: CaseSection; onDocuments: () => void; onLaws: () => void; onProfile: () => void; onChat: () => void }
+type Props = { selected?: Case; auditBusy: boolean; onAudit: () => void; onDelete: () => void; section: CaseSection; onDocuments: () => void; onLaws: () => void; onProfile: () => void; onChat: () => void }
 
 const tab = 'min-h-[43px] border-b-2 px-0.5 py-2.5 text-14 font-semibold whitespace-nowrap'
 const on = 'border-navy text-navy-dark'
@@ -10,7 +10,7 @@ export function ConfidentialBadge({ confidential }: { confidential: boolean }) {
   return confidential ? <><span aria-hidden="true">🔒</span> Confidencial</> : <>Normal</>
 }
 
-export function CaseHeader({ selected, auditBusy, section, onAudit, onDocuments, onLaws, onProfile, onChat }: Props) {
+export function CaseHeader({ selected, auditBusy, section, onAudit, onDelete, onDocuments, onLaws, onProfile, onChat }: Props) {
   return <header className="flex-none px-[clamp(20px,2.5vw,36px)] pt-6 max-mobile:px-[17px] max-mobile:pt-[17px]">
     <span className="mb-3 block truncate text-12 text-muted">Casos / {selected ? `nº ${selected.number} · ${selected.title}` : 'Novo caso'}</span>
     <div className="flex items-center justify-between gap-3.5 max-mobile:items-start">
@@ -20,7 +20,10 @@ export function CaseHeader({ selected, auditBusy, section, onAudit, onDocuments,
           <ConfidentialBadge confidential={selected.is_confidential} />
         </span>}
       </div>
-      {selected?.is_owner && <button className="min-h-[38px] flex-none rounded-md border border-border-strong bg-surface px-[11px] py-[9px] text-12 font-bold text-navy max-mobile:px-2 max-mobile:py-[7px]" onClick={onAudit} disabled={auditBusy}>Ver auditoria</button>}
+      {selected?.is_owner && <div className="flex flex-none gap-2">
+        <button className="min-h-[38px] rounded-md border border-border-strong bg-surface px-[11px] py-[9px] text-12 font-bold text-navy max-mobile:px-2 max-mobile:py-[7px]" onClick={onAudit} disabled={auditBusy}>Ver auditoria</button>
+        <button className="min-h-[38px] rounded-md border border-red-line bg-surface px-[11px] py-[9px] text-12 font-bold text-red max-mobile:px-2 max-mobile:py-[7px]" onClick={onDelete}>Excluir caso</button>
+      </div>}
     </div>
     <p className="mt-[9px] text-12 leading-normal text-muted">
       {selected ? selected.is_confidential ? 'Evidências locais · Constituição, ADCT e documentos deste caso' : 'Constituição, ADCT e documentos deste caso' : 'Crie um caso para reunir documentos e perguntas.'}
