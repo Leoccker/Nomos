@@ -289,11 +289,13 @@ def _gemini_json(instruction: str, prompt: str, schema: dict[str, Any], max_toke
     }
     if thinking:
         payload["generationConfig"]["thinkingConfig"] = {"thinkingLevel": thinking}
+    # High thinking (also the default) spent ~15k reasoning tokens on a small case; 75 s leaves it no room.
+    timeout = 150.0 if (thinking or "high") == "high" else 75.0
     # 503 ("high demand") is transient and spends no quota: retry it twice. 429 and other errors are not retried.
     for delay in (2, 4, None):
         response = _post_gemini(
             f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
-            headers={"x-goog-api-key": key}, json=payload, timeout=75.0)
+            headers={"x-goog-api-key": key}, json=payload, timeout=timeout)
         if response.status_code != 503 or delay is None:
             break
         time.sleep(delay)

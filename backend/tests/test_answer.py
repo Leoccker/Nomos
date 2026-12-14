@@ -39,7 +39,7 @@ class AnswerGateTests(unittest.TestCase):
             self.assertEqual(post.call_count, 1)
             url = post.call_args.args[0]
             self.assertEqual(url, "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent")
-            self.assertEqual(post.call_args.kwargs["timeout"], 75.0)
+            self.assertEqual(post.call_args.kwargs["timeout"], 150.0)
             payload = post.call_args.kwargs["json"]
             self.assertEqual(payload["generationConfig"]["maxOutputTokens"], 1600 + answer.THINKING_TOKENS["high"])
             self.assertEqual(payload["generationConfig"]["responseFormat"]["text"]["mimeType"], "APPLICATION_JSON")
@@ -82,6 +82,14 @@ class AnswerGateTests(unittest.TestCase):
         self.assertEqual(post.call_args.kwargs["json"]["generationConfig"]["thinkingConfig"], {"thinkingLevel": "low"})
         self.assertEqual(post.call_args.kwargs["json"]["generationConfig"]["maxOutputTokens"],
                          answer.CONTEXT_OUTPUT_TOKENS + answer.THINKING_TOKENS["low"])
+
+    def test_unknown_thinking_level_is_refused_before_any_call(self):
+        env = {"GEMINI_API_KEY": "synthetic-key", "NOMOS_LLM_PROVIDER": "gemini", "NOMOS_LLM_THINKING": ""}
+        with patch.dict(os.environ, env), patch("nomos.retrieval.answer._post_gemini") as post:
+            with self.assertRaises(RuntimeError):
+                hosted_answer("Pergunta", {}, EgressPolicy(confidential=False, approved=True), allow_search=False,
+                              thinking="max")
+        post.assert_not_called()
 
     def test_chosen_thinking_level_overrides_configured_one(self):
         env = {"GEMINI_API_KEY": "synthetic-key", "NOMOS_LLM_PROVIDER": "gemini", "NOMOS_LLM_THINKING": "low"}
