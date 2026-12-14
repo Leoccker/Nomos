@@ -32,7 +32,7 @@ export function WorkspacePage({ token, caseId: requestedId, section, onSelectCas
   const [mode, setMode] = useState<ChatMode>('pergunta')
   const [feedback, setFeedback] = useState<Record<string, string>>({})
   const [auditEvents, setAuditEvents] = useState<AuditEvent[] | null>(null)
-  const [confirmDelete, setConfirmDelete] = useState(false)
+  const [deleting, setDeleting] = useState<Case | null>(null)
   const [busy, setBusy] = useState('')
   // Pergunta em andamento; só aparece no caso em que foi feita.
   const [pending, setPending] = useState<(Question & { caseId: string }) | null>(null)
@@ -51,7 +51,7 @@ export function WorkspacePage({ token, caseId: requestedId, section, onSelectCas
   const restore = () => { opener.current?.focus(); opener.current = null }
   const dismissReader = () => { setReader(null); restore() }
   const dismissAudit = () => { setAuditEvents(null); restore() }
-  const dismissDelete = () => { setConfirmDelete(false); restore() }
+  const dismissDelete = () => { setDeleting(null); restore() }
   const dismissChat = () => { setChatOpen(false); restore() }
 
   useEscape(chatOpen, dismissChat)
@@ -80,16 +80,17 @@ export function WorkspacePage({ token, caseId: requestedId, section, onSelectCas
   }
 
   async function deleteCase() {
-    if (!selected) return
-    const target = selected.id
+    if (!deleting) return
+    const target = deleting.id
     await run('delete', async () => {
       await request(token, `/api/v1/cases/${target}`, { method: 'DELETE' })
       const rest = cases.filter(item => item.id !== target)
-      setCases(rest); setReader(null)
-      if (rest[0]) onSelectCase(rest[0].id); else location.hash = ''
+      setCases(rest)
+      // Só sai do caso aberto se foi ele o excluído.
+      if (target === caseId) { setReader(null); if (rest[0]) onSelectCase(rest[0].id); else location.hash = '' }
     })
     // Fecha também na falha, para o aviso de erro da página ficar visível.
-    setConfirmDelete(false)
+    setDeleting(null)
   }
 
   function selectCase(id: string) {
@@ -240,7 +241,7 @@ export function WorkspacePage({ token, caseId: requestedId, section, onSelectCas
 
   return <div className="grid h-screen min-h-[560px] grid-cols-[282px_minmax(0,1fr)_auto] overflow-hidden bg-paper max-laptop:grid-cols-[252px_minmax(0,1fr)] max-mobile:block max-mobile:h-dvh max-mobile:min-h-0">
     <SkipLink />
-    <CaseSidebar cases={cases} caseId={caseId} open={caseMenu} onClose={() => setCaseMenu(false)} onNewCase={newCase} onSelect={selectCase} onCorpus={onCorpus} onLogout={onLogout} />
+    <CaseSidebar cases={cases} caseId={caseId} open={caseMenu} onClose={() => setCaseMenu(false)} onNewCase={newCase} onSelect={selectCase} onDelete={item => { remember(); setDeleting(item) }} onCorpus={onCorpus} onLogout={onLogout} />
 
     <main className={`flex min-h-0 min-w-0 flex-col overflow-y-auto bg-paper max-mobile:h-dvh ${mobileView === 'chat' ? 'max-mobile:hidden' : ''}`} id="main" tabIndex={-1}>
       <div className="focus-on-dark hidden items-center justify-between bg-navy-dark px-4 py-2.5 text-white max-mobile:flex">
@@ -252,7 +253,7 @@ export function WorkspacePage({ token, caseId: requestedId, section, onSelectCas
         selected={selected}
         auditBusy={busy === 'audit'}
         onAudit={openAudit}
-        onDelete={() => { remember(); setConfirmDelete(true) }}
+        onDelete={() => { remember(); setDeleting(selected ?? null) }}
         section={section}
         onDocuments={() => { setMobileView('documents'); if (caseId) onSelectCase(caseId) }}
         onLaws={() => { setMobileView('documents'); if (caseId) goLaws(caseId) }}
@@ -302,6 +303,6 @@ export function WorkspacePage({ token, caseId: requestedId, section, onSelectCas
       onCreateCase={() => { dismissChat(); setMobileView('documents'); setShowNewCase(true) }}
     />
     {auditEvents && <AuditDialog events={auditEvents} onClose={dismissAudit} />}
-    {confirmDelete && selected && <DeleteCaseDialog item={selected} busy={busy === 'delete'} onConfirm={deleteCase} onClose={dismissDelete} />}
+    {deleting && <DeleteCaseDialog item={deleting} busy={busy === 'delete'} onConfirm={deleteCase} onClose={dismissDelete} />}
   </div>
 }
