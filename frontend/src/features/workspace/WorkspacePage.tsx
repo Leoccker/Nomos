@@ -84,13 +84,16 @@ export function WorkspacePage({ token, caseId: requestedId, section, onSelectCas
     const target = deleting.id
     await run('delete', async () => {
       await request(token, `/api/v1/cases/${target}`, { method: 'DELETE' })
-      const rest = cases.filter(item => item.id !== target)
-      setCases(rest)
+      setCases(current => current.filter(item => item.id !== target))
       // Só sai do caso aberto se foi ele o excluído.
-      if (target === caseId) { setReader(null); if (rest[0]) onSelectCase(rest[0].id); else location.hash = '' }
+      if (target === caseId) {
+        const next = cases.find(item => item.id !== target)
+        setReader(null); if (next) onSelectCase(next.id); else location.hash = ''
+      }
     })
-    // Fecha também na falha, para o aviso de erro da página ficar visível.
-    setDeleting(null)
+    // Fecha também na falha (e a gaveta do celular), para o aviso de erro da página ficar visível.
+    // O foco volta depois que o diálogo sai: enquanto ele está aberto, o resto da página é inerte.
+    setCaseMenu(false); setDeleting(null); setTimeout(restore)
   }
 
   function selectCase(id: string) {
