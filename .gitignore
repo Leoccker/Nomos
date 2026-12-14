@@ -5,7 +5,7 @@ __pycache__/
 backend/.pytest_cache/
 frontend/node_modules/
 frontend/dist/
-demo/**/acesso-local.txt
+demo/
 scripts/.cache/
 .codegraph/
 .mcp.json
