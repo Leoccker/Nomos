@@ -119,7 +119,8 @@ class CaseContextChatTests(unittest.TestCase):
                            (1, self.doc, "notificou a empresa Alfa Ltda. para pagar a taxa de fiscalização"),
                            (2, "lei-150", "exigir ou aumentar tributo sem lei que o estabeleça"))
 
-    def ask(self, question, *replies, case=CASE, scope="all", found=(), env=None, retrieval_error=None):
+    def ask(self, question, *replies, case=CASE, scope="all", found=(), env=None, retrieval_error=None,
+            thinking=None):
         generator = Mock(side_effect=list(replies))
         retrieval = Mock(return_value=(list(found), {"sufficient": bool(found), "counts": {}}),
                          side_effect=retrieval_error)
@@ -127,7 +128,7 @@ class CaseContextChatTests(unittest.TestCase):
              patch.object(chat, "transaction", lambda **kwargs: nullcontext(self.store)), \
              patch.object(chat, "require_case"), patch.object(chat, "audit"), \
              patch.object(chat, "hosted_answer", generator), patch.object(chat, "retrieve", retrieval):
-            result = chat._ask(case, chat.Ask(question=question, scope=scope), USER)
+            result = chat._ask(case, chat.Ask(question=question, scope=scope, thinking=thinking), USER)
         return result, generator, retrieval
 
     def sent(self, generator, call=0):
@@ -172,6 +173,31 @@ class CaseContextChatTests(unittest.TestCase):
         self.assertEqual((stored["chunk_id"], stored["source_version_id"], stored["quoted_text"]),
                          ("chunk-145", "9", ART145))
         self.assertNotEqual(stored["id"], cited["id"])
+
+    def test_chosen_thinking_level_reaches_both_generator_calls(self):
+        found = [public("chunk-145", "CF/1988, Art. 145 — Título VI\n" + ART145, "145")]
+        _, generator, _ = self.ask("A autarquia pode cobrar taxa?", {"action": "search", "queries": ["taxa"]},
+                                   self.good, found=found, thinking="high")
+        self.assertEqual([call.kwargs["thinking"] for call in generator.call_args_list], ["high", "high"])
+        _, generator, _ = self.ask("resuma", self.good)
+        self.assertIsNone(generator.call_args.kwargs["thinking"])
+
+    def test_thinking_level_accepts_only_the_offered_levels(self):
+        for level in ("low", "medium", "high"):
+            self.assertEqual(chat.Ask(question="resuma", thinking=level).thinking, level)
+        for level in ("minimal", "max", ""):
+            with self.subTest(level=level), self.assertRaises(ValueError):
+                chat.Ask(question="resuma", thinking=level)
+
+    def test_dropped_answer_logs_counts_without_case_text(self):
+        unsupported = answer("A empresa Alfa Ltda. deve pagar 999 reais de multa [1].",
+                             (1, self.doc, "notificou a empresa Alfa Ltda. para pagar a taxa de fiscalização"))
+        with self.assertLogs(chat.logger, "WARNING") as logs:
+            result, _, _ = self.ask("resuma", unsupported)
+        self.assertEqual(result["status"], "insufficient_basis")
+        [line] = logs.output
+        self.assertIn("paragraphs=1 with_markers=1 verified=0", line)
+        self.assertNotIn("Alfa", line)
 
     def test_search_runs_model_queries_once_and_rejects_a_second_search(self):
         search = {"action": "search", "queries": ["legalidade tributária", "taxa municipal", "decreto", "extra"]}

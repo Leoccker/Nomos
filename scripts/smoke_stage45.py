@@ -138,7 +138,7 @@ from uuid import UUID
 import nomos.api.chat as chat
 from nomos.security.context import RequestContext
 os.environ['NOMOS_HOSTED_EGRESS_APPROVED']='true'
-def fake(question,context,policy,allow_search):
+def fake(question,context,policy,allow_search,thinking=None):
  policy.authorize()
  if allow_search:
   return {'action':'search','queries':['dignidade da pessoa humana'],'resposta':'','citacoes':[]}
