@@ -231,10 +231,11 @@ _GENERATION_INSTRUCTION = (
 )
 
 
-def _hosted_json(instruction: str, prompt: str, schema: dict[str, Any], max_tokens: int) -> Any:
+def _hosted_json(instruction: str, prompt: str, schema: dict[str, Any], max_tokens: int,
+                 thinking: str | None = None) -> Any:
     provider = _provider()
     if provider == "gemini":
-        return _gemini_json(instruction, prompt, schema, max_tokens)
+        return _gemini_json(instruction, prompt, schema, max_tokens, thinking)
     if provider == "openai":
         return _openai_json(instruction, prompt, schema)
     raise RuntimeError("Unknown hosted generator")
@@ -261,29 +262,32 @@ def _post_gemini(*args, **kwargs):
     return httpx.post(*args, **kwargs)
 
 
-# Thinking models spend reasoning tokens from the same maxOutputTokens budget; gemini-3.8-flash used ~3.9k
-# on "explique o caso" and cut the JSON answer short. The reserve is billed only when actually used.
-THINKING_TOKENS = 12288
+# Thinking models spend reasoning tokens from the same maxOutputTokens budget, so each level gets its own reserve:
+# on a 3k-token case "resuma esse caso" used ~8.5k at medium and ~15k at high (cutting the JSON under a 12k reserve).
+# The reserve is billed only when actually used. Unset means the model default, which is high.
+THINKING_LEVELS = ("minimal", "low", "medium", "high")
+THINKING_TOKENS = {"minimal": 2048, "low": 6144, "medium": 12288, "high": 28672}
 
 
-def _gemini_json(instruction: str, prompt: str, schema: dict[str, Any], max_tokens: int) -> Any:
+def _gemini_json(instruction: str, prompt: str, schema: dict[str, Any], max_tokens: int,
+                 thinking: str | None = None) -> Any:
     key = os.environ.get("GEMINI_API_KEY", "").strip()
     if not key:
         raise RuntimeError("Gemini generator is not configured")
     model = (os.environ.get("NOMOS_LLM_MODEL", "").strip() or "gemini-4-hydrogen").removeprefix("models/")
     if not re.fullmatch(r"[a-zA-Z0-9._-]+", model):
         raise RuntimeError("Invalid Gemini model name")
+    # The user's choice wins over NOMOS_LLM_THINKING; Gemini 3 thinks at "high" when neither is set.
+    thinking = thinking or os.environ.get("NOMOS_LLM_THINKING", "").strip()
+    if thinking and thinking not in THINKING_LEVELS:
+        raise RuntimeError("Invalid Gemini thinking level")
     payload = {
         "systemInstruction": {"parts": [{"text": instruction}]},
         "contents": [{"role": "user", "parts": [{"text": prompt}]}],
-        "generationConfig": {"maxOutputTokens": max_tokens + THINKING_TOKENS,
+        "generationConfig": {"maxOutputTokens": max_tokens + THINKING_TOKENS[thinking or "high"],
             "responseFormat": {"text": {"mimeType": "APPLICATION_JSON", "schema": schema}}},
     }
-    # Gemini 3 thinks at "high" by default (~7k reasoning tokens, ~50 s on "explique o caso"); lower levels cut that.
-    thinking = os.environ.get("NOMOS_LLM_THINKING", "").strip()
     if thinking:
-        if thinking not in {"minimal", "low", "medium", "high"}:
-            raise RuntimeError("Invalid Gemini thinking level")
         payload["generationConfig"]["thinkingConfig"] = {"thinkingLevel": thinking}
     # 503 ("high demand") is transient and spends no quota: retry it twice. 429 and other errors are not retried.
     for delay in (2, 4, None):
@@ -359,12 +363,12 @@ def _context_schema(allow_search: bool) -> dict[str, Any]:
 
 
 def hosted_answer(question: str, context: dict[str, Any], policy: EgressPolicy, *,
-                  allow_search: bool) -> dict[str, Any]:
+                  allow_search: bool, thinking: str | None = None) -> dict[str, Any]:
     """One structured call over the whole case context: an answer, or (first call only) CF/ADCT queries."""
     policy.authorize()
     prompt = json.dumps({"pergunta": question, **context}, ensure_ascii=False)
     result = _hosted_json(_CONTEXT_INSTRUCTION + (_SEARCH_RULE if allow_search else _NO_SEARCH_RULE), prompt,
-                          _context_schema(allow_search), CONTEXT_OUTPUT_TOKENS)
+                          _context_schema(allow_search), CONTEXT_OUTPUT_TOKENS, thinking)
     if not isinstance(result, dict):
         raise ValueError("Invalid hosted answer")
     return result
@@ -454,7 +458,8 @@ def verified_claims(raw: list[dict[str, Any]], evidence: list[Candidate]) -> lis
             if quote is None or UNTRUSTED_INSTRUCTION.search(quote):
                 checked = []
                 break
-            if evidence_id not in {item["evidence_id"] for item in checked}:
+            # Keep every quote: a paragraph often cites one document several times, each for different numbers.
+            if {"evidence_id": evidence_id, "quote": quote} not in checked:
                 checked.append({"evidence_id": evidence_id, "quote": quote})
             types.add(source.source_type)
         if not checked:

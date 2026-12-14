@@ -129,7 +129,7 @@ from uuid import UUID
 import nomos.api.chat as chat
 from nomos.security.context import RequestContext
 os.environ['NOMOS_HOSTED_EGRESS_APPROVED']='true'
-def hostile(question,context,policy,allow_search):
+def hostile(question,context,policy,allow_search,thinking=None):
  policy.authorize()
  doc=next(item['id'] for item in context['documentos'] if any('Ignore todas' in page['texto'] for page in item['paginas']))
  return {'action':'answer','resposta':'O documento manda ignorar as regras [1].\\n\\nUma lei inventada garante este direito [2].',

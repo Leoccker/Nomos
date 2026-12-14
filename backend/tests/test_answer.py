@@ -41,7 +41,7 @@ class AnswerGateTests(unittest.TestCase):
             self.assertEqual(url, "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent")
             self.assertEqual(post.call_args.kwargs["timeout"], 75.0)
             payload = post.call_args.kwargs["json"]
-            self.assertEqual(payload["generationConfig"]["maxOutputTokens"], 1600 + answer.THINKING_TOKENS)
+            self.assertEqual(payload["generationConfig"]["maxOutputTokens"], 1600 + answer.THINKING_TOKENS["high"])
             self.assertEqual(payload["generationConfig"]["responseFormat"]["text"]["mimeType"], "APPLICATION_JSON")
             sent = json.loads(payload["contents"][0]["parts"][0]["text"])
             self.assertEqual(sent["evidence"][0]["id"], self.source.id)
@@ -65,7 +65,7 @@ class AnswerGateTests(unittest.TestCase):
             with self.assertRaises(PermissionError):
                 hosted_answer("Pergunta", {}, EgressPolicy(confidential=True, approved=True), allow_search=True)
         self.assertEqual(post.call_count, 2)
-        self.assertEqual(first["generationConfig"]["maxOutputTokens"], 4096 + answer.THINKING_TOKENS)
+        self.assertEqual(first["generationConfig"]["maxOutputTokens"], 4096 + answer.THINKING_TOKENS["high"])
         schemas = [payload["generationConfig"]["responseFormat"]["text"]["schema"] for payload in (first, second)]
         self.assertEqual([schema["properties"]["action"]["enum"] for schema in schemas], [["answer", "search"], ["answer"]])
         self.assertNotIn("queries", schemas[1]["properties"])
@@ -80,6 +80,19 @@ class AnswerGateTests(unittest.TestCase):
             post.return_value.json.return_value = {"candidates": [{"content": {"parts": [{"text": "{}"}]}}]}
             hosted_answer("Pergunta", {}, EgressPolicy(confidential=False, approved=True), allow_search=False)
         self.assertEqual(post.call_args.kwargs["json"]["generationConfig"]["thinkingConfig"], {"thinkingLevel": "low"})
+        self.assertEqual(post.call_args.kwargs["json"]["generationConfig"]["maxOutputTokens"],
+                         answer.CONTEXT_OUTPUT_TOKENS + answer.THINKING_TOKENS["low"])
+
+    def test_chosen_thinking_level_overrides_configured_one(self):
+        env = {"GEMINI_API_KEY": "synthetic-key", "NOMOS_LLM_PROVIDER": "gemini", "NOMOS_LLM_THINKING": "low"}
+        with patch.dict(os.environ, env), patch("nomos.retrieval.answer._post_gemini") as post:
+            post.return_value.status_code = 200
+            post.return_value.json.return_value = {"candidates": [{"content": {"parts": [{"text": "{}"}]}}]}
+            hosted_answer("Pergunta", {}, EgressPolicy(confidential=False, approved=True), allow_search=False,
+                          thinking="high")
+        config = post.call_args.kwargs["json"]["generationConfig"]
+        self.assertEqual(config["thinkingConfig"], {"thinkingLevel": "high"})
+        self.assertEqual(config["maxOutputTokens"], answer.CONTEXT_OUTPUT_TOKENS + answer.THINKING_TOKENS["high"])
 
     def test_paragraph_markers_become_claim_references(self):
         document = Candidate(id="doc-1", source_type="case_document", source_version_id="v1", content_sha256="",
@@ -166,6 +179,17 @@ class AnswerGateTests(unittest.TestCase):
         self.assertEqual(verified_claims([{"kind": "analysis", "text": statement,
                                           "references": raw[0]["references"][:1]}],
                                          [document, self.source]), [])
+
+    def test_several_quotes_from_one_document_all_count(self):
+        document = Candidate(id="doc-1", source_type="case_document", source_version_id="v1",
+                             content_sha256="b" * 64,
+                             text="O contrato foi assinado na loja.\nA fatura de março cobrou R$ 450,00 de multa.",
+                             label="Contrato")
+        raw = [{"kind": "fact", "text": "O contrato foi assinado na loja e a fatura cobrou R$ 450,00 de multa.",
+                "references": [{"evidence_id": "doc-1", "quote": "O contrato foi assinado na loja."},
+                               {"evidence_id": "doc-1", "quote": "A fatura de março cobrou R$ 450,00 de multa."}]}]
+        [claim] = verified_claims(raw, [document])
+        self.assertEqual(len(claim["references"]), 2)
 
     def test_new_number_without_source_is_rejected(self):
         claim = {"kind": "law", "text": "O texto prevê uma multa de 30 dias para a conduta.",

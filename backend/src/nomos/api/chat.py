@@ -33,6 +33,7 @@ class Ask(BaseModel):
     question: str = Field(min_length=3, max_length=2000)
     scope: str = Field(default="all", pattern="^(all|public|case)$")
     mode: str = Field(default="pergunta", pattern="^(pergunta|situacao)$")
+    thinking: str | None = Field(default=None, pattern="^(low|medium|high)$")
 
 
 class Feedback(BaseModel):
@@ -181,11 +182,12 @@ def _resolve(conn, case_id: UUID, built: CaseContext, source_id: str, quote: str
     return source_id, {**_citation(law), "chunk_id": None}
 
 
-def _contextual(conn, context: RequestContext, case_id: UUID, scope: str, question: str) -> tuple:
+def _contextual(conn, context: RequestContext, case_id: UUID, scope: str, question: str,
+                thinking: str | None = None) -> tuple:
     policy = EgressPolicy(confidential=False, approved=True)
     built, context_meta = _case_context(conn, context, case_id, scope, question)
     allow_search = "legislation" in SCOPE_TYPES[scope]
-    reply = hosted_answer(question, built.payload, policy, allow_search=allow_search)
+    reply = hosted_answer(question, built.payload, policy, allow_search=allow_search, thinking=thinking)
     queries: list[str] = []
     found: list[Candidate] = []
     if allow_search and reply.get("action") == "search":
@@ -197,8 +199,9 @@ def _contextual(conn, context: RequestContext, case_id: UUID, scope: str, questi
                     merged[item.id] = item
         found = sorted(merged.values(), key=lambda item: -item.score)[:5]
         built.payload["resultados_busca"] = _excerpts("busca", found, built)
-        reply = hosted_answer(question, built.payload, policy, allow_search=False)
-    claims = verified_claims(paragraph_claims(reply, built.sources), list(built.sources.values()))
+        reply = hosted_answer(question, built.payload, policy, allow_search=False, thinking=thinking)
+    marked = paragraph_claims(reply, built.sources)
+    claims = verified_claims(marked, list(built.sources.values()))
     citations: dict[str, dict] = {}
     safe_claims = []
     for claim in claims:
@@ -213,12 +216,19 @@ def _contextual(conn, context: RequestContext, case_id: UUID, scope: str, questi
         if supports:
             safe_claims.append({"text": claim["text"], "kind": claim["kind"],
                                 "citation_id": supports[0]["citation_id"],
-                                "citation_ids": [support["citation_id"] for support in supports],
+                                "citation_ids": list(dict.fromkeys(support["citation_id"] for support in supports)),
                                 "supports": supports})
     meta = {"counts": {"case_document": context_meta["document_count"],
                        "legislation": context_meta["law_count"] + len(found)},
             "retrieval_policy": "case-context", "context": context_meta, "search_queries": queries}
     nearest_topics = [] if safe_claims else list(dict.fromkeys(item.label for item in found[:3]))
+    if not safe_claims:
+        # Counts only, never case text: shows which stage dropped every paragraph.
+        paragraphs = [line for line in str(reply.get("resposta") or "").splitlines() if line.strip()]
+        logger.warning("no supported claims: action=%s paragraphs=%d with_markers=%d verified=%d docs=%d laws=%d "
+                       "tokens=%s trimmed=%s", reply.get("action"), len(paragraphs), len(marked), len(claims),
+                       context_meta["document_count"], context_meta["law_count"],
+                       context_meta.get("estimated_tokens"), context_meta["trimmed"])
     return (safe_claims, list(citations.values()), meta, nearest_topics,
             "validated" if safe_claims else "no_supported_claims")
 
@@ -242,7 +252,7 @@ def _ask(case_id: UUID, payload: Ask, context: RequestContext) -> dict:
         # Confidential cases never build or send the case context.
         if not confidential and os.environ.get("NOMOS_HOSTED_EGRESS_APPROVED") == "true":
             try:
-                generated = _contextual(conn, context, case_id, payload.scope, prompt)
+                generated = _contextual(conn, context, case_id, payload.scope, prompt, payload.thinking)
             except HTTPException:
                 raise
             except RuntimeError:
