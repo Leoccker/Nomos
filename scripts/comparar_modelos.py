@@ -57,10 +57,15 @@ def _recording_post(*args, **kwargs):
     start = time.perf_counter()
     response = _post(*args, **kwargs)
     try:
-        usage = response.json().get('usageMetadata', {})
+        body = response.json()
     except ValueError:
-        usage = {}
-    calls.append({'seconds': time.perf_counter() - start, 'http': response.status_code, 'usage': usage})
+        body = {}
+    usage = body.get('usageMetadata', {})
+    # Raw model output (the JSON text the generator parses), kept so rejected claims can be inspected later.
+    candidate = (body.get('candidates') or [{}])[0]
+    raw = ''.join(part.get('text', '') for part in candidate.get('content', {}).get('parts', []))
+    calls.append({'seconds': time.perf_counter() - start, 'http': response.status_code, 'usage': usage,
+                  'finish_reason': candidate.get('finishReason'), 'raw': raw or response.text[:2000]})
     return response
 
 
@@ -118,7 +123,8 @@ def ask(context: RequestContext, case_id: UUID, scope: str, question: str) -> di
               'thoughts': sum(u.get('thoughtsTokenCount', 0) for u in usage)}
     row.update(seconds_total=round(time.perf_counter() - start, 2),
                seconds_model=round(sum(call['seconds'] for call in calls), 2),
-               model_calls=len(calls), tokens=tokens)
+               model_calls=len(calls), tokens=tokens,
+               raw_calls=[{'http': c['http'], 'finish_reason': c['finish_reason'], 'raw': c['raw']} for c in calls])
     return row
 
 
