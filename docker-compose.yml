@@ -38,6 +38,7 @@ services:
     build:
       context: ./backend
       target: base
+    restart: unless-stopped
     environment:
       DATABASE_URL: postgresql+psycopg://nomos_app:${NOMOS_APP_PASSWORD:?Set NOMOS_APP_PASSWORD in .env}@db:5432/nomos
       AUTH_DATABASE_URL: postgresql+psycopg://nomos_auth:${NOMOS_AUTH_PASSWORD:?Set NOMOS_AUTH_PASSWORD in .env}@db:5432/nomos
