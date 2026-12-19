@@ -132,6 +132,10 @@ class AnswerGateTests(unittest.TestCase):
         self.assertEqual([item["quote"] for item in claims[0]["references"]],
                          ["Prazo de 30 dias.", "Recebida em 11 de janeiro."])
         self.assertEqual(len(verified_claims(claims, [document])), 2)
+        # Markers after the full stop still end the paragraph.
+        after = {**reply, "resposta": "O prazo é de 30 dias. [1]  A notificação chegou em 11 de janeiro. [2]"}
+        self.assertEqual([claim["text"] for claim in paragraph_claims(after, {"doc-1": document})],
+                         ["O prazo é de 30 dias.", "A notificação chegou em 11 de janeiro."])
         # Two spaces inside a sentence do not split it.
         self.assertEqual(len(paragraph_claims({**reply, "resposta": "O prazo  é de 30 dias [1]."}, {"doc-1": document})), 1)
 

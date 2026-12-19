@@ -12,8 +12,9 @@ from pydantic import BaseModel, Field
 from sqlalchemy import text
 
 from nomos.api.chat_context import CaseContext, chunk_for, load_documents, load_history, load_laws, stored_citation
-from nomos.retrieval.answer import (EgressPolicy, hosted_answer, paragraph_claims, response_status,
+from nomos.retrieval.answer import (EgressPolicy, hosted_answer, paragraph_claims, paragraphs, response_status,
                                     verified_claims)
+from nomos.retrieval.evidence_menu import UNTRUSTED_INSTRUCTION
 from nomos.retrieval.hybrid import Candidate, retrieve
 from nomos.retrieval.models import without_context_header
 from nomos.security.auth import current_context
@@ -204,8 +205,10 @@ def _contextual(conn, context: RequestContext, case_id: UUID, scope: str, questi
     marked = paragraph_claims(reply, built.sources)
     claims = verified_claims(marked, list(built.sources.values()), problems)
     repaired = False
-    if not claims and reply.get("action") == "answer" and str(reply.get("resposta") or "").strip():
+    dropped = str(reply.get("resposta") or "")
+    if not claims and reply.get("action") == "answer" and dropped.strip() and not UNTRUSTED_INSTRUCTION.search(dropped):
         # One repair call when every paragraph was dropped: the model sees its answer and why, never a new search.
+        # An answer carrying an injected instruction is not sent back for a second try.
         built.payload["revisao"] = {"resposta_descartada": reply.get("resposta"), "citacoes": reply.get("citacoes"),
                                     "problemas": problems[:6] or ["nenhum parágrafo tem marcador [n] de uma citação"]}
         reply = hosted_answer(question, built.payload, policy, allow_search=False, thinking=thinking)
@@ -235,9 +238,9 @@ def _contextual(conn, context: RequestContext, case_id: UUID, scope: str, questi
     nearest_topics = [] if safe_claims else list(dict.fromkeys(item.label for item in found[:3]))
     if not safe_claims:
         # Counts only, never case text: shows which stage dropped every paragraph.
-        paragraphs = [line for line in str(reply.get("resposta") or "").splitlines() if line.strip()]
+        written = [line for line in paragraphs(str(reply.get("resposta") or "")) if line.strip()]
         logger.warning("no supported claims: action=%s paragraphs=%d with_markers=%d verified=%d docs=%d laws=%d "
-                       "tokens=%s trimmed=%s repaired=%s", reply.get("action"), len(paragraphs), len(marked),
+                       "tokens=%s trimmed=%s repaired=%s", reply.get("action"), len(written), len(marked),
                        len(claims), context_meta["document_count"], context_meta["law_count"],
                        context_meta.get("estimated_tokens"), context_meta["trimmed"], repaired)
     return (safe_claims, list(citations.values()), meta, nearest_topics,

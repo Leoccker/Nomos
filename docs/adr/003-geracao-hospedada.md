@@ -21,7 +21,7 @@ Os controles anteriores continuam: a `EgressPolicy` bloqueia qualquer chamada pa
 ## Estado em 18/12/2026
 
 - **Modelo.** O padrão passou a ser `gemini-4-helium`. Na [comparação com o hydrogen](../experiments/2026-12-18-helium-vs-hydrogen/README.md), com raciocínio `low` e os ajustes de formato e reparo, o helium acertou 40/40 respondíveis, não respondeu nenhuma das 35 sem base e cumpriu 10/10 no caso fictício (50/50 em cinco rodadas), com mediana de 4 s e cerca de US$ 0,007 por pergunta; o hydrogen ficou com 40/40, 0/35 e 10/10, com 6 s e US$ 0,009. Sem os ajustes, o helium perdia respostas por quebrar o formato exigido pela conferência.
-- **Reparo.** Quando a conferência descarta todos os parágrafos, há uma chamada extra com a resposta descartada e os motivos, sem nova busca. Ela manda de novo o contexto do caso, então o custo cresce com o tamanho do caso, e a transação pode ficar aberta por até 3 × 75 s.
+- **Reparo.** Quando a conferência descarta todos os parágrafos, há uma chamada extra com a resposta descartada e os motivos, sem nova busca; não há reparo se a resposta trouxer instrução injetada. Ela manda de novo o contexto do caso, então o custo cresce com o tamanho do caso, e a transação pode ficar aberta por até 3 chamadas de 75 s cada (150 s com raciocínio `high`, o padrão quando `NOMOS_LLM_THINKING` não está definido).
 
 ## Estado em 30/11/2026
 

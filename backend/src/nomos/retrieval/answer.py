@@ -379,8 +379,12 @@ def hosted_answer(question: str, context: dict[str, Any], policy: EgressPolicy, 
 
 
 _MARKER = re.compile(r"\s*\[(\d+)\]")
-# Line breaks, or two or more spaces after a sentence: some models separate paragraphs with spaces only.
-_PARAGRAPH_BREAK = re.compile(r"\n|(?<=[.!?])[ \t]{2,}")
+# Two or more spaces after a sentence (and its markers) end a paragraph: some models separate paragraphs that way.
+_SPACE_BREAK = re.compile(r"([.!?](?:[ \t]*\[\d+\])*)[ \t]{2,}")
+
+
+def paragraphs(text: str) -> list[str]:
+    return _SPACE_BREAK.sub("\\1\n", text).split("\n")
 
 
 def paragraph_claims(reply: dict[str, Any], sources: dict[str, Candidate]) -> list[dict[str, Any]]:
@@ -396,7 +400,7 @@ def paragraph_claims(reply: dict[str, Any], sources: dict[str, Candidate]) -> li
             if reference not in cited.setdefault(item["n"], []):
                 cited[item["n"]].append(reference)
     claims = []
-    for paragraph in _PARAGRAPH_BREAK.split(reply["resposta"]):
+    for paragraph in paragraphs(reply["resposta"]):
         numbers = list(dict.fromkeys(int(number) for number in _MARKER.findall(paragraph)))
         statement = _MARKER.sub("", paragraph).strip()
         if not statement or not numbers or any(number not in cited for number in numbers):

@@ -62,10 +62,12 @@ def _recording_post(*args, **kwargs):
         body = response.json()
     except ValueError:
         body = {}
+    body = body if isinstance(body, dict) else {}
     usage = body.get('usageMetadata', {})
     # Raw model output (the JSON text the generator parses), kept so rejected claims can be inspected later.
     candidate = (body.get('candidates') or [{}])[0]
-    raw = ''.join(part.get('text', '') for part in candidate.get('content', {}).get('parts', []))
+    # Blocked candidates come with content or parts set to null.
+    raw = ''.join(part.get('text') or '' for part in (candidate.get('content') or {}).get('parts') or [])
     calls.append({'seconds': time.perf_counter() - start, 'http': response.status_code, 'usage': usage,
                   'finish_reason': candidate.get('finishReason'), 'raw': raw or response.text[:2000]})
     return response

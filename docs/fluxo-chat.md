@@ -312,7 +312,7 @@ sequenceDiagram
 | Autorização | `EgressPolicy.authorize()` em cada chamada: confidencial → `PermissionError`; sem aprovação → `RuntimeError`. |
 | Endpoint | `POST https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent`, header `x-goog-api-key`. |
 | Modelo padrão | `gemini-4-helium` (desde 18/12/2026; antes `gemini-4-hydrogen`). |
-| Chamadas | No máximo 3 por pergunta: a segunda só existe depois de um `search`, e a de reparo só quando todos os parágrafos caem. 75 s cada. Um 503 ("high demand", sem custo de cota) é repetido até duas vezes, após 2 s e 4 s; 429 e outros erros não são repetidos. |
+| Chamadas | No máximo 3 por pergunta: a segunda só existe depois de um `search`, e a de reparo só quando todos os parágrafos caem, exceto se a resposta trouxer instrução injetada. 75 s cada (150 s com raciocínio `high`, o padrão quando `NOMOS_LLM_THINKING` não está definido). Um 503 ("high demand", sem custo de cota) é repetido até duas vezes, após 2 s e 4 s; 429 e outros erros não são repetidos. |
 | Saída | `maxOutputTokens = 4096`. Seis parágrafos de até 650 caracteres (~1.000 tokens) e até três trechos literais de até 700 caracteres por parágrafo (~3.000 tokens no pior caso realista) cabem com folga para o JSON; o limite anterior, 1.600, cortaria respostas longas no meio do JSON. |
 | Prompt `situacao` | Prefixo "Identifique os dispositivos aplicáveis aos fatos descritos". |
 
@@ -482,7 +482,7 @@ Os três estados retornam HTTP 200. A abstenção é um resultado válido, não 
 
 - **Fase "Verificando citações" nunca aparece.** `WorkspacePage.ask` mapeia qualquer fase diferente de `retrieving` para "Verificando citações", mas `ask_stream` só emite `retrieving`. A UI fica em "Buscando fontes" até o resultado chegar. Para corrigir, `_ask` precisaria emitir uma fase de geração/validação, por exemplo transformando `_ask` em gerador ou passando um callback de progresso.
 - **O SSE ainda não é streaming de verdade.** Todo o `_ask` roda dentro de `events()` e o resultado sai em um único evento. Isso atende à regra de só mostrar o texto depois da validação (I2), mas não informa o progresso real.
-- **Transação aberta durante a chamada externa.** O `FOR SHARE` garante que um caso não vire confidencial no meio da geração, ao custo de manter uma conexão ocupada por até 3 × 75 s (com reparo) (timeout do Gemini), mais a busca entre as chamadas.
+- **Transação aberta durante a chamada externa.** O `FOR SHARE` garante que um caso não vire confidencial no meio da geração, ao custo de manter uma conexão ocupada por até 3 chamadas ao Gemini (com reparo), de 75 s ou 150 s cada conforme o raciocínio, mais a busca entre as chamadas.
 - **O caso inteiro sai a cada pergunta.** Documentos, leis, notas e histórico vão ao provedor em toda pergunta de caso não confidencial; ver o [ADR-003](adr/003-geracao-hospedada.md).
 - **Reparo só quando tudo cai.** Claims inválidas são removidas, não reescritas. Só quando todas caem há uma chamada de reparo; se a resposta corrigida também não passar, vira `insufficient_basis` com `no_supported_claims`.
 - **Vigência.** Toda citação de legislação sai com `temporal_status = texto_consolidado_sem_validacao_de_vigencia`, e a resposta inclui o aviso correspondente. A consulta por data (`as_of`) ainda não faz parte deste fluxo.
