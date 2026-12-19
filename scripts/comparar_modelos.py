@@ -31,6 +31,8 @@ ROOT = Path(__file__).resolve().parents[1]
 # Read from aistudio.google.com/docs/pricing on 2026-11-30; "next" is the announced price from "next_from".
 PRICES = {
     'gemini-4-hydrogen': {'now': (1.50, 7.50, 0.075), 'next': (1.50, 7.50, 0.075), 'next_from': None},
+    # Announced 2026-12-18; the implicit-caching price was not published, so cached input is priced as fresh input.
+    'gemini-4-helium': {'now': (1.50, 7.50, 1.50), 'next': (1.50, 7.50, 1.50), 'next_from': None},
     'gemini-4-argon': {'now': (2.00, 10.00, 0.10), 'next': (4.00, 20.00, 0.20), 'next_from': '2026-12-01'},
     'gemini-3.8-flash': {'now': (0.75, 3.75, 0.075), 'next': (1.50, 7.50, 0.15), 'next_from': '2027-01-01'},
     'gemini-3.5-flash-lite': {'now': (0.30, 2.50, 0.03), 'next': (0.30, 2.50, 0.03), 'next_from': None},
@@ -57,10 +59,17 @@ def _recording_post(*args, **kwargs):
     start = time.perf_counter()
     response = _post(*args, **kwargs)
     try:
-        usage = response.json().get('usageMetadata', {})
+        body = response.json()
     except ValueError:
-        usage = {}
-    calls.append({'seconds': time.perf_counter() - start, 'http': response.status_code, 'usage': usage})
+        body = {}
+    body = body if isinstance(body, dict) else {}
+    usage = body.get('usageMetadata', {})
+    # Raw model output (the JSON text the generator parses), kept so rejected claims can be inspected later.
+    candidate = (body.get('candidates') or [{}])[0]
+    # Blocked candidates come with content or parts set to null.
+    raw = ''.join(part.get('text') or '' for part in (candidate.get('content') or {}).get('parts') or [])
+    calls.append({'seconds': time.perf_counter() - start, 'http': response.status_code, 'usage': usage,
+                  'finish_reason': candidate.get('finishReason'), 'raw': raw or response.text[:2000]})
     return response
 
 
@@ -106,7 +115,7 @@ def ask(context: RequestContext, case_id: UUID, scope: str, question: str) -> di
             finally:
                 tx.rollback()  # nothing from the experiment is persisted
         row.update(status='answered' if claims else 'no_supported_claims', claims=claims, citations=citations,
-                   search_queries=meta.get('search_queries', []))
+                   search_queries=meta.get('search_queries', []), repaired=bool(meta.get('repaired')))
     except Exception as error:  # noqa: BLE001 - recorded per row; three in a row stop the model
         row.update(error=type(error).__name__,
                    http_status=getattr(getattr(error, 'response', None), 'status_code', None)
@@ -118,7 +127,8 @@ def ask(context: RequestContext, case_id: UUID, scope: str, question: str) -> di
               'thoughts': sum(u.get('thoughtsTokenCount', 0) for u in usage)}
     row.update(seconds_total=round(time.perf_counter() - start, 2),
                seconds_model=round(sum(call['seconds'] for call in calls), 2),
-               model_calls=len(calls), tokens=tokens)
+               model_calls=len(calls), tokens=tokens,
+               raw_calls=[{'http': c['http'], 'finish_reason': c['finish_reason'], 'raw': c['raw']} for c in calls])
     return row
 
 
@@ -146,6 +156,7 @@ def summarize(rows: list[dict], model: str) -> dict:
     costs = {which: cost(model, total, which) for which in ('now', 'next')}
     return {
         'questions': len(mine), 'errors': len(mine) - len(done),
+        'repaired': sum(bool(row.get('repaired')) for row in mine),
         'public_positives': len(positives),
         'public_positives_answered': sum(row['status'] == 'answered' for row in positives),
         'public_positives_citing_expected_article': sum(row['cites_expected_article'] for row in positives),

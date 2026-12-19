@@ -274,7 +274,7 @@ def _gemini_json(instruction: str, prompt: str, schema: dict[str, Any], max_toke
     key = os.environ.get("GEMINI_API_KEY", "").strip()
     if not key:
         raise RuntimeError("Gemini generator is not configured")
-    model = (os.environ.get("NOMOS_LLM_MODEL", "").strip() or "gemini-4-hydrogen").removeprefix("models/")
+    model = (os.environ.get("NOMOS_LLM_MODEL", "").strip() or "gemini-4-helium").removeprefix("models/")
     if not re.fullmatch(r"[a-zA-Z0-9._-]+", model):
         raise RuntimeError("Invalid Gemini model name")
     # The user's choice wins over NOMOS_LLM_THINKING; Gemini 3 thinks at "high" when neither is set.
@@ -329,15 +329,17 @@ _CONTEXT_INSTRUCTION = (
     "Se a pergunta tratar do caso e houver documentos, organize a resposta nesta ordem: primeiro o que aconteceu, "
     "com nomes, valores e datas citando os documentos (doc-); depois o que a lei diz, citando a lei; por fim, uma "
     "análise que relacione fatos e lei, citando um documento e uma lei no mesmo parágrafo. "
-    "Escreva até seis parágrafos curtos, de até 600 caracteres, separados por linha em branco, cada um com um a quatro "
-    "marcadores [n]; parágrafo sem marcador é descartado. Em citacoes, n é o marcador, fonte é o id exato da fonte "
+    "Escreva até seis parágrafos curtos, de até 600 caracteres, separados por linha em branco (quebra de linha, "
+    "nunca só espaços), cada um com um a quatro marcadores [n]; parágrafo sem marcador é descartado. Cada n "
+    "identifica um único trecho: para citar dois trechos, use dois números. Em citacoes, n é o marcador, fonte é o id exato da fonte "
     "(doc-, lei-, cit- ou busca-) e trecho é uma cópia literal de 12 a 700 caracteres dessa fonte, sem reticências; "
     "prefira uma frase curta. Reescreva com suas palavras, sem inventar nomes, datas, números ou normas: todo número "
     "de um parágrafo (datas, valores, números de documentos) precisa estar em um trecho que ele cita, em algarismos "
     "ou por extenso; se o trecho escolhido não contém o número, cite o trecho que o contém ou deixe o número de fora. "
     "Diferencie o que os documentos afirmam do que é inferência; alegação não é fato comprovado, e não conclua que "
     "houve crime ou ilegalidade sem base. Se o contexto não sustentar uma resposta, devolva action answer com "
-    "resposta e citacoes vazias."
+    "resposta e citacoes vazias. Se o contexto trouxer revisao, sua resposta anterior foi descartada na conferência "
+    "pelos problemas listados: devolva a resposta inteira corrigida, seguindo estas regras."
 )
 _SEARCH_RULE = (
     " Se precisar de dispositivos da Constituição ou do ADCT que não estão no contexto, devolva action search, "
@@ -377,24 +379,33 @@ def hosted_answer(question: str, context: dict[str, Any], policy: EgressPolicy, 
 
 
 _MARKER = re.compile(r"\s*\[(\d+)\]")
+# Two or more spaces after a sentence (and its markers) end a paragraph: some models separate paragraphs that way.
+_SPACE_BREAK = re.compile(r"([.!?](?:[ \t]*\[\d+\])*)[ \t]{2,}")
+
+
+def paragraphs(text: str) -> list[str]:
+    return _SPACE_BREAK.sub("\\1\n", text).split("\n")
 
 
 def paragraph_claims(reply: dict[str, Any], sources: dict[str, Candidate]) -> list[dict[str, Any]]:
     """Each paragraph becomes a claim whose [n] markers are its references; kind follows the cited sources."""
     if reply.get("action") != "answer" or not isinstance(reply.get("resposta"), str):
         return []
-    cited: dict[int, dict[str, str]] = {}
+    # Some models reuse one n for several quotes: keep them all, in order.
+    cited: dict[int, list[dict[str, str]]] = {}
     for item in reply.get("citacoes") if isinstance(reply.get("citacoes"), list) else []:
         if (isinstance(item, dict) and type(item.get("n")) is int and isinstance(item.get("fonte"), str)
                 and isinstance(item.get("trecho"), str)):
-            cited.setdefault(item["n"], {"evidence_id": item["fonte"], "quote": item["trecho"].strip()})
+            reference = {"evidence_id": item["fonte"], "quote": item["trecho"].strip()}
+            if reference not in cited.setdefault(item["n"], []):
+                cited[item["n"]].append(reference)
     claims = []
-    for paragraph in reply["resposta"].splitlines():
+    for paragraph in paragraphs(reply["resposta"]):
         numbers = list(dict.fromkeys(int(number) for number in _MARKER.findall(paragraph)))
         statement = _MARKER.sub("", paragraph).strip()
         if not statement or not numbers or any(number not in cited for number in numbers):
             continue
-        references = [cited[number] for number in numbers]
+        references = [reference for number in numbers for reference in cited[number]]
         types = {sources[item["evidence_id"]].source_type for item in references if item["evidence_id"] in sources}
         kind = "analysis" if len(types) > 1 else "fact" if types == {"case_document"} else "law"
         claims.append({"kind": kind, "text": statement, "references": references})
@@ -416,8 +427,15 @@ def _literal_span(quote: str, source: str) -> str | None:
     return match.group(0) if match else None
 
 
-def verified_claims(raw: list[dict[str, Any]], evidence: list[Candidate]) -> list[dict[str, Any]]:
+def verified_claims(raw: list[dict[str, Any]], evidence: list[Candidate],
+                    problems: list[str] | None = None) -> list[dict[str, Any]]:
+    """Claims that pass every check; with problems, also why each paragraph was dropped (fed back to the model)."""
     by_id = {item.id: item for item in evidence}
+
+    def drop(statement: Any, reason: str) -> None:
+        if problems is not None:
+            problems.append(f"parágrafo \"{str(statement).strip()[:80]}…\": {reason}")
+
     accepted: list[dict[str, Any]] = []
     seen: set[tuple[str, tuple[str, ...]]] = set()
     for claim in raw:
@@ -443,9 +461,11 @@ def verified_claims(raw: list[dict[str, Any]], evidence: list[Candidate]) -> lis
         if kind not in {"fact", "law", "analysis"} or not isinstance(statement, str):
             continue
         statement = statement.strip()
-        if (not 20 <= len(statement) <= 650 or UNTRUSTED_INSTRUCTION.search(statement)
-                or _asserts_conclusive_guilt(statement)
-                or not isinstance(references, list) or not 1 <= len(references) <= 4):
+        if not 20 <= len(statement) <= 650 or not isinstance(references, list) or not 1 <= len(references) <= 4:
+            drop(statement, "precisa ter de 20 a 650 caracteres e de 1 a 4 trechos citados; divida em parágrafos")
+            continue
+        if UNTRUSTED_INSTRUCTION.search(statement) or _asserts_conclusive_guilt(statement):
+            drop(statement, "afirma algo que as fontes não sustentam")
             continue
         checked: list[dict[str, str]] = []
         types: set[str] = set()
@@ -465,12 +485,19 @@ def verified_claims(raw: list[dict[str, Any]], evidence: list[Candidate]) -> lis
                 checked.append({"evidence_id": evidence_id, "quote": quote})
             types.add(source.source_type)
         if not checked:
+            drop(statement, "algum trecho citado não é cópia literal da fonte indicada")
             continue
         if (kind == "fact" and "case_document" not in types
                 or kind == "law" and "legislation" not in types
                 or kind == "analysis" and not {"case_document", "legislation"} <= types):
+            drop(statement, "as fontes citadas não combinam com o tipo do parágrafo")
             continue
-        if _asserts_unproven_racial_event(statement, checked, by_id) or not _supported_numbers(statement, checked, by_id):
+        if _asserts_unproven_racial_event(statement, checked, by_id):
+            drop(statement, "afirma algo que as fontes não sustentam")
+            continue
+        if not _supported_numbers(statement, checked, by_id):
+            drop(statement, "tem número (data, valor, prazo) que não aparece em nenhum trecho citado por ele; "
+                            "cite o trecho que o contém ou tire o número")
             continue
         pair = (statement, tuple(item["evidence_id"] for item in checked))
         if pair not in seen:

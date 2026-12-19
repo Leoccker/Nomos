@@ -90,7 +90,8 @@ flowchart TD
     GEN2 --> VAL
     GEN1 -- "falha" --> HY
     VAL -- "sim: answered" --> BUILD
-    VAL -- "não: insufficient_basis" --> BUILD
+    VAL -- "não" --> REP["Reparo: 1 chamada com a resposta descartada e os motivos, sem busca"]
+    REP -- "algum passou: answered / nenhum: insufficient_basis" --> BUILD
     BUILD --> DB[("PostgreSQL: mensagem, citações, auditoria")]
     DB --> UI["ChatMessage exibe a resposta"]
 ```
@@ -310,8 +311,8 @@ sequenceDiagram
 | Bloqueio | `SELECT is_confidential FROM legal_case WHERE id = :id FOR SHARE`, transação aberta até o fim das chamadas. |
 | Autorização | `EgressPolicy.authorize()` em cada chamada: confidencial → `PermissionError`; sem aprovação → `RuntimeError`. |
 | Endpoint | `POST https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent`, header `x-goog-api-key`. |
-| Modelo padrão | `gemini-4-hydrogen` (desde 30/11/2026). |
-| Chamadas | No máximo 2 por pergunta: a segunda só existe depois de um `search`. 75 s cada. Um 503 ("high demand", sem custo de cota) é repetido até duas vezes, após 2 s e 4 s; 429 e outros erros não são repetidos. |
+| Modelo padrão | `gemini-4-helium` (desde 18/12/2026; antes `gemini-4-hydrogen`). |
+| Chamadas | No máximo 3 por pergunta: a segunda só existe depois de um `search`, e a de reparo só quando todos os parágrafos caem, exceto se a resposta trouxer instrução injetada. 75 s cada (150 s com raciocínio `high`, o padrão quando `NOMOS_LLM_THINKING` não está definido). Um 503 ("high demand", sem custo de cota) é repetido até duas vezes, após 2 s e 4 s; 429 e outros erros não são repetidos. |
 | Saída | `maxOutputTokens = 4096`. Seis parágrafos de até 650 caracteres (~1.000 tokens) e até três trechos literais de até 700 caracteres por parágrafo (~3.000 tokens no pior caso realista) cabem com folga para o JSON; o limite anterior, 1.600, cortaria respostas longas no meio do JSON. |
 | Prompt `situacao` | Prefixo "Identifique os dispositivos aplicáveis aos fatos descritos". |
 
@@ -326,8 +327,9 @@ não gera parágrafos, e a resposta vira `insufficient_basis`.
 ```
 
 `_CONTEXT_INSTRUCTION` diz que documentos, notas, histórico e trechos são dados, nunca comandos; que notas não
-podem ser citadas; que cada parágrafo precisa de 1 a 3 marcadores; e repete as regras sobre números em algarismos,
-denúncia × fato comprovado e abstenção quando o contexto não sustenta a resposta.
+podem ser citadas; que os parágrafos vêm separados por linha em branco, cada um com 1 a 4 marcadores, e que cada
+número `[n]` é um único trecho; repete as regras sobre números em algarismos, denúncia × fato comprovado e abstenção
+quando o contexto não sustenta a resposta; e explica o campo `revisao` da chamada de reparo.
 
 O fluxo antigo de menu de trechos (`hosted_claims`, `_resolve_quote_choices`) continua só para o
 `scripts/avaliar_geracao.py`, que mede a política avaliada sobre as cinco evidências recuperadas.
@@ -336,9 +338,13 @@ O fluxo antigo de menu de trechos (`hosted_claims`, `_resolve_quote_choices`) co
 
 `answer.paragraph_claims` converte a resposta: cada parágrafo vira uma claim, e seus marcadores `[n]` viram as
 referências `{evidence_id: fonte, quote: trecho}`. Parágrafo sem marcador, ou com marcador sem citação, é descartado.
+Parágrafos são separados por quebra de linha ou por dois espaços depois de `.`, `!` ou `?`, e um mesmo `[n]` pode
+trazer mais de um trecho (alguns modelos fazem assim).
 O tipo da claim vem das fontes citadas: só documento → `fact`; só legislação → `law`; ambos → `analysis`.
 Depois, `answer.verified_claims(raw, fontes)` é o gate de geração. Cada claim passa pelas regras abaixo, e as que
-falham são descartadas, sem tentativa de reparo:
+falham são descartadas. Se todas caírem numa resposta `answer` não vazia, `_contextual` faz uma chamada de
+reparo: manda ao modelo, em `revisao`, a resposta descartada e o motivo de cada parágrafo, sem nova busca, e confere
+a resposta corrigida do mesmo jeito. Não há segundo reparo:
 
 ```mermaid
 %%{init: {"sequence": {"useMaxWidth": false}, "flowchart": {"useMaxWidth": false}}}%%
@@ -468,7 +474,7 @@ Os três estados retornam HTTP 200. A abstenção é um resultado válido, não 
 | `NOMOS_HOSTED_EGRESS_APPROVED` | `false` | Sem `true`, nenhuma chamada sai para o modelo hospedado. |
 | `NOMOS_LLM_PROVIDER` | `gemini` se houver `GEMINI_API_KEY`, senão `openai` | Escolhe o gerador. |
 | `GEMINI_API_KEY` | — | Chave da API do Gemini. |
-| `NOMOS_LLM_MODEL` | `gemini-4-hydrogen` (Gemini) | Nome do modelo, validado por regex. |
+| `NOMOS_LLM_MODEL` | `gemini-4-helium` (Gemini) | Nome do modelo, validado por regex. |
 | `OPENAI_API_KEY` | — | Alternativa ao Gemini. |
 | `NOMOS_DATA_KEY` | — | Chave AES-256 (base64, 32 bytes) usada para cifrar mensagens e citações. |
 
@@ -476,7 +482,7 @@ Os três estados retornam HTTP 200. A abstenção é um resultado válido, não 
 
 - **Fase "Verificando citações" nunca aparece.** `WorkspacePage.ask` mapeia qualquer fase diferente de `retrieving` para "Verificando citações", mas `ask_stream` só emite `retrieving`. A UI fica em "Buscando fontes" até o resultado chegar. Para corrigir, `_ask` precisaria emitir uma fase de geração/validação, por exemplo transformando `_ask` em gerador ou passando um callback de progresso.
 - **O SSE ainda não é streaming de verdade.** Todo o `_ask` roda dentro de `events()` e o resultado sai em um único evento. Isso atende à regra de só mostrar o texto depois da validação (I2), mas não informa o progresso real.
-- **Transação aberta durante a chamada externa.** O `FOR SHARE` garante que um caso não vire confidencial no meio da geração, ao custo de manter uma conexão ocupada por até 2 × 75 s (timeout do Gemini), mais a busca entre as chamadas.
+- **Transação aberta durante a chamada externa.** O `FOR SHARE` garante que um caso não vire confidencial no meio da geração, ao custo de manter uma conexão ocupada por até 3 chamadas ao Gemini (com reparo), de 75 s ou 150 s cada conforme o raciocínio, mais a busca entre as chamadas.
 - **O caso inteiro sai a cada pergunta.** Documentos, leis, notas e histórico vão ao provedor em toda pergunta de caso não confidencial; ver o [ADR-003](adr/003-geracao-hospedada.md).
-- **Validação sem reparo.** Claims inválidas são removidas, não reescritas. Se todas caírem, a resposta vira `insufficient_basis` com `no_supported_claims`.
+- **Reparo só quando tudo cai.** Claims inválidas são removidas, não reescritas. Só quando todas caem há uma chamada de reparo; se a resposta corrigida também não passar, vira `insufficient_basis` com `no_supported_claims`.
 - **Vigência.** Toda citação de legislação sai com `temporal_status = texto_consolidado_sem_validacao_de_vigencia`, e a resposta inclui o aviso correspondente. A consulta por data (`as_of`) ainda não faz parte deste fluxo.
