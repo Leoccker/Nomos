@@ -193,11 +193,33 @@ class CaseContextChatTests(unittest.TestCase):
         unsupported = answer("A empresa Alfa Ltda. deve pagar 999 reais de multa [1].",
                              (1, self.doc, "notificou a empresa Alfa Ltda. para pagar a taxa de fiscalização"))
         with self.assertLogs(chat.logger, "WARNING") as logs:
-            result, _, _ = self.ask("resuma", unsupported)
+            result, generator, _ = self.ask("resuma", unsupported, unsupported)
         self.assertEqual(result["status"], "insufficient_basis")
+        self.assertEqual(generator.call_count, 2)
         [line] = logs.output
         self.assertIn("paragraphs=1 with_markers=1 verified=0", line)
+        self.assertIn("repaired=True", line)
         self.assertNotIn("Alfa", line)
+
+    def test_fully_dropped_answer_gets_one_repair_with_its_problems(self):
+        unsupported = answer("A empresa Alfa Ltda. deve pagar 999 reais de multa [1].",
+                             (1, self.doc, "notificou a empresa Alfa Ltda. para pagar a taxa de fiscalização"))
+        result, generator, retrieval = self.ask("resuma", unsupported, self.good)
+        self.assertEqual((result["status"], result["retrieval"]["repaired"]), ("answered", True))
+        self.assertEqual([claim["kind"] for claim in result["claims"]], ["fact", "law"])
+        self.assertEqual(generator.call_args_list[1].kwargs["allow_search"], False)
+        retrieval.assert_not_called()
+        review = self.sent(generator, 1)["revisao"]
+        self.assertEqual(review["resposta_descartada"], unsupported["resposta"])
+        [problem] = review["problemas"]
+        self.assertIn("número", problem)
+        # A search reply or an empty answer is not repaired, and neither is a partly accepted one.
+        for reply in ({"action": "answer", "resposta": "", "citacoes": []},
+                      answer(self.good["resposta"] + "\n\nTexto sem fonte.", *[
+                          (item["n"], item["fonte"], item["trecho"]) for item in self.good["citacoes"]])):
+            with self.subTest(reply=reply["resposta"][:20]):
+                result, generator, _ = self.ask("resuma", reply)
+                self.assertEqual((generator.call_count, result["retrieval"]["repaired"]), (1, False))
 
     def test_search_runs_model_queries_once_and_rejects_a_second_search(self):
         search = {"action": "search", "queries": ["legalidade tributária", "taxa municipal", "decreto", "extra"]}
@@ -217,8 +239,9 @@ class CaseContextChatTests(unittest.TestCase):
                               ("lei-150", "notificou a empresa Alfa Ltda."),
                               ("lei-150", "Tese: legalidade tributária.")):
             with self.subTest(source=source, quote=quote):
-                result, _, _ = self.ask("O que aconteceu?", answer("A autarquia notificou a empresa [1].",
-                                                                    (1, source, quote)))
+                dropped = answer("A autarquia notificou a empresa [1].", (1, source, quote))
+                result, generator, _ = self.ask("O que aconteceu?", dropped, dropped)
+                self.assertEqual(generator.call_count, 2)
                 self.assertEqual((result["status"], result["claims"], result["citations"]),
                                  ("insufficient_basis", [], []))
         result, _, _ = self.ask("O que aconteceu?", answer(

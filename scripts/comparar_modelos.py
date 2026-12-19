@@ -111,7 +111,7 @@ def ask(context: RequestContext, case_id: UUID, scope: str, question: str) -> di
             finally:
                 tx.rollback()  # nothing from the experiment is persisted
         row.update(status='answered' if claims else 'no_supported_claims', claims=claims, citations=citations,
-                   search_queries=meta.get('search_queries', []))
+                   search_queries=meta.get('search_queries', []), repaired=bool(meta.get('repaired')))
     except Exception as error:  # noqa: BLE001 - recorded per row; three in a row stop the model
         row.update(error=type(error).__name__,
                    http_status=getattr(getattr(error, 'response', None), 'status_code', None)
@@ -152,6 +152,7 @@ def summarize(rows: list[dict], model: str) -> dict:
     costs = {which: cost(model, total, which) for which in ('now', 'next')}
     return {
         'questions': len(mine), 'errors': len(mine) - len(done),
+        'repaired': sum(bool(row.get('repaired')) for row in mine),
         'public_positives': len(positives),
         'public_positives_answered': sum(row['status'] == 'answered' for row in positives),
         'public_positives_citing_expected_article': sum(row['cites_expected_article'] for row in positives),

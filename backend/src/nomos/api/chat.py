@@ -200,8 +200,18 @@ def _contextual(conn, context: RequestContext, case_id: UUID, scope: str, questi
         found = sorted(merged.values(), key=lambda item: -item.score)[:5]
         built.payload["resultados_busca"] = _excerpts("busca", found, built)
         reply = hosted_answer(question, built.payload, policy, allow_search=False, thinking=thinking)
+    problems: list[str] = []
     marked = paragraph_claims(reply, built.sources)
-    claims = verified_claims(marked, list(built.sources.values()))
+    claims = verified_claims(marked, list(built.sources.values()), problems)
+    repaired = False
+    if not claims and reply.get("action") == "answer" and str(reply.get("resposta") or "").strip():
+        # One repair call when every paragraph was dropped: the model sees its answer and why, never a new search.
+        built.payload["revisao"] = {"resposta_descartada": reply.get("resposta"), "citacoes": reply.get("citacoes"),
+                                    "problemas": problems[:6] or ["nenhum parágrafo tem marcador [n] de uma citação"]}
+        reply = hosted_answer(question, built.payload, policy, allow_search=False, thinking=thinking)
+        marked = paragraph_claims(reply, built.sources)
+        claims = verified_claims(marked, list(built.sources.values()))
+        repaired = True
     citations: dict[str, dict] = {}
     safe_claims = []
     for claim in claims:
@@ -220,15 +230,16 @@ def _contextual(conn, context: RequestContext, case_id: UUID, scope: str, questi
                                 "supports": supports})
     meta = {"counts": {"case_document": context_meta["document_count"],
                        "legislation": context_meta["law_count"] + len(found)},
-            "retrieval_policy": "case-context", "context": context_meta, "search_queries": queries}
+            "retrieval_policy": "case-context", "context": context_meta, "search_queries": queries,
+            "repaired": repaired}
     nearest_topics = [] if safe_claims else list(dict.fromkeys(item.label for item in found[:3]))
     if not safe_claims:
         # Counts only, never case text: shows which stage dropped every paragraph.
         paragraphs = [line for line in str(reply.get("resposta") or "").splitlines() if line.strip()]
         logger.warning("no supported claims: action=%s paragraphs=%d with_markers=%d verified=%d docs=%d laws=%d "
-                       "tokens=%s trimmed=%s", reply.get("action"), len(paragraphs), len(marked), len(claims),
-                       context_meta["document_count"], context_meta["law_count"],
-                       context_meta.get("estimated_tokens"), context_meta["trimmed"])
+                       "tokens=%s trimmed=%s repaired=%s", reply.get("action"), len(paragraphs), len(marked),
+                       len(claims), context_meta["document_count"], context_meta["law_count"],
+                       context_meta.get("estimated_tokens"), context_meta["trimmed"], repaired)
     return (safe_claims, list(citations.values()), meta, nearest_topics,
             "validated" if safe_claims else "no_supported_claims")
 

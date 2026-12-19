@@ -117,6 +117,42 @@ class AnswerGateTests(unittest.TestCase):
                             {"evidence_id": "chunk-1", "quote": "A dignidade da pessoa humana"}]}])
         self.assertEqual(paragraph_claims({**reply, "action": "search"}, sources), [])
 
+    def test_space_separated_paragraphs_and_repeated_markers_are_kept(self):
+        document = Candidate(id="doc-1", source_type="case_document", source_version_id="v1", content_sha256="",
+                             text="Prazo de 30 dias. Recebida em 11 de janeiro.", label="Notificação")
+        # Two spaces after a sentence end a paragraph; two quotes under the same [1] both count.
+        reply = {"action": "answer", "resposta": "O prazo é de 30 dias [1].  A notificação chegou em 11 de janeiro [2].",
+                 "citacoes": [{"n": 1, "fonte": "doc-1", "trecho": "Prazo de 30 dias."},
+                              {"n": 1, "fonte": "doc-1", "trecho": "Prazo de 30 dias."},
+                              {"n": 1, "fonte": "doc-1", "trecho": "Recebida em 11 de janeiro."},
+                              {"n": 2, "fonte": "doc-1", "trecho": "Recebida em 11 de janeiro."}]}
+        claims = paragraph_claims(reply, {"doc-1": document})
+        self.assertEqual([claim["text"] for claim in claims],
+                         ["O prazo é de 30 dias.", "A notificação chegou em 11 de janeiro."])
+        self.assertEqual([item["quote"] for item in claims[0]["references"]],
+                         ["Prazo de 30 dias.", "Recebida em 11 de janeiro."])
+        self.assertEqual(len(verified_claims(claims, [document])), 2)
+        # Two spaces inside a sentence do not split it.
+        self.assertEqual(len(paragraph_claims({**reply, "resposta": "O prazo  é de 30 dias [1]."}, {"doc-1": document})), 1)
+
+    def test_verified_claims_explains_each_dropped_paragraph(self):
+        document = Candidate(id="doc-1", source_type="case_document", source_version_id="v1", content_sha256="",
+                             text="Prazo de 30 dias contados do recebimento.", label="Notificação")
+        quote = [{"evidence_id": "doc-1", "quote": "Prazo de 30 dias contados"}]
+        raw = [{"kind": "fact", "text": "O prazo de 30 dias conta do recebimento.", "references": quote},
+               {"kind": "fact", "text": "A notificação foi emitida em 8 de janeiro.", "references": quote},
+               {"kind": "fact", "text": "O prazo é de trinta dias corridos.",
+                "references": [{"evidence_id": "doc-1", "quote": "prazo de trinta dias corridos"}]},
+               {"kind": "fact", "text": "x" * 700, "references": quote},
+               {"kind": "law", "text": "A lei fixa o prazo de 30 dias.", "references": quote}]
+        problems: list[str] = []
+        self.assertEqual([claim["text"] for claim in verified_claims(raw, [document], problems)],
+                         ["O prazo de 30 dias conta do recebimento."])
+        self.assertEqual(len(problems), 4)
+        for problem, reason in zip(problems, ("número", "cópia literal", "650 caracteres", "tipo do parágrafo")):
+            self.assertIn(reason, problem)
+        self.assertTrue(problems[1].startswith('parágrafo "O prazo é de trinta'))
+
     def test_gemini_retries_only_high_demand(self):
         ok = {"candidates": [{"content": {"parts": [{"text": json.dumps({"action": "answer", "resposta": "",
                                                                            "citacoes": [], "queries": []})}]}}]}
