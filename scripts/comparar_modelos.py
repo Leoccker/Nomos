@@ -31,6 +31,8 @@ ROOT = Path(__file__).resolve().parents[1]
 # Read from aistudio.google.com/docs/pricing on 2026-11-30; "next" is the announced price from "next_from".
 PRICES = {
     'gemini-4-hydrogen': {'now': (1.50, 7.50, 0.075), 'next': (1.50, 7.50, 0.075), 'next_from': None},
+    # Announced 2026-12-18; the implicit-caching price was not published, so cached input is priced as fresh input.
+    'gemini-4-helium': {'now': (1.50, 7.50, 1.50), 'next': (1.50, 7.50, 1.50), 'next_from': None},
     'gemini-4-argon': {'now': (2.00, 10.00, 0.10), 'next': (4.00, 20.00, 0.20), 'next_from': '2026-12-01'},
     'gemini-3.8-flash': {'now': (0.75, 3.75, 0.075), 'next': (1.50, 7.50, 0.15), 'next_from': '2027-01-01'},
     'gemini-3.5-flash-lite': {'now': (0.30, 2.50, 0.03), 'next': (0.30, 2.50, 0.03), 'next_from': None},

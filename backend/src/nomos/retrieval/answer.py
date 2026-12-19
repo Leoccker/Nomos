@@ -274,7 +274,7 @@ def _gemini_json(instruction: str, prompt: str, schema: dict[str, Any], max_toke
     key = os.environ.get("GEMINI_API_KEY", "").strip()
     if not key:
         raise RuntimeError("Gemini generator is not configured")
-    model = (os.environ.get("NOMOS_LLM_MODEL", "").strip() or "gemini-4-hydrogen").removeprefix("models/")
+    model = (os.environ.get("NOMOS_LLM_MODEL", "").strip() or "gemini-4-helium").removeprefix("models/")
     if not re.fullmatch(r"[a-zA-Z0-9._-]+", model):
         raise RuntimeError("Invalid Gemini model name")
     # The user's choice wins over NOMOS_LLM_THINKING; Gemini 3 thinks at "high" when neither is set.

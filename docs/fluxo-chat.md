@@ -311,8 +311,8 @@ sequenceDiagram
 | Bloqueio | `SELECT is_confidential FROM legal_case WHERE id = :id FOR SHARE`, transação aberta até o fim das chamadas. |
 | Autorização | `EgressPolicy.authorize()` em cada chamada: confidencial → `PermissionError`; sem aprovação → `RuntimeError`. |
 | Endpoint | `POST https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent`, header `x-goog-api-key`. |
-| Modelo padrão | `gemini-4-hydrogen` (desde 30/11/2026). |
-| Chamadas | No máximo 2 por pergunta: a segunda só existe depois de um `search`. 75 s cada. Um 503 ("high demand", sem custo de cota) é repetido até duas vezes, após 2 s e 4 s; 429 e outros erros não são repetidos. |
+| Modelo padrão | `gemini-4-helium` (desde 18/12/2026; antes `gemini-4-hydrogen`). |
+| Chamadas | No máximo 3 por pergunta: a segunda só existe depois de um `search`, e a de reparo só quando todos os parágrafos caem. 75 s cada. Um 503 ("high demand", sem custo de cota) é repetido até duas vezes, após 2 s e 4 s; 429 e outros erros não são repetidos. |
 | Saída | `maxOutputTokens = 4096`. Seis parágrafos de até 650 caracteres (~1.000 tokens) e até três trechos literais de até 700 caracteres por parágrafo (~3.000 tokens no pior caso realista) cabem com folga para o JSON; o limite anterior, 1.600, cortaria respostas longas no meio do JSON. |
 | Prompt `situacao` | Prefixo "Identifique os dispositivos aplicáveis aos fatos descritos". |
 
@@ -474,7 +474,7 @@ Os três estados retornam HTTP 200. A abstenção é um resultado válido, não 
 | `NOMOS_HOSTED_EGRESS_APPROVED` | `false` | Sem `true`, nenhuma chamada sai para o modelo hospedado. |
 | `NOMOS_LLM_PROVIDER` | `gemini` se houver `GEMINI_API_KEY`, senão `openai` | Escolhe o gerador. |
 | `GEMINI_API_KEY` | — | Chave da API do Gemini. |
-| `NOMOS_LLM_MODEL` | `gemini-4-hydrogen` (Gemini) | Nome do modelo, validado por regex. |
+| `NOMOS_LLM_MODEL` | `gemini-4-helium` (Gemini) | Nome do modelo, validado por regex. |
 | `OPENAI_API_KEY` | — | Alternativa ao Gemini. |
 | `NOMOS_DATA_KEY` | — | Chave AES-256 (base64, 32 bytes) usada para cifrar mensagens e citações. |
 
