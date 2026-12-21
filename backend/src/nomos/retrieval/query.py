@@ -17,9 +17,12 @@ def _terms(value: str) -> set[str]:
     return {term for term in re.findall(r"[\wÀ-ÿ]+", value.casefold()) if len(term) > 2 and term not in STOP}
 
 
+QUOTED_RE = re.compile(r'[“"]([^”"]{4,200})[”"]')
+
+
 def quoted_expressions(question: str) -> list[str]:
     """Expressions the user quoted; a provision containing one verbatim is direct evidence."""
-    return [value for value in (normalize(match) for match in re.findall(r'[“"]([^”"]{4,200})[”"]', question)) if value]
+    return [value for value in (normalize(match) for match in QUOTED_RE.findall(question)) if value]
 
 
 def contains_expression(text: str, expressions: list[str]) -> bool:
@@ -32,16 +35,30 @@ _QUALIFIERS = re.compile(r"(?: (?:d[aeo]s?|e|caput|incisos?|paragrafos?|unico|al
                          r"[ivxlc]+|\d+[ao]?|[a-z]))*")
 
 
+# "constituição em mora", "constituição de usufruto": the act of constituting, not the Constitution.
+_NOT_THE_LAW = re.compile(r" constituicao (?=em mora |d[aeo]s? (?!republica |brasil |1988 ))")
+
+
+def _law_mentions(text: str) -> list[tuple[int, str]]:
+    """Position and key of each law named in a passage, in order."""
+    text = _NOT_THE_LAW.sub(lambda match: " " * len(match[0]), f" {normalize(text)} ")
+    return sorted((match.start(), key) for key, norm in norms().items() for alias in norm.aliases
+                  for match in re.finditer(f"(?= {re.escape(normalize(alias))} )", text))
+
+
+def named_laws(query: str) -> set[str]:
+    keys = {key for _, key in _law_mentions(query)}
+    return keys | {"adct"} if "cf" in keys else keys  # the ADCT is part of the Constitution
+
+
 def article_reference(query: str) -> tuple[str, str | None] | None:
-    match = re.search(r"\bart(?:igo)?\.?\s*(\d{1,3}(?:\.\d{3})*(?:-[a-z])?)(?:º|°)?(?![\w.-])", query.casefold())
+    match = re.search(r"\bart(?:igo)?\.?\s*(\d{1,4}(?:\.\d{3})*(?:-[a-z]){0,2})(?:º|°)?(?![\w.-])", query.casefold())
     if match is None:
         return None
     ref = match.group(1).replace(".", "").upper()
     lowered = query.casefold()
-    before, after = (f" {normalize(part)} " for part in (lowered[:match.start()], lowered[match.end():]))
-    aliases = [(f" {normalize(alias)} ", key) for key, norm in norms().items() for alias in norm.aliases]
-    named_after = sorted((after.find(alias), key) for alias, key in aliases if alias in after)
-    named_before = sorted((before.rfind(alias), key) for alias, key in aliases if alias in before)
+    after = f" {normalize(lowered[match.end():])} "
+    named_after, named_before = _law_mentions(after), _law_mentions(lowered[:match.start()])
     # "Na Constituição, art. 5 do ADCT" is ADCT; "No CDC, art. 57 prevalece sobre a CF?" is CDC.
     if named_after and (not named_before or _QUALIFIERS.fullmatch(after[:named_after[0][0]])):
         return ref, named_after[0][1]

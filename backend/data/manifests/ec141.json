@@ -1,0 +1,41 @@
+{
+  "source_url": "https://www.planalto.gov.br/ccivil_03/constituicao/emendas/emc/emc141.htm",
+  "encoding": "cp1252",
+  "required_text": [
+    "EMENDA CONSTITUCIONAL",
+    "Art. 10."
+  ],
+  "parser_version": "ec-p-1",
+  "norms": {
+    "ec141": {
+      "norm_urn": "urn:lex:br:federal:emenda.constitucional:2026-10-16;141",
+      "name": "Emenda Constitucional nº 141, de 16 de outubro de 2026 (duração do trabalho)",
+      "label": "EC 141/2026",
+      "title": "EC 141/2026 (jornada)",
+      "aliases": [
+        "ec 141",
+        "ec 141/2026",
+        "emenda constitucional 141",
+        "emenda constitucional nº 141",
+        "emenda 141"
+      ],
+      "transition": {
+        "norm": "cf",
+        "article_ref": "7",
+        "rule": "6",
+        "until": "2027-12-16"
+      },
+      "base_article_range": [
+        1,
+        10
+      ],
+      "suffixed_articles": [],
+      "revoked_articles": [],
+      "expected_article_count": 10
+    }
+  },
+  "source_file": "ec141-4a56dcb5579aaa33407cafe0d47feedea5aa92122415f54c6bf7ebfb2bd8402b.htm",
+  "source_sha256": "4a56dcb5579aaa33407cafe0d47feedea5aa92122415f54c6bf7ebfb2bd8402b",
+  "retrieved_on": "2026-12-21",
+  "etag": "\"7967-662c2546281ab\""
+}

@@ -2,14 +2,28 @@
 
 from hashlib import sha256
 import os
+import time
 from uuid import NAMESPACE_URL, uuid4, uuid5
 
+import httpx
 from sqlalchemy import create_engine, text
 
-from nomos.ingestion.norms import norm_of, urns
+from nomos.ingestion.norms import article_label, norm_of, urns
 from nomos.retrieval.chunking import CHUNKER_VERSION, split_text
-from nomos.retrieval.embedding_client import DIMENSION, embed
+from nomos.retrieval.embedding_client import DIMENSION, Embeddings, embed
 from nomos.retrieval.hybrid import _vector
+
+
+def _embed_patiently(batch: list[str]) -> Embeddings:
+    """A first import sends thousands of chunks: wait out the per-minute quota instead of discarding the work done."""
+    for _ in range(5):
+        try:
+            return embed(batch)
+        except httpx.HTTPStatusError as error:
+            if error.response.status_code != 429:
+                raise
+            time.sleep(60)
+    return embed(batch)
 
 
 def embed_missing(texts: dict[str, str], known: dict[str, str], identity: tuple[str, str]) -> dict[str, str]:
@@ -18,7 +32,7 @@ def embed_missing(texts: dict[str, str], known: dict[str, str], identity: tuple[
     missing = [digest for digest in texts if digest not in known]
     for start in range(0, len(missing), 16):
         batch = missing[start:start + 16]
-        encoded = embed([texts[digest] for digest in batch])
+        encoded = _embed_patiently([texts[digest] for digest in batch])
         if (encoded.model, encoded.revision) != identity:
             raise ValueError("Embedding identity changed during indexing")
         vectors.update(zip(batch, map(_vector, encoded.vectors), strict=True))
@@ -39,7 +53,7 @@ def build_index(conn) -> str:
     identity = sha256(repr(sources).encode()).hexdigest()
     chunks = []
     for row in rows:
-        header = f"{norm_of(row.urn).label}, Art. {row.article_ref} — {row.heading_path}"
+        header = f"{article_label(norm_of(row.urn), row.article_ref)} — {row.heading_path}"
         for number, value in enumerate(split_text(row.text, header), 1):
             chunks.append((row.version_id, number, value))
     if not chunks:

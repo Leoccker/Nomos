@@ -44,6 +44,11 @@ test('the longest alias wins and only whole words count', () => {
   assert.equal(parseLawQuery('cfem').norm, null)
 })
 
+test('double suffix, as in CP art. 359-M-A', () => {
+  assert.equal(parseLawQuery('art. 359-M-A').ref, '359-M-A')
+  assert.equal(parseLawQuery('359-m, i').ref, '359-M')
+})
+
 test('without a norms list the reference still works', () => {
   assert.deepEqual(parse('art. 5º', []), { ref: '5', norm: null })
 })

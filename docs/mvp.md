@@ -6,7 +6,7 @@
 
 Uma pessoa autorizada consegue entrar, criar um caso, consultar a Constituição e o ADCT, enviar ao menos um documento PDF/DOCX/TXT, fazer uma pergunta e conferir uma resposta com cada afirmação jurídica ligada à versão e ao trecho da fonte. Se faltar base, o sistema se abstém. Em caso confidencial, mostra apenas evidências locais, sem chamar um gerador externo. Um segundo caso do mesmo usuário não contamina busca, conversa ou documentos do primeiro.
 
-O corpus público do MVP completo contém **somente a Constituição Federal de 1988 e o ADCT**. O CDC permanece no repositório como protótipo inicial, mas não entra na importação padrão nem nas buscas do MVP. As demais leis e a jurisprudência curada continuam no planejamento do projeto completo.
+O corpus público do MVP completo contém **somente a Constituição Federal de 1988 e o ADCT**. O CDC permanece no repositório como protótipo inicial, mas não entra na importação padrão nem nas buscas do MVP. As demais leis entraram depois do MVP (ver o [plano do corpus](superpowers/plans/2026-12-21-corpus-outras-legislacoes.md)); a jurisprudência curada continua no planejamento do projeto completo.
 
 Ficam para depois do MVP: geração de contestação cível, exportações PDF/DOCX e ABNT, anotações e grifos, linha do tempo, tags, consulta histórica por data e envio de nova versão de documento pela interface (a API já o oferece). Permanecem nos requisitos do projeto; a ausência deles no MVP não os cancela. RF16 e RF19 seguem fora do escopo.
 

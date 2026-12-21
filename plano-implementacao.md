@@ -2,10 +2,9 @@
 
 ## Context
 
-O MVP do Nomos está implementado sobre a CF/1988 e o ADCT. Ele tem contas, casos isolados, documentos com OCR e versões, recuperação híbrida com pgvector, chat com respostas fundamentadas, modo confidencial, auditoria e interface React. Os requisitos estão em `../requisitos.md` (22 RFs ativos, 9 RNFs e 3 RNs). O recorte e os portões do MVP estão em [`docs/mvp.md`](docs/mvp.md), e a evidência por requisito está na [matriz de aceite](matriz-aceite.md). O CDC continua no repositório como protótipo de parser e fica fora da importação padrão.
+O MVP do Nomos está implementado sobre a CF/1988 e o ADCT. Ele tem contas, casos isolados, documentos com OCR e versões, recuperação híbrida com pgvector, chat com respostas fundamentadas, modo confidencial, auditoria e interface React. Os requisitos estão em `../requisitos.md` (22 RFs ativos, 9 RNFs e 3 RNs). O recorte e os portões do MVP estão em [`docs/mvp.md`](docs/mvp.md), e a evidência por requisito está na [matriz de aceite](matriz-aceite.md). Depois do MVP, o corpus recebeu CC, CDC, CLT, CP, CPC e a EC 141/2026.
 
 Este plano descreve o projeto completo. Cada seção separa o que já existe no código do que continua planejado; tudo o que não aparece como implementado continua no escopo. Ainda não foram iniciados:
-- as demais normas (CC, CDC, CLT, CP e CPC);
 - a jurisprudência;
 - os RFs adiados: RF10, a parte histórica do RF14, RF15, RF17, RF18, RF20, RF21 e RF22.
 
@@ -13,7 +12,7 @@ Este plano descreve o projeto completo. Cada seção separa o que já existe no 
 
 | Área | Implementado | Pendente |
 |---|---|---|
-| Corpus | CF, ADCT e CDC a partir de snapshots fixados, com SHA-256 e manifesto por lei, atualizados sozinhos; navegação, busca FTS, versão e origem | CC, CLT, CP e CPC; jurisprudência; redação histórica, `legal_status`, `valid_from/valid_to` e `as_of` |
+| Corpus | CF, ADCT, CC, CDC, CLT, CP, CPC e EC 141 a partir de snapshots fixados, com SHA-256 e manifesto por lei, atualizados sozinhos; navegação, busca FTS, versão e origem | Jurisprudência; redação histórica, `legal_status`, `valid_from/valid_to` e `as_of` |
 | Contas e casos | Login, logout e recuperação de acesso operada pelo administrador. Casos com dono único, número sequencial e perfil (cliente, parte contrária, área, processo, observações). Leis aplicáveis por caso, com nota e trecho. RLS por usuário e caso, auditoria, exclusão com ledger reaplicado após restauração | Tags (RF21), linha do tempo (RF22). O compartilhamento entre usuários foi retirado em 17/10/2026 |
 | Documentos | PDF/DOCX/TXT, OCR local, estados e qualidade por página, versões; restauração e retentativa pela API; originais e texto cifrados com AES-GCM | Envio de nova versão, restauração e retentativa pela interface; anotações (RF20) |
 | Recuperação e resposta | Busca híbrida FTS + `gemini-embedding-2` com RRF. Geração com `gemini-4-helium` em casos normais, usando o contexto completo do caso. Validação literal de cada trecho citado; estados `answered/evidence_only/insufficient_basis`; feedback | Recalibrar o portão com o modelo atual; SSE com fases reais; jurisprudência como fonte; reparo de respostas parcialmente aceitas; teto de tamanho do contexto |
@@ -72,7 +71,7 @@ As fontes foram sondadas de fato. Isso resolve a maior incerteza do plano anteri
 ### As quatro armadilhas de parser (todas verificadas)
 
 1. **CC usa separador de milhar: `Art. 1.338`.** Um `Art\.\s*(\d+)` ingênuo captura `1` e **perde ~1000 dos 2046 artigos em silêncio**. O CC é a única norma com artigo de 4 dígitos, então o bug é invisível nas outras quatro. Use `Art\.\s*(\d{1,3}(?:\.\d{3})*)`.
-2. **CLT usa `Art. 1º - Esta lei...`** — hífen separando número e texto. Uma regra de sufixo `-[A-Z]` lê isso como artigo "1-E". Sufixos reais são colados (`Art. 922-O`). Desambiguar por espaço em branco.
+2. **CLT usa `Art. 1º - Esta lei...`** — hífen separando número e texto. Uma regra de sufixo `-[A-Z]` lê isso como artigo "1-E". Sufixos reais são colados (`Art. 11-A`); "Art. 922 - O disposto" é o art. 922. Desambiguar por espaço em branco.
 3. **CP não tem Seção alguma, e usa *nomen juris* em parágrafo solto.** Um `<p>` com `Feminicídio (Incluído pela Lei nº 14.994, de 2024)` precede o `Art. 121-A`; **o texto do artigo nunca contém a palavra**. Quem perguntar "pena para feminicídio" não recupera nada se a rubrica não entrar no chunk. Esse caso isolado justifica chunking estrutural para a banca melhor que qualquer argumento abstrato.
 4. **A numeração do ADCT colide com a da CF.** O ADCT precisa ser **nó de norma separado**, senão ADCT Art. 5 sobrescreve CF Art. 5.
 
@@ -141,7 +140,7 @@ Postgres 16 + pgvector, SQLAlchemy 2.0, Alembic.
 → `ingestion_job` guarda `case_id`, `document_version_id`, chave de idempotência, tentativas, lease e motivo de falha. O worker revalida o caso antes de publicar chunks; exclusão cancela jobs e um job atrasado não ressuscita dados.
 → **Implementado:** `document`, `document_version`, `document_page` (qualidade por página) e `ingestion_job`, com os estados e métodos acima; originais e texto extraído são cifrados com AES-GCM. `annotation` (RF20) continua planejada.
 
-**Corpus fixo (RN02 — sem `case_id` em lugar nenhum).** Implementado para CF, ADCT e CDC: `norm`, `norm_snapshot`, `provision` e `provision_version`, com URN, hash e `source_status` (`texto_consolidado|revogado`). Esse campo descreve o HTML coletado e não equivale a `legal_status`. As colunas de vigência, a redação histórica e `jurisprudence_*` abaixo continuam planejadas.
+**Corpus fixo (RN02 — sem `case_id` em lugar nenhum).** Implementado para todas as normas: `norm`, `norm_snapshot`, `provision` e `provision_version`, com URN, hash e `source_status` (`texto_consolidado|revogado`). Esse campo descreve o HTML coletado e não equivale a `legal_status`. As colunas de vigência, a redação histórica e `jurisprudence_*` abaixo continuam planejadas.
 - `norm` — urn, `source_sha256`, `parser_version`.
 - `provision` — **`urn` único** (`...!art5_inc22`), `parent_id` auto-FK (**a árvore navegável do RF12**), `level`, `number`, **`rubrica`** (obrigatória para o CP), `path` materializado. Só identidade, sem texto.
 - `provision_version` — `text`, **`is_latest_version`**, `legal_status` (`vigente|revogado|sem_vigencia`), `valid_from`, `valid_to`, `fonte_alteracao` e `content_sha256`. **O RF14 mora aqui**; versão mais recente armazenada, eficácia temporal e situação jurídica são dimensões separadas.
@@ -208,7 +207,7 @@ class GroundedAnswer(BaseModel):
 
 ## Pipeline de ingestão
 
-**Implementado para CF, ADCT e CDC:** `ingest` valida o snapshot fixado em `backend/data/raw/` (SHA-256 e manifesto) e publica todas as leis numa transação, excluindo o texto riscado do consolidado. `index-public` gera trechos e vetores e troca o índice numa única transação. O serviço `atualizador` baixa e publica as mudanças. A extração de vigência e os parsers das outras normas continuam planejados, conforme abaixo.
+**Implementado para todas as normas, com um parser só:** `ingest` valida o snapshot fixado em `backend/data/raw/` (SHA-256 e manifesto) e publica todas as leis numa transação, excluindo o texto riscado do consolidado. `index-public` gera trechos e vetores e troca o índice numa única transação. O serviço `atualizador` baixa e publica as mudanças. A extração de vigência continua planejada, conforme abaixo.
 
 Seis estágios idempotentes e retomáveis, orquestrados pelos comandos `fetch|parse|index|verify`:
 
@@ -351,8 +350,8 @@ Um só `useBreakpoint()` para as ramificações estruturais; container queries n
 |---|---|---|---|
 | **0** ~1–1,5 semana-pessoa | Scaffold; **container 3.12**; compose; Alembic; ports/adaptadores falsos; política de chaves, backup, retenção e exclusão; wireframes responsivos, `tokens.css` com contraste, catálogo de estados; remover RF16; CI incl. `axe-core` | — | Feita, exceto catálogo de estados, `docs/responsive/`, `axe-core` na CI e política de chaves/backup de implantação |
 | **1** ~2–2,5 | RF09, RF04, RF21, `case_member`; RLS/papel runtime; cripto, auditoria e exclusão; upload e RF23 com jobs idempotentes, estados, OCR e publicação atômica de versão; leitor básico | 0 | Feita, exceto RF21 (tags) e versões de documento na interface; compartilhamento retirado (dono único) |
-| **2** ~3,5–4,5 | Ingestão das 6 normas (CDC→CF→CP→CLT→CC→CPC), manifestos, vigência, chunking versionado, jurisprudência curada; aceite de parser e corpus; construção de `golden_qa` e divisão congelada | 0 | Só CF/ADCT (+ protótipo CDC). Pendentes: CP, CLT, CC, CPC, vigência, jurisprudência e dataset congelado |
-| **3** ~1,5–2 | `/corpus/*` incl. `/context`; LawTree/Reader/VigenciaBadge; busca FTS nas 3 fontes, filtros de escopo/vigência antes do ranking e consulta lexical navegável | 1,2 | Feita para CF/ADCT e documentos; pendentes jurisprudência, vigência e `/context` |
+| **2** ~3,5–4,5 | Ingestão das 6 normas (CDC→CF→CP→CLT→CC→CPC), manifestos, vigência, chunking versionado, jurisprudência curada; aceite de parser e corpus; construção de `golden_qa` e divisão congelada | 0 | Normas feitas. Pendentes: vigência, jurisprudência e dataset congelado |
+| **3** ~1,5–2 | `/corpus/*` incl. `/context`; LawTree/Reader/VigenciaBadge; busca FTS nas 3 fontes, filtros de escopo/vigência antes do ranking e consulta lexical navegável | 1,2 | Feita para as normas e os documentos; pendentes jurisprudência, vigência e `/context` |
 | **4b** ~1–1,5 | Medir pgvector, embeddings e geração com índice e dados reais; testar Qdrant apenas se pgvector apresentar problema mensurável; escolher configurações no desenvolvimento, calibrar limiares só na calibração; publicar ADR-002/003 e revisar ADR-001 se necessário | 2,3 | ADRs publicados e modelos escolhidos com amostra exploratória; recalibração e medição de latência/custo com Gemini pendentes |
 | **4** ~2,5–3,5 | Retrieval híbrido + RRF, claims↔evidências, grounding, abstenção, política de egresso, `evidence_only`, QA/enquadramento, SSE bufferizado, RF13/preview e RF24; testes de prompt injection | 3,4b | Feita, exceto SSE com fases e prévia de citação; reparo só quando todas as claims caem |
 | **5** ~1,5–2 | RF17 contestação cível em rota própria; RF20 anotações por versão; leitor documental completo; pendências I12 | 1,4 | Não iniciada (RF17 depende do CPC) |
@@ -371,7 +370,7 @@ As fases não foram cumpridas em ordem: o MVP percorreu 0, 1, parte de 2/3, 4b, 
 ## Verificação
 
 **Estado dos ensaios em 30/11/2026:**
-- **A:** feito para CF, ADCT e CDC, com manifesto e testes unitários. Pendente para as demais normas.
+- **A:** feito para todas as normas, com manifesto e testes unitários.
 - **B:** só amostras exploratórias (6 + 6 do E5 e 18 perguntas comparativas); o conjunto de 150 perguntas aguarda revisão.
 - **C:** a validação literal impede ID fabricado e trecho alterado; a revisão humana de claims não sustentadas está pendente.
 - **D:** limiar calibrado com 6 exemplos do E5; recalibração pendente.
@@ -391,7 +390,7 @@ As fases não foram cumpridas em ordem: o MVP percorreu 0, 1, parte de 2/3, 4b, 
 | CDC | manifesto contém Art. 119 e zero IDs duplicados |
 | CF | manifesto separa CF e ADCT; ≥200 versões históricas extraídas |
 | CP | manifesto contém Art. 121-A; **≥90% da Parte Especial com `rubrica` não-nula** |
-| CLT | `Art. 1º` lido como 1 (**não** "1-E"); `Art. 922-O` existe no manifesto |
+| CLT | `Art. 1º` lido como 1 (**não** "1-E"); `Art. 922 - O disposto` lido como 922 (**não** "922-O") |
 | CC | manifesto contém toda a faixa de milhar, inclusive Art. 1.338 e Art. 2.046 |
 | CPC | manifesto contém Art. 1.072 e todos os artigos sufixados do snapshot |
 

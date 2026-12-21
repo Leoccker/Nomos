@@ -208,7 +208,7 @@ sequenceDiagram
 5. a resposta mostra "Caso grande: foram enviadas X de Y páginas…", e `retrieval.context` registra `trimmed`,
    `pages_sent`, `pages_total` e `estimated_tokens`.
 
-A rodada de busca na legislação soma até cinco trechos curtos por cima do orçamento. Perguntas que dependem do caso
+A rodada de busca na legislação soma até dez trechos curtos por cima do orçamento. Perguntas que dependem do caso
 inteiro ("resuma o caso") veem só parte dele num caso grande; resumos por documento ficam para quando fizer falta.
 
 **Casos confidenciais** nunca chegam aqui: o contexto não é montado e nada do histórico é lido para envio.
@@ -264,7 +264,7 @@ sequenceDiagram
 | Vetores pendentes | Caso | `private_chunk` da versão atual sem `private_vector` para o modelo | 128 por rodada, 16 por chamada a `/embed` |
 | Artigo exato | Legislação | `p.article_ref = ref` (e a norma, se citada), +1,0 no score | 8 |
 | FTS conjuntiva | Ambas | `websearch_to_tsquery('portuguese', termos)`, ordenada por `ts_rank_cd` | 30 |
-| FTS disjuntiva | Ambas | Termos unidos por `OR`, ordenada por `ts_rank_cd` | 30 |
+| FTS disjuntiva | Ambas | Termos unidos por `OR`, ordenada por `ts_rank` na legislação e `ts_rank_cd` nos documentos | 30 |
 | Densa | Ambas | `embedding <=> vetor` (768 dimensões) | 30 |
 | Resultado | Ambas | RRF com `k = 60`, ordenado por `(-score, id)` | `limit` (padrão 8) |
 
@@ -274,10 +274,12 @@ Detalhes de cada etapa:
 
 - **Isolamento**: o filtro por caso acontece no SQL (`pc.case_id = :case`) e no RLS (`nomos.case_id`), antes de qualquer ranqueamento. Só a versão atual de cada documento entra (`d.current_version_id = pc.version_id`), e só se o processamento terminou em `ready` ou `partial`.
 - **Três listas por fonte**: FTS conjuntiva (precisão), FTS disjuntiva (revocação) e vizinhos densos por distância de cosseno (`<=>`). A fusão por RRF com `k = 60` dispensa normalizar escalas de score diferentes.
-- **Referência explícita a artigo**: `article_reference` reconhece "art. 5º", "artigo 37", "art. 121-A" e a norma ("ADCT", "CF/88"). O artigo exato recebe bônus de 1,0, que fica acima de qualquer soma de RRF.
+- **Referência explícita a artigo**: `article_reference` reconhece "art. 5º", "artigo 37", "art. 121-A" e a norma pelos apelidos do manifesto ("ADCT", "CF/88", "Código Civil"). O artigo exato recebe bônus de 1,0, que fica acima de qualquer soma de RRF.
 - **Cobertura** (`query.coverage`): fração dos termos da pergunta que aparecem nos 3 primeiros candidatos. Se a pergunta cita um artigo e ele não está entre os 3 primeiros, a cobertura é 0. Isso impede que outro artigo responda no lugar.
 - **Gate de cobertura, só no caminho local**: `supported = bool(found) and coverage >= NOMOS_COVERAGE_THRESHOLD` (padrão 0,60). Se `supported`, as citações são `found[:5]`. Senão, não há citações, e `nearest_topics` recebe os rótulos dos 3 primeiros candidatos. No caminho com contexto o gate não bloqueia: quem decide se há base é o modelo, e a validação literal decide o que sobrevive.
-- **Busca pedida pelo modelo**: cada consulta roda `retrieve(consulta, scope="public")`; os resultados são deduplicados pelo id do chunk (fica o maior score) e os 5 melhores entram no contexto como `busca-1` … `busca-5`.
+- **Busca pedida pelo modelo**: cada consulta roda `retrieve(consulta, scope="public")`; os resultados são deduplicados pelo id do chunk (fica o maior score) e os 10 melhores entram no contexto como `busca-1` … `busca-10`.
+- **Lei citada na pergunta** (`named_laws`): se a pergunta nomeia uma ou mais leis, as listas só trazem trechos delas; citar a Constituição inclui o ADCT. Um trecho entre aspas é buscado como frase.
+- **Regra de transição** (`transition_rules`): se um artigo do contexto ainda se aplica por etapas (art. 7º da CF, pela EC 141/2026), a regra entra como `transicao-1`, com a data de hoje, e pode ser citada.
 
 ## 7. Detalhe: geração com o Gemini
 
@@ -298,7 +300,7 @@ sequenceDiagram
         loop até 3 consultas
             R->>HY: retrieve na legislação
         end
-        R->>R: deduplica, 5 melhores trechos
+        R->>R: deduplica, 10 melhores trechos
         R->>AN: hosted_answer, só answer
         AN->>GM: contexto + resultados_busca
         GM-->>AN: answer

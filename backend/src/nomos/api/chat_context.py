@@ -10,7 +10,7 @@ from uuid import UUID
 from sqlalchemy import text
 
 from nomos.api.laws import _note_context
-from nomos.ingestion.norms import norm_of
+from nomos.ingestion.norms import article_label, norm_of
 from nomos.retrieval.models import Candidate, without_context_header
 from nomos.security.crypto import decrypt
 
@@ -86,7 +86,7 @@ def load_laws(conn, case_id: UUID) -> list[tuple[Candidate, bool, str]]:
     laws = []
     for row in rows:
         norm = norm_of(row.norm_urn)
-        label = f"{norm.label}, Art. {row.article_ref}"
+        label = article_label(norm, row.article_ref)
         note = (decrypt(row.note_ciphertext, _note_context(case_id, row.provision_id)).decode()
                 if row.note_ciphertext else "")
         laws.append((Candidate(id=f"lei-{row.provision_id}", source_type="legislation",

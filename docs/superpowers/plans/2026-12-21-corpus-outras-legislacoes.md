@@ -1,6 +1,6 @@
 # Outras legislações no corpus, com atualização automática — plano
 
-**Estado:** etapas 1, 2 e 3 implementadas em 21/12/2026. Faltam a 4 e a 5.
+**Estado:** as cinco etapas foram implementadas em 21/12/2026. Falta medir a busca com o modelo de embeddings real.
 
 **Objetivo:** incluir CDC, CP, CPC, CC e CLT, de modo que adicionar uma lei seja criar um arquivo e que todas se atualizem sozinhas.
 
@@ -100,27 +100,51 @@ O manifesto passa a ser gerado pelo parser, então deixa de ser uma conferência
 
 **Aceite (conferido com gerador simulado e embeddings de teste):** pergunta sobre o art. 57 do CDC cita "CDC, Art. 57"; os testes de CF e ADCT continuam passando. A qualidade da busca com o modelo real fica para a etapa 5.
 
-### 4. As quatro leis restantes
+### 4. As quatro leis restantes (implementada em 21/12/2026)
 
-Ordem: **CP, CPC, CC, CLT**, cada uma com seu manifesto e seu teste.
+| Norma | Artigos | Revogados |
+|---|---|---|
+| CP | 434 | 27 |
+| CPC | 1.074 | 1 |
+| CC | 2.092 | 75 |
+| CLT | 1.027 | 182 |
 
-- Tratar milhar, sufixos, erros de digitação e faixas, além de PARTE e LIVRO na hierarquia.
-- Rubricas: "Feminicídio" vem no parágrafo anterior ao art. 121-A e hoje cai no fim do art. 121.
-- Revogação: marcar como `revogado` o artigo cujo texto é só "(Revogado...)". Sem isso, cerca de 250 artigos entrariam na busca como texto vigente.
-- Conferir o índice lateral com os 2.082 artigos do CC, que hoje são carregados de uma vez.
+- Com a EC 141, o corpus tem 5.201 artigos e o índice, 5.790 trechos. Num banco vazio, com embeddings de teste, importar e indexar levou 36 s.
+- Nenhum número de artigo falta em nenhuma lei. O texto da CF, do ADCT e do CDC não mudou; só ganharam o nome dos títulos no caminho, o que gera os embeddings deles de novo uma vez.
+- O texto foi comparado com o normas.leg.br e com a compilação da Câmara. As diferenças lidas eram redação mais nova no Planalto, trecho riscado por inconstitucionalidade ou atraso da outra fonte. **Não foi uma revisão artigo por artigo.**
+- Omissões da página do Planalto, que o Nomos herda: CLT, art. 467, parágrafo único (MP 2.180-35) e um trecho do art. 540; CF, art. 195, §§ 17 e 18. O art. 171-A do CP não tem rubrica lá.
+- O índice lateral carrega os 2.092 artigos do CC de uma vez (656 KB, menos de 0,1 s local), agrupa por livro, título e capítulo e rola até o artigo aberto.
+- A primeira indexação com o Gemini envia milhares de trechos. Se a cota por minuto acabar, o `atualizador` espera um minuto e continua, até cinco vezes por lote.
 
-**Aceite:** os casos do [plano geral](../../../plano-implementacao.md) (CC 1.338 e 2.046, CLT 922-O, CP 121-A com rubrica) e "pena para feminicídio" recuperando o 121-A.
+### 5. Avaliação e aviso automático (implementada em 21/12/2026; falta medir com o modelo real)
 
-### 5. Avaliação e aviso automático
+- **Aviso:** quando uma lei não puder ser conferida ou publicada, a tela dela mostra desde quando o texto pode estar desatualizado (`norm.unchecked_since`, migração `0015`). Some na primeira conferência que der certo.
+- **Perguntas novas:** `backend/data/eval/retrieval_codes.json` tem 10 por lei (CDC, CP, CPC, CC e CLT) e 10 negativas para calibrar. São rascunhos, sem revisão jurídica. As âncoras são conferidas a cada atualização.
+- **Mais leis competem pelas mesmas vagas.** Medição só da parte textual, sem os vetores, sobre as 86 perguntas de CF/ADCT com gabarito:
 
-- Repetir a avaliação atual da CF com o corpus ampliado. Mais leis competem pelas mesmas cinco evidências, e o limiar do portão foi calibrado só com CF/ADCT.
-- Escrever perguntas para cada lei nova.
-- Aviso visível quando o `atualizador` recusar uma versão; hoje fica só no log.
+| Artigo certo entre os 5 primeiros de alguma lista textual | CF/ADCT sozinhos | Todas as leis |
+|---|---|---|
+| Antes dos ajustes | 67 de 86 | 50 de 86 |
+| Depois dos ajustes | 81 de 86 | 78 de 86 |
 
-## Decisões em aberto
+- Ajustes: a pergunta que cita uma lei só busca nela ("Como a Constituição protege a família?"); trecho entre aspas é buscado como frase; o chat manda até 10 trechos da busca ao modelo, em vez de 5; a lista que aceita qualquer termo passou a ordenar por `ts_rank`, porque `ts_rank_cd` punha na frente artigos longos que repetem uma palavra só. Este último foi o de maior efeito.
+- Nas 50 perguntas das leis novas, a parte textual acha 42 (31 antes do `ts_rank`). As perdidas são perguntas coloquiais, que dependem dos vetores. "Qual a pena para feminicídio?" encontra o art. 121-A.
+- Os ajustes foram feitos olhando para essas mesmas 86 perguntas, então os números tendem a ser otimistas.
 
-1. **Regras de transição, como a EC 141.** Recomendação: importar a emenda como norma própria, para o art. 6º poder ser citado, e avisar no art. 7º que há transição. No JSON do normas.leg.br, os artigos da CF transcritos dentro da emenda já vêm separados dos artigos dela. Como a emenda só pode aparecer no produto depois da etapa 3 (senão seria rotulada como ADCT), até lá o mínimo é mostrar um aviso nos artigos com "(Vigência)".
-2. **Leis avulsas**, como a 7.716/1989. Ficam para depois da etapa 4, quando cada uma deve custar só um manifesto.
+**Risco conhecido no caminho local (casos confidenciais):** com embeddings de teste, o portão de cobertura acertou só 12 de 20 perguntas de calibração no melhor limiar. Com milhares de artigos, quase toda pergunta fora do corpus encontra palavras em comum em algum deles, e o sistema pode mostrar trechos sem relação em vez de se abster. Mudar o limiar não resolve. No caminho com o Gemini, quem decide se há base é o modelo, e a conferência literal continua valendo.
+
+**Falta:** medir com o `gemini-embedding-2` e rever o portão, que foi ajustado só com CF/ADCT. Isso usa a chave e a cota do Gemini. Com o índice pronto:
+
+```bash
+docker compose run --rm -e NOMOS_EVAL_DATASET=/app/data/eval/retrieval_codes.json --entrypoint python api -m nomos.retrieval.evaluate --user-id <id> --case-id <id>
+```
+
+Sem a variável, o mesmo comando repete a avaliação de CF/ADCT.
+
+## Decisões tomadas
+
+1. **Regras de transição:** a EC 141 é uma norma própria. O campo `transition` do manifesto liga o art. 7º da CF ao art. 6º da emenda até 16/12/2027. Até lá, a tela avisa e o chat recebe a regra junto, com a data de hoje. Outra emenda com transição custa um manifesto.
+2. **Leis avulsas**, como a 7.716/1989, ficaram de fora. Cada uma custa um manifesto e a conferência da lista de artigos.
 
 ## Fora deste plano
 

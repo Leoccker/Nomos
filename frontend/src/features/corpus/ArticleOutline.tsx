@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import { Skeleton } from '../../components/Skeleton'
 import { sectionName } from '../../lib/labels'
 import type { Article, Norm } from '../../lib/types'
@@ -42,9 +43,17 @@ function ArticleLink({ article, selected, withExcerpt, onOpen }: { article: Arti
 
 export function ArticleOutline({ norm, articles, results, selectedRef, search, loading, searching, open, onClose, onClearSearch, onOpen }: Props) {
   const visible = results ?? articles
+  const panel = useRef<HTMLElement>(null)
+  // Leis com milhares de artigos: leva o índice até o artigo aberto por link, busca ou "seguinte".
+  useEffect(() => {
+    const box = panel.current?.getBoundingClientRect()
+    const link = panel.current?.querySelector('[aria-current="page"]')?.getBoundingClientRect()
+    if (box && link && (link.top < box.top || link.bottom > box.bottom)) panel.current!.scrollTop += link.top - box.top - box.height / 3
+  }, [selectedRef, visible])
   const message = 'my-3.5 p-2 text-14 leading-normal text-muted'
   return <>
     <aside
+      ref={panel}
       className={`min-h-0 overflow-y-auto border-r border-border bg-surface px-3 py-[18px]
         max-tablet:drawer max-tablet:absolute max-tablet:inset-y-0 max-tablet:left-0 max-tablet:z-25 max-tablet:w-[min(84vw,320px)] max-tablet:shadow-[8px_0_20px_rgba(0,0,0,.08)]
         ${open ? 'max-tablet:delay-0' : 'max-tablet:invisible max-tablet:-translate-x-[102%]'}`}

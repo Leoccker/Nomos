@@ -77,6 +77,19 @@ class UpdateTests(unittest.TestCase):
                          "<strike>§ 19. A devolução de que trata o § 18 não será computada na receita corrente líquida da União</strike> ")
         self.assertIn("-§ 19.", update(self.path, page, None))
 
+    def test_new_law_needs_only_the_curated_manifest(self):
+        manifest = self.manifest()
+        for field in ("source_file", "source_sha256", "retrieved_on"):
+            del manifest[field]
+        for spec in manifest["norms"].values():
+            for field in ("base_article_range", "suffixed_articles", "revoked_articles", "expected_article_count"):
+                del spec[field]
+        path = self.data / "manifests/nova.json"
+        path.write_text(json.dumps(manifest), encoding="utf-8")
+        self.assertIn("0 → 283 artigos", update(path, self.page, None))
+        self.assertTrue(json.loads(path.read_text(encoding="utf-8"))["source_file"].startswith("nova-"))
+        self.assertIsNone(update(path, self.page, None))
+
     def test_challenge_page_is_refused(self):
         self.assert_refused(b"<html><body>Request Rejected</body></html>", "ADCT")
 
@@ -84,7 +97,7 @@ class UpdateTests(unittest.TestCase):
         self.assert_refused(self.page[:-200_000], "Sumiram")
 
     def test_unreadable_article_line_is_refused(self):
-        self.assert_refused(self.edit("Art. 196.", "A rt. 196."), "parecem artigo")
+        self.assert_refused(self.edit("Art. 196.", "Arts. 196."), "parecem artigo")
 
 
 if __name__ == "__main__":

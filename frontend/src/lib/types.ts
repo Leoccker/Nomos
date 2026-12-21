@@ -1,4 +1,4 @@
-export type Norm = { key: string; label: string; title: string; name: string; aliases: string[] }
+export type Norm = { key: string; label: string; title: string; name: string; aliases: string[]; unchecked_since: string | null }
 
 export type Article = {
   norm: string
@@ -12,7 +12,7 @@ export type Article = {
   excerpt: string
 }
 export type CaseLaw = Article & { created_at: string; note: string; current_version_id: number | null; text_changed: boolean }
-export type ArticleDetail = Article & { text: string; source_url: string; source_sha256: string }
+export type ArticleDetail = Article & { text: string; source_url: string; source_sha256: string; transition: Pick<Article, 'norm' | 'norm_label' | 'article_ref'> | null }
 
 export type CaseSection = 'documentos' | 'leis' | 'perfil'
 export type CaseProfile = { client_name: string; opposing_party: string; area: string; process_number: string; notes: string }

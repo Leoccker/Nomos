@@ -1,6 +1,7 @@
 """Read-only article navigation and lexical search for the laws of the public corpus."""
 
 from dataclasses import asdict
+from datetime import date
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Query
@@ -8,7 +9,7 @@ from pydantic import BaseModel
 from sqlalchemy import text
 
 from nomos.db import get_engine
-from nomos.ingestion.norms import norm_of, norms, urns
+from nomos.ingestion.norms import norm_of, norms, transition_rule, urns
 
 router = APIRouter(prefix="/api/v1/corpus", tags=["corpus"])
 
@@ -19,6 +20,7 @@ class NormSummary(BaseModel):
     title: str
     name: str
     aliases: list[str]
+    unchecked_since: date | None
 
 
 class ArticleSummary(BaseModel):
@@ -33,10 +35,17 @@ class ArticleSummary(BaseModel):
     excerpt: str
 
 
+class Transition(BaseModel):
+    norm: str
+    norm_label: str
+    article_ref: str
+
+
 class ArticleDetail(ArticleSummary):
     text: str
     source_url: str
     source_sha256: str
+    transition: Transition | None = None
 
 
 def _urn(key: str) -> str:
@@ -47,21 +56,24 @@ def _urn(key: str) -> str:
 
 def _article(row) -> dict:
     norm = norm_of(row["norm_urn"])
-    return {**row, "norm": norm.key, "norm_label": norm.label}
+    rule = transition_rule(norm.key, row["article_ref"])
+    return {**row, "norm": norm.key, "norm_label": norm.label, "transition": rule and {
+        "norm": rule[0].key, "norm_label": rule[0].label, "article_ref": rule[1]}}
 
 
 @router.get("/norms", response_model=list[NormSummary])
 def list_norms() -> list[dict]:
     with get_engine().connect() as connection:
-        published = set(connection.execute(text(
-            "SELECT n.urn FROM norm n JOIN norm_snapshot ns ON ns.norm_id=n.id AND ns.active")).scalars())
-    return [asdict(norm) for norm in norms().values() if norm.urn in published]
+        published = dict(connection.execute(text(
+            "SELECT n.urn,n.unchecked_since FROM norm n JOIN norm_snapshot ns ON ns.norm_id=n.id AND ns.active"
+        )).tuples().all())
+    return [{**asdict(norm), "unchecked_since": published[norm.urn]} for norm in norms().values() if norm.urn in published]
 
 
 @router.get("/articles", response_model=list[ArticleSummary])
 def list_articles(
     norm: str = "cf",
-    limit: int = Query(default=50, ge=1, le=200),
+    limit: int = Query(default=50, ge=1, le=1000),
     offset: int = Query(default=0, ge=0),
 ) -> list[dict]:
     with get_engine().connect() as connection:

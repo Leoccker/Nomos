@@ -27,7 +27,7 @@ export function CorpusPage({ token, norm, selectedRef, onWorkspace, onLogout }: 
   const opener = useRef<HTMLElement | null>(null)
   const { norms, articles, results, detail, loadingList, loadingDetail, searching, error, setError, reload } = useCorpus(norm, selectedRef, search)
   // Nome neutro enquanto a lista carrega ou se a norma do endereço não existe.
-  const current = norms.find(item => item.key === norm) ?? { key: norm, label: 'Legislação', title: 'Legislação', name: 'Legislação', aliases: [] }
+  const current = norms.find(item => item.key === norm) ?? { key: norm, label: 'Legislação', title: 'Legislação', name: 'Legislação', aliases: [], unchecked_since: null }
   useTitle(detail ? `Art. ${detail.article_ref} · ${detail.norm_label} · Nomos` : `${current.title} · Nomos`)
   useEffect(() => { readerRef.current?.scrollTo({ top: 0 }) }, [norm, selectedRef])
 
@@ -118,6 +118,7 @@ export function CorpusPage({ token, norm, selectedRef, onWorkspace, onLogout }: 
             <h2 className="mt-1 mb-5 text-16 leading-[1.4] max-phone:mb-4 max-phone:text-14">Texto integral <span className="font-normal max-phone:block">— navegação por título / capítulo / artigo</span></h2>
             <LawSearch norm={current} query={query} validation={validation} results={results} searching={searching} onQuery={setQuery} onSubmit={submitSearch} onShowResults={() => setOutlineOpen(true)} />
           </div>
+          {current.unchecked_since && <p className="mb-[18px] rounded-md bg-amber-bg px-3 py-2 text-12 leading-normal text-amber">Desde {current.unchecked_since.split('-').reverse().join('/')} não foi possível atualizar este texto pelo Planalto. Ele pode estar desatualizado: confira a fonte antes de usar.</p>}
           {error && <ErrorCard className="mb-[18px]" title="Não foi possível carregar a consulta." message={error} action="Tentar novamente" onAction={reload} />}
           <p className="sr-only" role="status">{detail && !loadingDetail ? `Art. ${detail.article_ref} carregado` : ''}</p>
           <div>

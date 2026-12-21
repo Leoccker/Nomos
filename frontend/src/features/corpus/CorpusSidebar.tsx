@@ -15,7 +15,7 @@ function SideLink({ icon, label, short, active = false, onClick }: LinkProps) {
     onClick={onClick}
   >
     <span className={`inline-grid w-[22px] place-items-center font-serif text-16 ${short ? rail : ''}`} aria-hidden="true">{icon}</span>
-    {short && <span className="hidden text-12 tablet:max-desktop:inline">{short}</span>}
+    {short && <span className="hidden text-center text-12 tablet:max-desktop:inline">{short}</span>}
     <span className={rail}>{label}</span>
   </button>
 }

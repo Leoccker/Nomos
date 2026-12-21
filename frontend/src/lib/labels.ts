@@ -6,11 +6,8 @@ export const scopeLabel: Record<string, string> = { all: 'todas as fontes', publ
 export const claimKindLabel = { fact: 'O que aconteceu', law: 'Lei', analysis: 'Análise inicial', quote: 'Trecho da fonte' }
 
 export function sectionName(article: Article): string {
-  const parts = article.heading_path.split(' › ')
-  const title = parts.filter(part => /^TÍTULO\b/i.test(part)).at(-1)
-  const chapter = parts.filter(part => /^CAPÍTULO\b/i.test(part)).at(-1)
-  // Norma sem títulos nem capítulos (ADCT): o caminho é só o nome dela.
-  return [title, chapter].filter(Boolean).join(' · ') || article.heading_path
+  // Os códigos repetem "TÍTULO I" em cada livro. Norma sem divisões (ADCT): o caminho é só o nome dela.
+  return article.heading_path.split(' › ').filter(part => /^(LIVRO|(SUB)?TÍTULO|CAPÍTULO)\b/i.test(part)).join(' · ') || article.heading_path
 }
 
 // O Planalto marca com "(Vigência)" a redação que começa a valer em data própria ou por etapas.

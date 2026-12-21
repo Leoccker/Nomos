@@ -8,7 +8,7 @@
     "LEI Nº 8.078",
     "Art. 119."
   ],
-  "parser_version": "cdc-p-2",
+  "parser_version": "cdc-p-3",
   "norms": {
     "cdc": {
       "norm_urn": "urn:lex:br:federal:lei:1990-09-11;8078",

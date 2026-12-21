@@ -1,5 +1,6 @@
 """Hosted chat over the whole case: documents, saved laws, notes and history, with a mocked generator."""
 import base64
+from datetime import date
 import httpx
 from contextlib import nullcontext
 from hashlib import sha256
@@ -28,6 +29,8 @@ ART150 = ("Sem prejuízo de outras garantias asseguradas ao contribuinte, é ved
           "I - exigir ou aumentar tributo sem lei que o estabeleça;")
 ART145 = "Art. 145. Os Municípios poderão instituir taxas, em razão do exercício do poder de polícia."
 
+EC141 = "Art. 6º I - 2 (dois) meses após a publicação, a duração não excederá a 42 (quarenta e duas) horas semanais;"
+
 
 class Result:
     def __init__(self, rows=(), scalar=None):
@@ -35,6 +38,9 @@ class Result:
 
     def mappings(self):
         return self
+
+    def __iter__(self):
+        return iter(self.rows)
 
     def all(self):
         return self.rows
@@ -93,6 +99,9 @@ class Store:
             return Result([row for row in reversed(self.messages) if row.case == case][:params["limit"]])
         if "FROM chat_citation" in sql:
             return Result(row for row in self.citations if row.case == case and same(row.message_id, "id"))
+        if "FROM public_chunk" in sql:
+            return Result([Row(id="ec-6", text=EC141, content_sha256="e" * 64, source_version_id=7, urn="urn:ec!art6",
+                               article_ref="6", norm_urn=params["urn"], source_url="https://planalto.gov.br")])
         if "FROM private_chunk" in sql:
             return Result(row for row in self.chunks if row.case == case and same(row.version_id, "version"))
         raise AssertionError(sql)
@@ -152,6 +161,20 @@ class CaseContextChatTests(unittest.TestCase):
                 self.assertEqual(result["status"], "answered")
                 self.assertEqual([claim["kind"] for claim in result["claims"]], ["fact", "law"])
                 self.assertEqual(result["generator_status"], "validated")
+
+    def test_article_in_transition_brings_the_rule_in_force(self):
+        self.store.add_law(CASE, 7, "7", "XIII - duração do trabalho não superior a 40 (quarenta) horas semanais;")
+        reply = answer("Hoje a jornada máxima é de 42 horas semanais [1].",
+                       (1, "transicao-1", "não excederá a 42 (quarenta e duas) horas semanais"))
+        with patch("nomos.ingestion.norms.date") as today:
+            today.today.return_value = date(2026, 12, 21)
+            result, generator, _ = self.ask("Qual a jornada máxima?", reply)
+            rule, = self.sent(generator)["regras_de_transicao"]
+            self.assertIn("16 de outubro de 2026", rule["norma"])
+            self.assertEqual(result["citations"][0]["label"], "EC 141/2026, Art. 6")
+            today.today.return_value = date(2027, 12, 16)
+            _, generator, _ = self.ask("Qual a jornada máxima?", self.good)
+            self.assertNotIn("regras_de_transicao", self.sent(generator))
 
     def test_follow_up_sees_previous_answer_and_can_recite_its_search_excerpt(self):
         found = [public("chunk-145", "CF/1988, Art. 145 — Título VI\n" + ART145, "145")]

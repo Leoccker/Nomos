@@ -94,6 +94,8 @@ def broken_anchors(new: Parsed, data: Path) -> list[str]:
                for entry in glossary for item in entry["provisions"]]
     anchors += [(f"avaliação {row['id']}", row["norm"], row["article_ref"], row["evidence_anchor"])
                 for row in queue if row.get("supported")]
+    codes = json.loads((data / "eval/retrieval_codes.json").read_text(encoding="utf-8"))["development"]
+    anchors += [(f"pergunta “{row['question']}”", row["norm"], row["article_ref"], row["evidence_anchor"]) for row in codes]
     return [f"{name}: {norm} art. {ref}" for name, norm, ref, anchor in anchors
             if norm in new and anchor not in texts.get((norm, ref), "")]
 
@@ -103,6 +105,9 @@ def report(old: Parsed, new: Parsed, broken: list[str], missing: list[str]) -> s
     for norm in new:
         before, after = ({item.ref: item for item in side[norm]} for side in (old, new))
         out.append(f"\n## {norm.upper()}: {len(before)} → {len(after)} artigos")
+        if not before:
+            out.append("\nLei nova. Confira a lista de artigos com uma fonte independente.")
+            continue
         if gone := [ref for ref in before if ref not in after]:
             out.append(f"\n**Sumiram:** {', '.join(gone)}")
         for ref, item in after.items():
@@ -132,22 +137,26 @@ def update(path: Path, page: bytes, etag: str | None, *, accept_missing: bool = 
     """Grava a página nova e devolve o relatório; None quando o conteúdo é o já fixado."""
     data = path.parents[1]
     manifest = json.loads(path.read_text(encoding="utf-8"))
-    old_file = data / "raw" / manifest["source_file"]
-    old_raw, raw = old_file.read_bytes(), trim(page)
+    raw = trim(page)
+    # Lei nova: o manifesto ainda não aponta para nenhuma página.
+    old_file = data / "raw" / manifest["source_file"] if "source_file" in manifest else None
+    old_raw = old_file.read_bytes() if old_file else b""
     if raw == trim(old_raw):
         return None
     parser = Paragraphs()
     parser.feed(raw.decode(manifest["encoding"]))
     if unread := unread_articles(parser.paragraphs):
         raise ValueError("Linhas que parecem artigo e o parser não leu:\n" + "\n".join(line[:120] for line in unread))
-    old, new = parse_page(old_raw, manifest), parse_page(raw, manifest)
+    new = parse_page(raw, manifest)
+    old = parse_page(old_raw, manifest) if old_file else {norm: [] for norm in new}
     page_text = "\n".join(whole for whole, _ in parser.paragraphs)
     if (gone := missing_articles(old, new) + missing_provisions(old, new, page_text)) and not accept_missing:
         raise ValueError(f"Sumiram sem aviso de revogação: {', '.join(gone)}. Pode ser erro de edição do Planalto. "
                          "Confira na emenda e em https://normas.leg.br; se estiver certo, use --aceitar-sumidos")
 
-    old_hash, digest = manifest["source_sha256"], sha256(raw).hexdigest()
-    manifest.update(source_file=f"{old_file.name.rsplit('-', 1)[0]}-{digest}.htm", source_sha256=digest,
+    old_hash, digest = manifest.get("source_sha256"), sha256(raw).hexdigest()
+    prefix = old_file.name.rsplit("-", 1)[0] if old_file else path.stem
+    manifest.update(source_file=f"{prefix}-{digest}.htm", source_sha256=digest,
                     retrieved_on=date.today().isoformat(), etag=etag)
     for norm, articles in new.items():
         manifest["norms"][norm].update(article_spec(articles))
@@ -156,6 +165,8 @@ def update(path: Path, page: bytes, etag: str | None, *, accept_missing: bool = 
     broken = broken_anchors(new, data)
     (data / "raw" / manifest["source_file"]).write_bytes(raw)
     path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    if old_file is None:
+        return report(old, new, broken, gone)
     old_file.unlink()
     for name in ("review_queue.json", "final_test_template.json"):
         target = data / "eval" / name

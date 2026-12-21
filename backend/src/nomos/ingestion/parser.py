@@ -5,15 +5,24 @@ excluded from the current-text index; the original HTML remains the evidence
 for later historical-version work.
 """
 
+from collections.abc import Iterator
 from dataclasses import dataclass
 from hashlib import sha256
 from html.parser import HTMLParser
 import re
 
-ARTICLE_RE = re.compile(r"^Art\.\s*(\d{1,3})(?:-([A-Z]))?\s*[º°o]?[.\-]?\s+(?=\S)", re.I)
-HEADING_RE = re.compile(r"^(TÍTULO|CAPÍTULO|SEÇÃO|SUBSEÇÃO)\b", re.I)
-REVOKED_RE = re.compile(r"\bRevogad[oa]s?\b", re.I)
-FOOTER_RE = re.compile(r"^(Brasília,|Este texto não substitui)", re.I)
+# Planalto's own spellings: "A rt. 107", "Art 187", "Art. . 154", "Art. 1.072", "Art. 1337", "Art. 401A.", "Art. 359-M-A".
+ARTICLE_RE = re.compile(r"^A ?rt\b[\s.]*(\d{1,3}(?:\.\d{3})?|\d{4})(?!\d)((?:-[A-Z]\b){1,2}|[A-NP-Z](?=\.))?"
+                        r"\s*[º°o]?(?:[.\-]?\s+(?=\S)|\.(?=\()|-(?=[A-Z]))", re.I)
+RANGE_RE = re.compile(r"a (\d{1,3}(?:\.\d{3})?)\.? (?=\(Revogad)", re.I)
+LEVELS = ("PARTE", "LIVRO", "TÍTULO", "SUBTÍTULO", "CAPÍTULO", "SEÇÃO", "SUBSEÇÃO")
+HEADING_RE = re.compile(r"^(PARTE (?=GERAL|ESPECIAL)|LIVRO\b|(?:SUB)?T[IÍ]TULO\b|CAP[IÍ]TULO\b|SEÇÃO\b|SUBSEÇÃO\b)", re.I)
+REVOKED_RE = re.compile(r"\b(?:Revogad|Suprimid)[oa]s?\b", re.I)
+LABEL_RE = re.compile(r"^(A ?rt\b|§|Parágrafo\b|Pena\b|[IVXLC]+(?:\s*[-–.)]| [a-z])|[a-z]\s*\))", re.I)
+# CP arts. 187 to 196: several revoked articles, each with its title, in one paragraph.
+REVOKED_LIST_RE = re.compile(r" (?=Art\.? \d+\. \(Revogad)|(?<=\)) (?=[A-Z][^()]* Art\.? \d+\. \(Revogad)")
+NOTE_RE = re.compile(r"\([^()]*(?:\([^()]*\)[^()]*)*\)")
+FOOTER_RE = re.compile(r"^(Brasília,|Rio de Janeiro, \d|Este texto não substitui)", re.I)
 
 
 # Planalto glues emphasized words to their neighbours ("do<b>caput</b>deste"); an emphasis
@@ -43,6 +52,8 @@ class Paragraphs(HTMLParser):
         if tag == "p":
             self._flush()  # Planalto leaves many <p> unclosed; a new one ends the previous, as in browsers.
             self.open = True
+        elif tag == "br":
+            self.handle_data(" ")
         elif tag in EMPHASIS:
             self._boundary()
 
@@ -87,8 +98,26 @@ class Article:
     source_status: str
 
 
+def article_ref(match: re.Match) -> str:
+    return match[1].replace(".", "") + (f"-{match[2].strip('-').upper()}" if match[2] else "")
+
+
+def without_notes(line: str) -> str:
+    """Drop "(Incluído pela Lei nº …).", "(Vigência)" and the loose "Vigência" link."""
+    return re.sub(r"(?:(?:^|\s)Vigência| \.)$", "", " ".join(NOTE_RE.sub(" ", line).split()))
+
+
+def is_title(line: str) -> bool:
+    """A name such as "Feminicídio (Incluído pela Lei nº 14.994, de 2024)"; clauses end in ";", ":" or carry a label."""
+    title = without_notes(line).rstrip('."”')
+    return not LABEL_RE.match(title) and 3 < len(title) and title[-1].isalpha() and len(title.split()) <= 20
+
+
 def parse_page(raw: bytes, manifest: dict) -> dict[str, list[Article]]:
-    """A page may hold several norms (CF and ADCT); `starts_after` is the heading that opens the later ones."""
+    """A page may hold several norms (CF and ADCT).
+
+    `starts_after` is the paragraph just before a norm's body; `ends_before`, the first one of an annex.
+    """
     parser = Paragraphs()
     parser.feed(raw.decode(manifest["encoding"]))
     sections: dict[str, list[Article]] = {}
@@ -100,71 +129,87 @@ def parse_page(raw: bytes, manifest: dict) -> dict[str, list[Article]]:
             if len(found) != 1:
                 raise ValueError(f"Expected exactly one {key.upper()} body heading")
             boundary = found[0]
+        if marker := spec.get("ends_before"):
+            end = next(index for index, (whole, _) in enumerate(parser.paragraphs) if whole == marker)
         sections[key] = parse_section(parser.paragraphs[boundary + 1:end], spec["norm_urn"], spec["title"])
         end = boundary
     return {key: sections[key] for key in manifest["norms"]}
 
 
+def split_revoked(paragraphs: list[tuple[str, str]]) -> Iterator[tuple[str, str]]:
+    for whole, current in paragraphs:
+        if whole == current:
+            yield from ((part, part) for part in REVOKED_LIST_RE.split(whole))
+        else:
+            yield whole, current
+
+
 def parse_section(paragraphs: list[tuple[str, str]], urn: str, root_name: str) -> list[Article]:
     headings: dict[str, str] = {}
     selected: dict[str, tuple[int, Article]] = {}
-    current_ref: str | None = None
-    current_path = root_name
-    current_status = "vigente"
+    refs: list[str] = []
+    path = root_name
+    status = "vigente"
     rank = 0
     lines: list[str] = []
 
     def publish() -> None:
-        if current_ref is None:
-            return
         body = "\n".join(line for line in lines if line).strip()
         if not body:
             return
-        article = Article(
-            ref=current_ref,
-            urn=f"{urn}!art{current_ref.lower().replace('-', '')}",
-            heading_path=current_path,
-            text=body,
-            content_sha256=sha256(body.encode("utf-8")).hexdigest(),
-            source_status=current_status,
-        )
-        previous = selected.get(current_ref)
-        if previous is None or rank > previous[0]:
-            selected[current_ref] = (rank, article)
+        for ref in refs:
+            article = Article(
+                ref=ref,
+                urn=f"{urn}!art{ref.lower().replace('-', '')}",
+                heading_path=path,
+                text=body,
+                content_sha256=sha256(body.encode("utf-8")).hexdigest(),
+                source_status=status,
+            )
+            previous = selected.get(ref)
+            if previous is None or rank > previous[0]:
+                selected[ref] = (rank, article)
 
-    for whole, current in paragraphs:
+    unnamed: str | None = None
+
+    for whole, current in split_revoked(paragraphs):
         if FOOTER_RE.match(whole):
-            publish()
             break
-        heading = HEADING_RE.match(current)
-        if heading:
+        if HEADING_RE.match(current):
             publish()
-            current_ref = None
-            lines = []
-            level = heading.group(1).upper()
-            if level == "TÍTULO":
-                headings.clear()
-            elif level == "CAPÍTULO":
-                headings.pop("SEÇÃO", None)
-                headings.pop("SUBSEÇÃO", None)
-            elif level == "SEÇÃO":
-                headings.pop("SUBSEÇÃO", None)
-            headings[level] = current
+            refs, lines = [], []
+            # "PARTE GERAL TÍTULO I DA APLICAÇÃO DA LEI PENAL" is two headings in one paragraph.
+            for title in re.split(r"(?<=^PARTE GERAL) (?=TÍTULO)", current):
+                level = HEADING_RE.match(title)[1].strip().upper().replace("TITULO", "TÍTULO").replace("CAPITULO", "CAPÍTULO")
+                for lower in LEVELS[LEVELS.index(level):]:
+                    headings.pop(lower, None)
+                headings[level] = without_notes(title)
+            # "TÍTULO I" alone: the next paragraph is its name.
+            unnamed = level if level != "PARTE" and len(headings[level].split()) == 2 else None
             continue
 
-        old_header = ARTICLE_RE.match(whole)
-        new_header = ARTICLE_RE.match(current)
-        if old_header:
+        header = ARTICLE_RE.match(whole)
+        if header:
+            unnamed = None
+            rubric = [lines.pop()] if lines and lines[-1][:1].isupper() and is_title(lines[-1]) else []
             publish()
-            current_ref = old_header.group(1) + (f"-{old_header.group(2).upper()}" if old_header.group(2) else "")
-            current_path = " › ".join([root_name, *(headings[level] for level in ("TÍTULO", "CAPÍTULO", "SEÇÃO", "SUBSEÇÃO") if level in headings)])
-            current_status = "texto_consolidado" if new_header else "revogado" if REVOKED_RE.search(current) else "historico"
-            rank = 3 if new_header else 2 if current_status == "revogado" else 0
-            lines = [current]
-        elif current_ref is not None and current:
+            refs = [article_ref(header)]
+            if span := RANGE_RE.match(whole[header.end():]):
+                refs = [str(number) for number in range(int(refs[0]), int(span[1].replace(".", "")) + 1)]
+            path = " › ".join([root_name, *(headings[level] for level in LEVELS if level in headings)])
+            in_force = ARTICLE_RE.match(current)
+            rest = without_notes(current[in_force.end():]).strip(" .") if in_force else ""
+            revoked = REVOKED_RE.search(current) and (not in_force or not rest or RANGE_RE.match(current[in_force.end():]))
+            status = "revogado" if revoked else "texto_consolidado" if in_force else "historico"
+            rank = 3 if in_force else 2 if revoked else 0
+            lines = [*rubric, current]
+        elif current and unnamed and is_title(current):
+            headings[unnamed] += f" {without_notes(current)}"
+            unnamed = None
+        elif current:
+            # Outside an article only a rubric matters: it belongs to the next one.
             lines.append(current)
-    else:
-        publish()
+    publish()
 
     return [selected[ref][1] for ref in sorted(selected, key=lambda value: (int(value.split("-")[0]), value))]
 

@@ -80,7 +80,9 @@ def _supported_numbers(statement: str, references: list[dict[str, str]],
     quote_numbers = set(re.findall(r"\b\d+(?:[.,]\d+)*\b", quotes))
     label_numbers = set(re.findall(r"\b\d+(?:[.,]\d+)*\b", labels))
     article_numbers = set(re.findall(r"\bart(?:igo)?\.?\s*(\d+(?:[.,]\d+)*)", statement, re.I))
-    permitted = quote_numbers | _spelled_values(quotes) | (article_numbers & label_numbers)
+    cited_articles = {number.replace(".", "") for number in label_numbers}
+    permitted = quote_numbers | _spelled_values(quotes) | {
+        number for number in article_numbers if number.replace(".", "") in cited_articles}
     if "1988" in label_numbers and re.search(r"(?i)\b(?:CF\s*/\s*1988|Constitui[çc][aã]o(?:\s+Federal|\s+da\s+Rep[úu]blica"
                                              r"(?:\s+Federativa\s+do\s+Brasil)?)?\s+(?:de\s+)?1988)\b", statement):
         permitted.add("1988")
@@ -347,10 +349,12 @@ _CONTEXT_INSTRUCTION = (
     "Escreva até seis parágrafos curtos, de até 600 caracteres, separados por linha em branco (quebra de linha, "
     "nunca só espaços), cada um com um a quatro marcadores [n]; parágrafo sem marcador é descartado. Cada n "
     "identifica um único trecho: para citar dois trechos, use dois números. Em citacoes, n é o marcador, fonte é o id exato da fonte "
-    "(doc-, lei-, cit- ou busca-) e trecho é uma cópia literal de 12 a 700 caracteres dessa fonte, sem reticências; "
+    "(doc-, lei-, cit-, busca- ou transicao-) e trecho é uma cópia literal de 12 a 700 caracteres dessa fonte, sem reticências; "
     "prefira uma frase curta. Reescreva com suas palavras, sem inventar nomes, datas, números ou normas: todo número "
     "de um parágrafo (datas, valores, números de documentos) precisa estar em um trecho que ele cita, em algarismos "
     "ou por extenso; se o trecho escolhido não contém o número, cite o trecho que o contém ou deixe o número de fora. "
+    "Se houver regras_de_transicao, elas dizem como um artigo do contexto se aplica por etapas: compare-as com a "
+    "data em hoje, diga qual etapa vale agora e cite a regra (transicao-), sem escrever datas que o trecho não traz. "
     "Diferencie o que os documentos afirmam do que é inferência; alegação não é fato comprovado, e não conclua que "
     "houve crime ou ilegalidade sem base. Se o contexto não sustentar uma resposta, devolva action answer com "
     "resposta e citacoes vazias. Se o contexto trouxer revisao, sua resposta anterior foi descartada na conferência "

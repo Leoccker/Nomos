@@ -1,5 +1,6 @@
 """Case-scoped conversation, immutable evidence targets and safe progress events."""
 
+from datetime import date
 import json
 import logging
 import os
@@ -12,11 +13,13 @@ from pydantic import BaseModel, Field
 from sqlalchemy import text
 
 from nomos.api.chat_context import CaseContext, chunk_for, load_documents, load_history, load_laws, stored_citation
+from nomos.ingestion.norms import norms
 from nomos.retrieval.answer import (EgressPolicy, hosted_answer, paragraph_claims, paragraphs, response_status,
                                     verified_claims)
 from nomos.retrieval.evidence_menu import UNTRUSTED_INSTRUCTION
 from nomos.retrieval.hybrid import Candidate, retrieve
 from nomos.retrieval.models import without_context_header
+from nomos.retrieval.public_candidates import transition_rules
 from nomos.security.auth import current_context
 from nomos.security.context import RequestContext, audit, require_case, transaction
 from nomos.security.crypto import decrypt, encrypt
@@ -80,6 +83,14 @@ def _excerpts(prefix: str, items: list[Candidate], context: CaseContext) -> list
     return listed
 
 
+def _add_transitions(conn, built: CaseContext, items: list[Candidate]) -> None:
+    if rules := transition_rules(conn, items):
+        # The rule counts its stages from the publication date, which only the amendment's name carries.
+        built.payload["regras_de_transicao"] = [{**excerpt, "norma": norms()[rule.norm].name} for excerpt, rule
+                                                in zip(_excerpts("transicao", rules, built), rules, strict=True)]
+        built.payload["hoje"] = date.today().isoformat()
+
+
 def _tokens(value) -> int:
     # shortcut: about 4 characters per token for Portuguese JSON; switch to the provider's token count if it drifts.
     return len(json.dumps(value, ensure_ascii=False)) // 4
@@ -129,7 +140,7 @@ def _fit(context: RequestContext, case_id: UUID, question: str, built: CaseConte
 def _case_context(conn, context: RequestContext, case_id: UUID, scope: str, question: str) -> tuple[CaseContext, dict]:
     """Documents, saved laws and recent history; whole when they fit NOMOS_CONTEXT_TOKENS, trimmed otherwise.
 
-    The budget covers the case; a search round later adds up to five short law excerpts on top.
+    The budget covers the case; a search round later adds up to ten short law excerpts on top.
     """
     types = SCOPE_TYPES[scope]
     built = CaseContext(payload={})
@@ -190,6 +201,8 @@ def _contextual(conn, context: RequestContext, case_id: UUID, scope: str, questi
     policy = EgressPolicy(confidential=False, approved=True)
     built, context_meta = _case_context(conn, context, case_id, scope, question)
     allow_search = "legislation" in SCOPE_TYPES[scope]
+    laws = [item for item in built.sources.values() if item.source_type == "legislation"]
+    _add_transitions(conn, built, laws)
     reply = hosted_answer(question, built.payload, policy, allow_search=allow_search, thinking=thinking)
     queries: list[str] = []
     found: list[Candidate] = []
@@ -200,8 +213,9 @@ def _contextual(conn, context: RequestContext, case_id: UUID, scope: str, questi
             for item in _retrieve(context, case_id, query, "public")[0]:
                 if item.id not in merged or item.score > merged[item.id].score:
                     merged[item.id] = item
-        found = sorted(merged.values(), key=lambda item: -item.score)[:5]
+        found = sorted(merged.values(), key=lambda item: -item.score)[:10]
         built.payload["resultados_busca"] = _excerpts("busca", found, built)
+        _add_transitions(conn, built, laws + found)
         reply = hosted_answer(question, built.payload, policy, allow_search=False, thinking=thinking)
     problems: list[str] = []
     marked = paragraph_claims(reply, built.sources)
@@ -285,7 +299,8 @@ def _ask(case_id: UUID, payload: Ask, context: RequestContext) -> dict:
         found, meta = _retrieve(context, case_id, question, payload.scope)
         supported = bool(found) and meta["sufficient"]
         safe_claims = []
-        citations = [_citation(item) for item in found[:5]] if supported else []
+        with transaction(context=context, case_id=case_id) as conn:
+            citations = [_citation(item) for item in found[:5] + transition_rules(conn, found[:5])] if supported else []
         nearest_topics = [] if supported else list(dict.fromkeys(item.label for item in found[:3]))
     status = response_status(safe_claims, citations, generator_status)
     notice = "A vigência em data específica não foi validada para o texto consolidado."

@@ -1,0 +1,42 @@
+{
+  "source_url": "https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2015/lei/l13105.htm",
+  "encoding": "cp1252",
+  "required_text": [
+    "LEI Nº 13.105",
+    "Art. 1.072."
+  ],
+  "parser_version": "cpc-p-1",
+  "norms": {
+    "cpc": {
+      "norm_urn": "urn:lex:br:federal:lei:2015-03-16;13105",
+      "name": "Código de Processo Civil (Lei nº 13.105/2015)",
+      "label": "CPC",
+      "title": "Código de Processo Civil",
+      "aliases": [
+        "cpc",
+        "código de processo civil",
+        "cpc/2015",
+        "cpc/15",
+        "ncpc",
+        "13.105",
+        "13105"
+      ],
+      "base_article_range": [
+        1,
+        1072
+      ],
+      "suffixed_articles": [
+        "699-A",
+        "1035-A"
+      ],
+      "revoked_articles": [
+        "945"
+      ],
+      "expected_article_count": 1074
+    }
+  },
+  "source_file": "cpc-1747061f7e33a65ef8749aa8212394a9d65be9e10c2c91bdd12bcf921ca5a176.htm",
+  "source_sha256": "1747061f7e33a65ef8749aa8212394a9d65be9e10c2c91bdd12bcf921ca5a176",
+  "retrieved_on": "2026-12-21",
+  "etag": "\"19c81a-65b9e724cf267\""
+}

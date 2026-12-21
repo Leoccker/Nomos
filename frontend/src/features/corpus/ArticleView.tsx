@@ -17,6 +17,7 @@ export function ArticleView({ detail, previous, next, onGo, onAdd }: Props) {
         <span className={`rounded-lg px-2.5 py-1 text-12 font-bold ${revoked ? 'bg-red-bg text-red' : 'bg-blue-bg text-blue-tag'}`}>{revoked ? 'Revogado' : 'Texto consolidado'}</span>
       </div>
       {hasEffectiveDate(detail.text) && <p className="mb-3 rounded-md bg-amber-bg px-3 py-2 text-12 leading-normal text-amber">{effectiveDateNotice}</p>}
+      {detail.transition && <p className="mb-3 rounded-md bg-amber-bg px-3 py-2 text-12 leading-normal text-amber">Este artigo tem regra de transição: a redação abaixo ainda não vale por inteiro. Veja <a className="font-bold underline" href={`#/lei/${detail.transition.norm}/${detail.transition.article_ref}`}>{detail.transition.norm_label}, Art. {detail.transition.article_ref}</a>.</p>}
       <div className="font-serif text-16 leading-[1.75] wrap-anywhere text-ink max-phone:text-14">
         {articleLines(detail.text).map((line, index) => hangs(line)
           ? <div key={index} className="flex items-start gap-2">
