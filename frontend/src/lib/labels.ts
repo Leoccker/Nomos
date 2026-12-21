@@ -15,6 +15,10 @@ export function sectionName(article: Article): string {
     || (article.norm === 'adct' ? 'Disposições transitórias' : 'Disposições gerais')
 }
 
+// O Planalto marca com "(Vigência)" a redação que começa a valer em data própria ou por etapas.
+export const hasEffectiveDate = (text: string) => /Vigência\s*\)/.test(text)
+export const effectiveDateNotice = 'Há trechos marcados com “(Vigência)”: a redação pode valer só a partir de certa data ou por etapas. Confira a norma que fez a alteração.'
+
 // Linhas não vazias do artigo; o índice é o mesmo que o backend usa para o trecho.
 export const articleLines = (text: string) => text.split('\n').filter(line => line.trim())
 

@@ -99,7 +99,7 @@ Estrutura atual:
 
 ```
 Projeto/
-├── docker-compose.yml            # postgres+pgvector, api, worker OCR, reconcile, frontend, ingest, index-public, admin
+├── docker-compose.yml            # postgres+pgvector, api, worker OCR, reconcile, frontend, atualizador, ingest, index-public, admin
 ├── docker-compose.test-embeddings.yml   # adaptador determinístico de embeddings para CI e smoke
 ├── iniciar-mvp.sh                # .env, subida, importação, índice e primeira conta
 ├── docs/{adr,experiments}/       # ADRs, experimentos de recuperação, mvp.md, avaliacao-mvp.md, fluxo-chat.md

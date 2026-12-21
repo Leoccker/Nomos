@@ -1,5 +1,5 @@
 {
-  "version": "2026-10-05-draft-1",
+  "version": "2026-12-21-draft-1",
   "note": "Rascunho: vínculos termo→dispositivo escritos sem fonte doutrinária conferida. Cada entrada precisa de source e revisão humana antes de virar reviewed.",
   "entries": [
     {
@@ -717,7 +717,7 @@
         {
           "norm": "cf",
           "article_ref": "7",
-          "anchor": "duração do trabalho normal não superior a oito horas"
+          "anchor": "duração do trabalho normal não superior a 8 (oito) horas"
         }
       ],
       "source": "",

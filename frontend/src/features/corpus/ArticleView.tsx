@@ -1,4 +1,4 @@
-import { articleLines, hangs, normShort } from '../../lib/labels'
+import { articleLines, effectiveDateNotice, hangs, hasEffectiveDate, normShort } from '../../lib/labels'
 import type { Article, ArticleDetail } from '../../lib/types'
 
 type Props = { detail: ArticleDetail; previous?: Article; next?: Article; onGo: (ref: string) => void; onAdd: (fragment?: number) => void }
@@ -16,6 +16,7 @@ export function ArticleView({ detail, previous, next, onGo, onAdd }: Props) {
         <button className={addButton} title="Adicionar a um caso" aria-label={`Adicionar ${normShort[detail.norm]}, Art. ${detail.article_ref}, a um caso`} onClick={() => onAdd()}><span aria-hidden="true">+</span></button>
         <span className={`rounded-lg px-2.5 py-1 text-12 font-bold ${revoked ? 'bg-red-bg text-red' : 'bg-blue-bg text-blue-tag'}`}>{revoked ? 'Revogado' : 'Texto consolidado'}</span>
       </div>
+      {hasEffectiveDate(detail.text) && <p className="mb-3 rounded-md bg-amber-bg px-3 py-2 text-12 leading-normal text-amber">{effectiveDateNotice}</p>}
       <div className="font-serif text-16 leading-[1.75] wrap-anywhere text-ink max-phone:text-14">
         {articleLines(detail.text).map((line, index) => hangs(line)
           ? <div key={index} className="flex items-start gap-2">

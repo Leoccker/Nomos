@@ -31,8 +31,7 @@ Sem o script, configure o `.env` e rode:
 
 ```sh
 docker compose up -d --build
-docker compose run --build -T --rm ingest         # valida o snapshot e importa CF/ADCT
-docker compose run --build -T --rm index-public   # gera o índice; repita após mudar corpus ou modelo
+docker compose run --build -T --rm atualizador --once   # importa CF/ADCT e gera o índice; repita após mudar o modelo
 docker compose run --rm admin create-user --email pessoa@example.org
 ```
 
@@ -42,7 +41,7 @@ docker compose run --rm admin create-user --email pessoa@example.org
 - **Documentos:** PDF, DOCX ou TXT de até 20 MiB; PDFs com até 50 páginas. O worker extrai o texto, faz OCR local de páginas digitalizadas e marca cada versão como pronta, parcial ou com falha. Versão sem texto útil não entra na busca.
 - **Perguntas:** em caso normal, o `gemini-4-helium` recebe o caso (documentos, leis salvas, notas e as 10 últimas trocas; num caso acima de 100 mil tokens, só as páginas mais relevantes) e pode pedir uma busca na CF/ADCT. O servidor confere cada trecho citado antes de mostrar a resposta. Detalhes em [fluxo do chat](docs/fluxo-chat.md).
 - **Modo confidencial:** nenhum modelo gera resposta; o copiloto mostra só os trechos encontrados. Perguntas e trechos ainda vão ao Google para gerar os embeddings ([ADR-002](docs/adr/002-embeddings-mvp.md)).
-- **Corpus:** 276 artigos da CF e 148 do ADCT, a partir de um snapshot do [Planalto](https://www.planalto.gov.br/ccivil_03/constituicao/constituicao.htm) coletado em 23/09/2026 e fixado por SHA-256. Artigos revogados aparecem na navegação, mas ficam fora da busca. A vigência em data específica ainda não é validada.
+- **Corpus:** CF e ADCT, a partir de um snapshot do [Planalto](https://www.planalto.gov.br/ccivil_03/constituicao/constituicao.htm) fixado por SHA-256. A data da coleta e a lista de artigos ficam em [`constitution.json`](backend/data/manifests/constitution.json). Artigos revogados aparecem na navegação, mas ficam fora da busca. A vigência em data específica ainda não é validada.
 
 ## Dados e segurança
 
@@ -51,6 +50,23 @@ docker compose run --rm admin create-user --email pessoa@example.org
 - O volume `deletion_ledger` fica fora do backup do banco. O serviço `reconcile` reaplica as exclusões antes de a API subir, inclusive depois de uma restauração.
 - A Gemini API usada é de plano pago. Uma chave de plano gratuito não deve receber dados reais ([ADR-003](docs/adr/003-geracao-hospedada.md)).
 - A rotação de chaves e a política de backup ainda precisam ser definidas antes de produção.
+
+## Atualização das leis
+
+É automática. O serviço `atualizador` sobe com o Nomos, confere o Planalto ao iniciar e depois a cada 24 horas. Se a CF ou o ADCT mudou, ele publica o texto e o índice juntos; até terminar, a busca usa a versão anterior.
+
+```sh
+docker compose logs atualizador   # o que mudou, artigo por artigo, e o que foi recusado
+```
+
+O serviço mantém a versão publicada quando a página vem quebrada ou quando um artigo, parágrafo ou inciso some sem aviso de revogação, o que costuma ser erro de edição do Planalto. O log mostra `ATENÇÃO` e o motivo. Se a mudança estiver certa, aceite-a no repositório e recrie o serviço:
+
+```sh
+PYTHONPATH=backend/src python3 -m nomos.ingestion.planalto --aceitar-sumidos
+docker compose up -d --build atualizador
+```
+
+O primeiro comando também serve, sem a opção, para trazer ao repositório a versão que o serviço já publicou. Os testes e a avaliação usam a versão do repositório; para medir com ela, pare o `atualizador` e rode `ingest` e `index-public`.
 
 ## Administração
 

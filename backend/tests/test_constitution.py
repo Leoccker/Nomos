@@ -42,6 +42,15 @@ class ConstitutionParserTest(unittest.TestCase):
         self.assertGreater(text.count("caput,"), 5)
         self.assertEqual(text.count("caput ,"), 1)
 
+    def test_unclosed_paragraph_is_not_lost(self) -> None:
+        # The page leaves the <p> of these provisions open; the next <p> used to discard them.
+        for norm, ref, text in (("cf", "17", "§ 9º Dos recursos oriundos do Fundo Especial"),
+                                ("cf", "149-C", "§ 3º Nas importações efetuadas"),
+                                ("cf", "195", "§ 19. A devolução de que trata"),
+                                ("adct", "119", "Parágrafo único. Para efeitos do disposto")):
+            article = next(item for item in self.sections[norm] if item.ref == ref)
+            self.assertIn(text, article.text)
+
     def test_struck_wording_is_not_selected_as_current_text(self) -> None:
         cf_six = next(item for item in self.sections["cf"] if item.ref == "6")
         self.assertIn("alimentação", cf_six.text)

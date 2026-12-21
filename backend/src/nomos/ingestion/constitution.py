@@ -34,7 +34,7 @@ class Paragraphs(HTMLParser):
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
         self.tags: list[tuple[str, bool]] = []
-        self.depth = 0
+        self.open = False
         self.all_parts: list[str] = []
         self.current_parts: list[str] = []
         self.paragraphs: list[tuple[str, str]] = []
@@ -44,31 +44,35 @@ class Paragraphs(HTMLParser):
         crossed = tag in {"strike", "s", "del"} or "line-through" in (attributes.get("style") or "").lower()
         self.tags.append((tag, crossed))
         if tag == "p":
-            self.depth += 1
-            self.all_parts = []
-            self.current_parts = []
+            self._flush()  # Planalto leaves many <p> unclosed; a new one ends the previous, as in browsers.
+            self.open = True
         elif tag in EMPHASIS:
             self._boundary()
 
     def handle_data(self, data: str) -> None:
-        if self.depth:
+        if self.open:
             self.all_parts.append(data)
             if not any(crossed for _, crossed in self.tags):
                 self.current_parts.append(data)
 
     def _boundary(self) -> None:
-        if self.depth:
+        if self.open:
             self.all_parts.append(BOUNDARY)
             self.current_parts.append(BOUNDARY)
+
+    def _flush(self) -> None:
+        whole = clean(self.all_parts)
+        if whole:
+            self.paragraphs.append((whole, clean(self.current_parts)))
+        self.open = False
+        self.all_parts = []
+        self.current_parts = []
 
     def handle_endtag(self, tag: str) -> None:
         if tag in EMPHASIS:
             self._boundary()
-        if tag == "p" and self.depth:
-            self.depth -= 1
-            whole = clean(self.all_parts)
-            if whole:
-                self.paragraphs.append((whole, clean(self.current_parts)))
+        if tag == "p":
+            self._flush()
         for index in range(len(self.tags) - 1, -1, -1):
             if self.tags[index][0] == tag:
                 del self.tags[index:]
@@ -160,3 +164,31 @@ def parse_section(paragraphs: list[tuple[str, str]], urn: str, root_name: str) -
         publish()
 
     return [selected[ref][1] for ref in sorted(selected, key=lambda value: (int(value.split("-")[0]), value))]
+
+
+def validate(raw: bytes, manifest: dict) -> dict[str, list[Article]]:
+    digest = sha256(raw).hexdigest()
+    if digest != manifest["source_sha256"]:
+        raise ValueError(f"Snapshot SHA-256 differs from manifest: {digest}")
+    decoded = raw.decode(manifest["encoding"])
+    for marker in manifest["required_text"]:
+        if marker not in decoded:
+            raise ValueError(f"Snapshot lacks required marker: {marker}")
+    parsed = parse_constitution(raw)
+    for key, urn in (("cf", CF_URN), ("adct", ADCT_URN)):
+        expected_norm = manifest["norms"][key]
+        if expected_norm["norm_urn"] != urn:
+            raise ValueError(f"Unexpected URN for {key}")
+        articles = parsed[key]
+        refs = [article.ref for article in articles]
+        first, last = expected_norm["base_article_range"]
+        expected = {str(number) for number in range(first, last + 1)}
+        expected.update(expected_norm["suffixed_articles"])
+        if len(refs) != len(set(refs)) or set(refs) != expected or len(refs) != expected_norm["expected_article_count"]:
+            raise ValueError(f"{key} article manifest differs: missing={sorted(expected - set(refs))}, unexpected={sorted(set(refs) - expected)}")
+        revoked = {article.ref for article in articles if article.source_status == "revogado"}
+        if revoked != set(expected_norm["revoked_articles"]):
+            raise ValueError(f"{key} revoked article manifest differs")
+        if any(article.source_status not in {"texto_consolidado", "revogado"} for article in articles):
+            raise ValueError(f"{key} contains an article without a current source status")
+    return parsed

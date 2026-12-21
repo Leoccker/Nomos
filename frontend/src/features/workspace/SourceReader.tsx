@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { Overline } from '../../components/Overline'
 import { scrollBehavior, useEscape } from '../../hooks/a11y'
+import { effectiveDateNotice, hasEffectiveDate } from '../../lib/labels'
 import type { Reader } from '../../lib/types'
 
 export function SourceReader({ reader, onClose }: { reader: Reader; onClose: () => void }) {
@@ -19,6 +20,7 @@ export function SourceReader({ reader, onClose }: { reader: Reader; onClose: () 
       <button className="text-28 text-muted" ref={closeButton} onClick={onClose} aria-label="Fechar fonte">×</button>
     </header>
     <p className="my-3 text-12 leading-[1.6] wrap-anywhere text-muted">{reader.meta}</p>
+    {reader.source_url && hasEffectiveDate(reader.text) && <p className="mb-3 rounded-md bg-amber-bg px-3 py-2 text-12 leading-normal text-amber">{effectiveDateNotice}</p>}
     {reader.excerpt && at < 0 && <blockquote className="my-3.5 border-l-3 border-red bg-red-bg px-4 py-3 font-serif text-14 leading-[1.7] whitespace-pre-wrap">{reader.excerpt}</blockquote>}
     <div className="mb-3 max-h-[45vh] overflow-auto rounded-md border border-border bg-white p-4 font-serif text-14 leading-[1.7] wrap-anywhere whitespace-pre-wrap">
       {!reader.text ? 'Não há texto extraído para esta versão.'
