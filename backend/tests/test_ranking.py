@@ -118,6 +118,26 @@ class SufficiencyTests(unittest.TestCase):
                            semantic_thresholds={"e5@fixed": {"public": 0.8}})
         self.assertFalse(result["sufficient"])
 
+    def test_laws_pass_by_similarity_and_documents_by_words(self):
+        def decide(query, *items, model="gemini-embedding-2", revision="768d"):
+            result = ranking.sufficiency(query, list(items), model=model, revision=revision, scope="all",
+                                         config=ranking.RetrievalConfig())
+            return result["sufficient"], result.get("approved_sources")
+        near = candidate("near", "121", "Matar alguém", 0.70)
+        far = candidate("far", "5", "quórum aprovação emenda", 0.69)
+        document = candidate("doc", None, "quórum aprovação emenda", 0.10)
+        document.source_type = "case_document"
+        question = "quórum aprovação emenda"
+        self.assertEqual(decide(question, near), (True, ["legislation"]))
+        self.assertEqual(decide(question, far), (False, []))  # shared words are not support for a law
+        self.assertEqual(decide(question, far, document), (True, ["case_document"]))
+        self.assertEqual(decide("homicídio", near, document), (True, ["legislation"]))
+        self.assertEqual(decide(question, document), (True, None))
+        self.assertTrue(decide(question, far, model="e5", revision="fixed")[0])  # 0.70 was measured for one model
+        # Naming an article still requires that article.
+        self.assertFalse(decide("O que diz o art. 5 da CF?", near)[0])
+        self.assertTrue(decide("O que diz o art. 5 da CF sobre quórum?", far)[0])
+
 
 if __name__ == "__main__":
     unittest.main()

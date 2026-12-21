@@ -1,6 +1,6 @@
 # Outras legislações no corpus, com atualização automática — plano
 
-**Estado:** as cinco etapas foram implementadas e medidas em 21/12/2026. Em aberto: a regra do portão de abstenção no caminho local.
+**Estado:** as cinco etapas foram implementadas e medidas em 21/12/2026.
 
 **Objetivo:** incluir CDC, CP, CPC, CC e CLT, de modo que adicionar uma lei seja criar um arquivo e que todas se atualizem sozinhas.
 
@@ -140,15 +140,16 @@ O manifesto passa a ser gerado pelo parser, então deixa de ser uma conferência
 | Leis novas (50) | 32 | 49 | 50 |
 
 - Com vetores reais, os ajustes na parte textual rendem pouco: sem eles, o 1º lugar seria 65 de 86 e 28 de 50, e os 5 primeiros, 82 e 47.
-- **O portão do caminho local (casos confidenciais e falha do gerador) está fraco.** Ele mede palavras em comum, e com milhares de artigos quase tudo tem alguma. A similaridade do vetor separa melhor:
+- **O portão do caminho local (casos confidenciais e falha do gerador) passou a usar similaridade nas leis.** Ele media palavras em comum, e com milhares de artigos quase tudo tem alguma:
 
 | Regra | Aceita respondíveis (136) | Aceita não respondíveis (73) |
 |---|---|---|
-| Atual: cobertura ≥ 0,60 | 101 (74%) | 26 (36%) |
-| Similaridade ≥ 0,70 | 125 (92%) | 7 (10%) |
+| Antiga: cobertura ≥ 0,60 | 101 (74%) | 26 (36%) |
+| Nova: similaridade ≥ 0,70 | 125 (92%) | 7 (10%) |
 
 - Calibrando em metade das perguntas e testando na outra (200 sorteios), a similaridade aceita 90% das respondíveis e 11% das demais, com limiar entre 0,68 e 0,71. Só foi medida a busca na legislação, não em documentos do caso.
-- `NOMOS_SEMANTIC_THRESHOLDS` não basta: ele só soma aceites à cobertura, e as não respondíveis aceitas subiriam para 31. Trocar a regra ainda está **em aberto**.
+- A regra é por fonte. Documento do caso continua na cobertura, e a resposta só mostra a fonte que passou. Pergunta que cita um artigo mantém a regra antiga, porque nenhuma das medidas citava artigo. O limiar vale só para o `gemini-embedding-2`; outro modelo volta à cobertura até ser medido (`LAW_SIMILARITY` em `retrieval/ranking.py`).
+- Entre as 11 respondíveis recusadas estão perguntas curtas, como "O que é teletrabalho?" (0,69) e "Qual o prazo geral de prescrição?" (0,69).
 - Dez perguntas marcadas como sem resposta em `review_queue.json` passaram a ter resposta com as leis novas (por exemplo, usucapião no Código Civil). Ficaram fora desta conta e precisam de novo gabarito antes do teste final.
 
 Para repetir, com o índice pronto:

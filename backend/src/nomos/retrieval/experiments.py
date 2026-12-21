@@ -44,7 +44,7 @@ def order_scored(question: str, candidates: list[Candidate], pinned=frozenset())
 def policy_config(policy: ExperimentPolicy, config: RetrievalConfig) -> RetrievalConfig:
     """The runtime configuration that reproduces this policy; its gate identity binds calibrated profiles."""
     passage = policy.gate == 'passage'
-    return replace(config, reranker_enabled=passage, passage_gate=passage, semantic_thresholds={},
+    return replace(config, reranker_enabled=passage, passage_gate=passage, semantic_thresholds={}, law_similarity={},
                    reranker_reorders=policy.ordering == 'reranker', reranker_candidate_limit=policy.candidate_limit)
 
 

@@ -295,12 +295,13 @@ def _ask(case_id: UUID, payload: Ask, context: RequestContext) -> dict:
     if generated is not None:
         safe_claims, citations, meta, nearest_topics, generator_status = generated
     else:
-        # Local path: retrieved excerpts only, behind the coverage gate.
+        # Local path: retrieved excerpts only, behind the sufficiency gate.
         found, meta = _retrieve(context, case_id, question, payload.scope)
         supported = bool(found) and meta["sufficient"]
         safe_claims = []
         with transaction(context=context, case_id=case_id) as conn:
-            citations = [_citation(item) for item in found[:5] + transition_rules(conn, found[:5])] if supported else []
+            shown = [item for item in found[:5] if item.source_type in meta.get("approved_sources", SCOPE_TYPES["all"])]
+            citations = [_citation(item) for item in shown + transition_rules(conn, shown)] if supported else []
         nearest_topics = [] if supported else list(dict.fromkeys(item.label for item in found[:3]))
     status = response_status(safe_claims, citations, generator_status)
     notice = "A vigência em data específica não foi validada para o texto consolidado."

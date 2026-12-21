@@ -59,18 +59,18 @@ def compare_fusion(dataset: dict, context: RequestContext, case_id: UUID) -> Non
     current = RetrievalConfig.from_env()
     configurations = {
         "baseline": replace(current, rrf_k=60, vector_weight=1, lexical_weight=1,
-                            conjunctive=True, article_limit=30, semantic_thresholds={}),
+                            conjunctive=True, article_limit=30, semantic_thresholds={}, law_similarity={}),
         "default-runtime": current,
         "no-conjunctive": replace(current, rrf_k=60, vector_weight=1, lexical_weight=1,
-                                  conjunctive=False, article_limit=30, semantic_thresholds={}),
+                                  conjunctive=False, article_limit=30, semantic_thresholds={}, law_similarity={}),
         "weighted-60": replace(current, rrf_k=60, vector_weight=2, conjunctive=False,
-                               article_limit=2, semantic_thresholds={}),
+                               article_limit=2, semantic_thresholds={}, law_similarity={}),
         "weighted-20": replace(current, rrf_k=20, vector_weight=2, conjunctive=False,
-                               article_limit=2, semantic_thresholds={}),
+                               article_limit=2, semantic_thresholds={}, law_similarity={}),
         "weighted-10": replace(current, rrf_k=10, vector_weight=3, conjunctive=False,
-                               article_limit=2, semantic_thresholds={}),
+                               article_limit=2, semantic_thresholds={}, law_similarity={}),
         "weighted-10-conjunctive": replace(current, rrf_k=10, vector_weight=3, conjunctive=True,
-                                           article_limit=2, semantic_thresholds={}),
+                                           article_limit=2, semantic_thresholds={}, law_similarity={}),
     }
     configurations = {name: config if name == "default-runtime" else replace(
         config, reranker_enabled=False, reranker_thresholds={}) for name, config in configurations.items()}
@@ -118,7 +118,7 @@ def compare_fusion(dataset: dict, context: RequestContext, case_id: UUID) -> Non
                                           if meta["semantic_similarity"] is not None})
         for threshold in [None] + ([] if name == "baseline" or config.reranker_enabled else thresholds):
             false_abstentions = false_passes = 0
-            calibrated = replace(config, semantic_thresholds={} if threshold is None else {
+            calibrated = replace(config, law_similarity={}, semantic_thresholds={} if threshold is None else {
                 f"{identity['embedding_model']}@{identity['embedding_revision']}": {"public": threshold}})
             for row, found, meta in calibration:
                 passed = sufficiency(row["question"], found, model=meta["embedding_model"],

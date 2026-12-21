@@ -304,6 +304,18 @@ class CaseContextChatTests(unittest.TestCase):
         self.assertFalse(any("FROM chat_message" in sql or "FROM document d" in sql for sql, _ in self.store.log))
         self.assertEqual((result["generator_status"], result["status"]), ("local_only", "evidence_only"))
 
+    def test_local_answer_shows_only_the_source_that_passed(self):
+        self.store.confidential[CASE] = True
+        document = Candidate(id="d1", source_type="case_document", source_version_id="1", content_sha256="d" * 64,
+                             text=PAGES[0], label="notificacao.txt, p. 1", score=0.4)
+        decision = {"sufficient": True, "counts": {}, "approved_sources": ["case_document"]}
+        with patch.dict(os.environ, {"NOMOS_HOSTED_EGRESS_APPROVED": "true"}), \
+             patch.object(chat, "transaction", lambda **kwargs: nullcontext(self.store)), \
+             patch.object(chat, "require_case"), patch.object(chat, "audit"), \
+             patch.object(chat, "retrieve", return_value=([public("c1", ART145, "145"), document], decision)):
+            result = chat._ask(CASE, chat.Ask(question="Quem notificou?", scope="all"), USER)
+        self.assertEqual([item["source_type"] for item in result["citations"]], ["case_document"])
+
     def test_context_never_includes_another_case(self):
         self.ask("Pergunta no outro caso sobre partilha", answer(), case=OTHER)
         self.store.log.clear()

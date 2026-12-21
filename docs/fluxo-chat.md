@@ -276,7 +276,7 @@ Detalhes de cada etapa:
 - **Três listas por fonte**: FTS conjuntiva (precisão), FTS disjuntiva (revocação) e vizinhos densos por distância de cosseno (`<=>`). A fusão por RRF com `k = 60` dispensa normalizar escalas de score diferentes.
 - **Referência explícita a artigo**: `article_reference` reconhece "art. 5º", "artigo 37", "art. 121-A" e a norma pelos apelidos do manifesto ("ADCT", "CF/88", "Código Civil"). O artigo exato recebe bônus de 1,0, que fica acima de qualquer soma de RRF.
 - **Cobertura** (`query.coverage`): fração dos termos da pergunta que aparecem nos 3 primeiros candidatos. Se a pergunta cita um artigo e ele não está entre os 3 primeiros, a cobertura é 0. Isso impede que outro artigo responda no lugar.
-- **Gate de cobertura, só no caminho local**: `supported = bool(found) and coverage >= NOMOS_COVERAGE_THRESHOLD` (padrão 0,60). Se `supported`, as citações são `found[:5]`. Senão, não há citações, e `nearest_topics` recebe os rótulos dos 3 primeiros candidatos. No caminho com contexto o gate não bloqueia: quem decide se há base é o modelo, e a validação literal decide o que sobrevive.
+- **Gate de suficiência, só no caminho local**: cada fonte é julgada nos 5 primeiros candidatos. Lei passa com similaridade do vetor ≥ 0,70 (`LAW_SIMILARITY`, medido só para o `gemini-embedding-2`); documento do caso passa com `coverage >= NOMOS_COVERAGE_THRESHOLD` (padrão 0,60). Pergunta que cita um artigo e outros modelos de embeddings usam só a cobertura. Se alguma fonte passa, as citações são os trechos dela em `found[:5]`. Senão, não há citações, e `nearest_topics` recebe os rótulos dos 3 primeiros candidatos. No caminho com contexto o gate não bloqueia: quem decide se há base é o modelo, e a validação literal decide o que sobrevive.
 - **Busca pedida pelo modelo**: cada consulta roda `retrieve(consulta, scope="public")`; os resultados são deduplicados pelo id do chunk (fica o maior score) e os 10 melhores entram no contexto como `busca-1` … `busca-10`.
 - **Lei citada na pergunta** (`named_laws`): se a pergunta nomeia uma ou mais leis, as listas só trazem trechos delas; citar a Constituição inclui o ADCT. Um trecho entre aspas é buscado como frase.
 - **Regra de transição** (`transition_rules`): se um artigo do contexto ainda se aplica por etapas (art. 7º da CF, pela EC 141/2026), a regra entra como `transicao-1`, com a data de hoje, e pode ser citada.
@@ -472,7 +472,7 @@ Os três estados retornam HTTP 200. A abstenção é um resultado válido, não 
 | Variável | Padrão | Efeito no fluxo |
 |---|---|---|
 | `NOMOS_EMBEDDING_URL` | vazio | Vazio usa o `gemini-embedding-2` (exige `GEMINI_API_KEY` e `NOMOS_HOSTED_EGRESS_APPROVED=true`). Preenchido aponta para o adaptador determinístico dos testes. Timeout fixo de 60 s. |
-| `NOMOS_COVERAGE_THRESHOLD` | `0.60` | Limiar do gate de recuperação no caminho local (deve ser calibrado só na partição de calibração). |
+| `NOMOS_COVERAGE_THRESHOLD` | `0.60` | Limiar de palavras em comum no caminho local, para documentos do caso e perguntas que citam um artigo (deve ser calibrado só na partição de calibração). |
 | `NOMOS_HOSTED_EGRESS_APPROVED` | `false` | Sem `true`, nenhuma chamada sai para o modelo hospedado. |
 | `NOMOS_LLM_PROVIDER` | `gemini` se houver `GEMINI_API_KEY`, senão `openai` | Escolhe o gerador. |
 | `GEMINI_API_KEY` | — | Chave da API do Gemini. |
