@@ -30,8 +30,8 @@ def embed_missing(texts: dict[str, str], known: dict[str, str], identity: tuple[
     """Vector literal of every content hash; only texts without a known vector reach the embedding provider."""
     vectors = {digest: known[digest] for digest in texts if digest in known}
     missing = [digest for digest in texts if digest not in known]
-    for start in range(0, len(missing), 16):
-        batch = missing[start:start + 16]
+    for start in range(0, len(missing), 100):  # the most texts Gemini takes in one call
+        batch = missing[start:start + 100]
         encoded = _embed_patiently([texts[digest] for digest in batch])
         if (encoded.model, encoded.revision) != identity:
             raise ValueError("Embedding identity changed during indexing")

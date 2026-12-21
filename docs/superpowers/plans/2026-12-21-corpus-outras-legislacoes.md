@@ -1,6 +1,6 @@
 # Outras legislações no corpus, com atualização automática — plano
 
-**Estado:** as cinco etapas foram implementadas em 21/12/2026. Falta medir a busca com o modelo de embeddings real.
+**Estado:** as cinco etapas foram implementadas e medidas em 21/12/2026. Em aberto: a regra do portão de abstenção no caminho local.
 
 **Objetivo:** incluir CDC, CP, CPC, CC e CLT, de modo que adicionar uma lei seja criar um arquivo e que todas se atualizem sozinhas.
 
@@ -116,11 +116,11 @@ O manifesto passa a ser gerado pelo parser, então deixa de ser uma conferência
 - O índice lateral carrega os 2.092 artigos do CC de uma vez (656 KB, menos de 0,1 s local), agrupa por livro, título e capítulo e rola até o artigo aberto.
 - A primeira indexação com o Gemini envia milhares de trechos. Se a cota por minuto acabar, o `atualizador` espera um minuto e continua, até cinco vezes por lote.
 
-### 5. Avaliação e aviso automático (implementada em 21/12/2026; falta medir com o modelo real)
+### 5. Avaliação e aviso automático (implementada em 21/12/2026)
 
 - **Aviso:** quando uma lei não puder ser conferida ou publicada, a tela dela mostra desde quando o texto pode estar desatualizado (`norm.unchecked_since`, migração `0015`). Some na primeira conferência que der certo.
 - **Perguntas novas:** `backend/data/eval/retrieval_codes.json` tem 10 por lei (CDC, CP, CPC, CC e CLT) e 10 negativas para calibrar. São rascunhos, sem revisão jurídica. As âncoras são conferidas a cada atualização.
-- **Mais leis competem pelas mesmas vagas.** Medição só da parte textual, sem os vetores, sobre as 86 perguntas de CF/ADCT com gabarito:
+- **Mais leis competem pelas mesmas vagas.** Primeira medição, só da parte textual, sem os vetores, sobre as 86 perguntas de CF/ADCT com gabarito:
 
 | Artigo certo entre os 5 primeiros de alguma lista textual | CF/ADCT sozinhos | Todas as leis |
 |---|---|---|
@@ -131,9 +131,27 @@ O manifesto passa a ser gerado pelo parser, então deixa de ser uma conferência
 - Nas 50 perguntas das leis novas, a parte textual acha 42 (31 antes do `ts_rank`). As perdidas são perguntas coloquiais, que dependem dos vetores. "Qual a pena para feminicídio?" encontra o art. 121-A.
 - Os ajustes foram feitos olhando para essas mesmas 86 perguntas, então os números tendem a ser otimistas.
 
-**Risco conhecido no caminho local (casos confidenciais):** com embeddings de teste, o portão de cobertura acertou só 12 de 20 perguntas de calibração no melhor limiar. Com milhares de artigos, quase toda pergunta fora do corpus encontra palavras em comum em algum deles, e o sistema pode mostrar trechos sem relação em vez de se abster. Mudar o limiar não resolve. No caminho com o Gemini, quem decide se há base é o modelo, e a conferência literal continua valendo.
+**Medição com o `gemini-embedding-2` (21/12/2026).** Busca completa, com os 5.790 trechos reais. Indexar tudo levou 5 min 17 s.
 
-**Falta:** medir com o `gemini-embedding-2` e rever o portão, que foi ajustado só com CF/ADCT. Isso usa a chave e a cota do Gemini. Com o índice pronto:
+| Artigo certo entre os primeiros | 1º | 5 primeiros | 10 primeiros |
+|---|---|---|---|
+| CF/ADCT sozinhos (86 perguntas) | 78 | 84 | 86 |
+| CF/ADCT com todas as leis (86) | 73 | 83 | 86 |
+| Leis novas (50) | 32 | 49 | 50 |
+
+- Com vetores reais, os ajustes na parte textual rendem pouco: sem eles, o 1º lugar seria 65 de 86 e 28 de 50, e os 5 primeiros, 82 e 47.
+- **O portão do caminho local (casos confidenciais e falha do gerador) está fraco.** Ele mede palavras em comum, e com milhares de artigos quase tudo tem alguma. A similaridade do vetor separa melhor:
+
+| Regra | Aceita respondíveis (136) | Aceita não respondíveis (73) |
+|---|---|---|
+| Atual: cobertura ≥ 0,60 | 101 (74%) | 26 (36%) |
+| Similaridade ≥ 0,70 | 125 (92%) | 7 (10%) |
+
+- Calibrando em metade das perguntas e testando na outra (200 sorteios), a similaridade aceita 90% das respondíveis e 11% das demais, com limiar entre 0,68 e 0,71. Só foi medida a busca na legislação, não em documentos do caso.
+- `NOMOS_SEMANTIC_THRESHOLDS` não basta: ele só soma aceites à cobertura, e as não respondíveis aceitas subiriam para 31. Trocar a regra ainda está **em aberto**.
+- Dez perguntas marcadas como sem resposta em `review_queue.json` passaram a ter resposta com as leis novas (por exemplo, usucapião no Código Civil). Ficaram fora desta conta e precisam de novo gabarito antes do teste final.
+
+Para repetir, com o índice pronto:
 
 ```bash
 docker compose run --rm -e NOMOS_EVAL_DATASET=/app/data/eval/retrieval_codes.json --entrypoint python api -m nomos.retrieval.evaluate --user-id <id> --case-id <id>
