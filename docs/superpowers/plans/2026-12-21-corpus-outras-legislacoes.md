@@ -80,17 +80,13 @@ O manifesto passa a ser gerado pelo parser, então deixa de ser uma conferência
 
 **Aceite:** rodar duas vezes seguidas não gera diff; uma página de desafio simulada é recusada; as 80 âncoras da fila de avaliação continuam no texto (já conferido).
 
-### 2. Publicação sem buraco na busca (parcial, em 21/12/2026)
+### 2. Publicação sem buraco na busca (implementada em 21/12/2026)
 
-Feito: o `atualizador` publica textos e índice na mesma transação; se a indexação falhar, a versão anterior continua no ar.
-
-Falta:
-
-- Reaproveitar o vetor de todo trecho com o mesmo `content_sha256` e modelo, para que uma atualização só pague os trechos alterados. Hoje os cerca de 800 trechos são refeitos a cada mudança.
-- A identidade do índice passar a ser o hash do conjunto (URN, SHA, versão do parser), necessário com mais de uma fonte.
-- Apagar os índices antigos e conferir se o HNSW ainda devolve 30 resultados com vários índices na tabela, porque o filtro por índice pode ser aplicado depois da busca. Se não devolver, usar busca exata.
-
-**Aceite:** citações antigas abrem a versão original; atualização de um artigo gera embeddings só dos trechos dele.
+- O `atualizador` publica textos e índice na mesma transação; se a indexação falhar, a versão anterior continua no ar.
+- O índice é identificado pelo conjunto de fontes (URN, SHA e versão do parser), já preparado para várias leis.
+- Só os trechos que mudaram geram embeddings novos. Num teste com um artigo alterado, foi 1 de 803.
+- O índice anterior é apagado na troca. Voltar a um texto antigo também só gera embeddings do que difere. As versões dos artigos ficam no banco, e as citações antigas continuam abrindo.
+- HNSW: não perde resultados, porque nunca é usado. O desempate por `id` na ordenação faz o PostgreSQL 16 percorrer todos os trechos, então a busca é exata. Com 8 mil vetores sintéticos, levou cerca de 27 ms. Reavaliar ao mudar a versão do PostgreSQL ou se o corpus crescer muito além disso.
 
 ### 3. Fim da suposição "só CF e ADCT", com o CDC como primeira lei nova
 

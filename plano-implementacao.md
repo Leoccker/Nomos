@@ -87,7 +87,7 @@ Ainda: dispositivos revogados podem ter **corpo vazio** (`§ 7º (Revogado pela 
 A busca FTS (`portuguese`) e o adaptador determinístico de embeddings permitiram construir o MVP antes das escolhas de modelo. Banco vetorial, embeddings e gerador já estão escolhidos (ADR-001/002/003). Continuam abertos:
 - **Portão de recuperação.** O sinal e o limiar τ precisam ser recalibrados com o `gemini-embedding-2`, somente na partição de calibração. O 0,60 atual foi calibrado com o E5.
 - **Recall e nDCG.** Os números absolutos dependem do teste final congelado.
-- **Índice.** Os parâmetros HNSW são hoje os padrões do pgvector, sobre `vector(768)`; devem ser medidos de novo após a expansão do corpus.
+- **Índice.** O HNSW existe com os parâmetros padrão do pgvector, sobre `vector(768)`, mas o PostgreSQL 16 não o usa por causa do desempate por `id`: a busca é exata. Medir de novo após a expansão do corpus.
 - **Latência (RNF01) e custo por consulta.** É preciso medir com os modelos hospedados; as medições existentes são do E5 local.
 - **Reranker.** A política com reranker local continua desligada por padrão ([ajuste da recuperação](docs/ajuste-recuperacao.md)).
 
@@ -208,7 +208,7 @@ class GroundedAnswer(BaseModel):
 
 ## Pipeline de ingestão
 
-**Implementado para CF/ADCT:** `ingest` valida o snapshot fixado em `backend/data/raw/` (SHA-256 e manifesto) e publica CF e ADCT numa transação, excluindo o texto riscado do consolidado. `index-public` gera trechos e vetores num índice sombra e só o ativa ao terminar. O download (`fetch`), a extração de vigência e os parsers das outras normas continuam planejados conforme abaixo.
+**Implementado para CF/ADCT:** `ingest` valida o snapshot fixado em `backend/data/raw/` (SHA-256 e manifesto) e publica CF e ADCT numa transação, excluindo o texto riscado do consolidado. `index-public` gera trechos e vetores e troca o índice numa única transação. O download (`fetch`), a extração de vigência e os parsers das outras normas continuam planejados conforme abaixo.
 
 Seis estágios idempotentes e retomáveis, orquestrados pelos comandos `fetch|parse|index|verify`:
 
