@@ -1,5 +1,5 @@
 import { Skeleton } from '../../components/Skeleton'
-import { normLabel, sectionName } from '../../lib/labels'
+import { sectionName } from '../../lib/labels'
 import type { Article, Norm } from '../../lib/types'
 
 type Props = {
@@ -53,8 +53,8 @@ export function ArticleOutline({ norm, articles, results, selectedRef, search, l
       <button className="absolute top-2 right-2 hidden size-10 text-20 text-muted max-tablet:block" onClick={onClose} aria-label="Fechar índice">×</button>
       <div className="px-1">
         <span className="text-12 font-bold tracking-[.09em] text-navy-2">CORPUS PÚBLICO</span>
-        <h2 className="mt-1.5 mb-0.5 text-14">{normLabel[norm]}</h2>
-        <p className="mb-[17px] text-12 leading-[1.45] text-muted">{norm === 'cf' ? 'CF/1988' : 'Ato das Disposições Constitucionais Transitórias'}</p>
+        <h2 className="mt-1.5 mb-0.5 text-14">{norm.title}</h2>
+        <p className="mb-[17px] text-12 leading-[1.45] text-muted">{norm.name}</p>
       </div>
       {search && <button className="mb-[13px] p-1 text-left text-12 font-semibold text-navy-2 max-tablet:min-h-11" onClick={onClearSearch}>← Voltar a todos os artigos</button>}
       {loading && !results ? <Skeleton variant="list" label="Carregando lista de artigos" />

@@ -11,14 +11,14 @@ import unittest
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 from freeze_eval import freeze, read_reviewed  # noqa: E402
-from nomos.ingestion.constitution import parse_constitution  # noqa: E402
+from nomos.ingestion.parser import parse_page  # noqa: E402
 
 
 class FreezeGateTests(unittest.TestCase):
     def setUp(self):
         self.manifest = json.loads((ROOT / "backend/data/manifests/constitution.json").read_text())
         raw = (ROOT / "backend/data/raw" / self.manifest["source_file"]).read_bytes()
-        self.parsed = parse_constitution(raw)
+        self.parsed = parse_page(raw, self.manifest)
         self.queue = json.loads((ROOT / "backend/data/eval/review_queue.json").read_text())
 
     def test_draft_cannot_be_frozen(self):

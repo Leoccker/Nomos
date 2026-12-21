@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Modal } from '../../components/Modal'
 import { json, request } from '../../lib/api'
 import { matchCases } from '../../lib/caseSearch'
-import { articleLines, normShort } from '../../lib/labels'
+import { articleLines } from '../../lib/labels'
 import type { ArticleDetail, Case, CaseLaw } from '../../lib/types'
 
 type Props = { token: string; detail: ArticleDetail; fragment?: number; onClose: () => void }
@@ -14,7 +14,7 @@ export function AddToCaseDialog({ token, detail, fragment, onClose }: Props) {
   const [error, setError] = useState('')
   const [added, setAdded] = useState<{ item: Case; created: boolean } | null>(null)
   const link = useRef<HTMLAnchorElement>(null)
-  const article = `${normShort[detail.norm]}, Art. ${detail.article_ref}`
+  const article = `${detail.norm_label}, Art. ${detail.article_ref}`
   const line = fragment === undefined ? '' : articleLines(detail.text)[fragment]?.trim() ?? ''
   const visible = matchCases(cases ?? [], query)
 

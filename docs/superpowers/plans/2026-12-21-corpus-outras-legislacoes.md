@@ -1,6 +1,6 @@
-# Outras legislações no corpus, com atualização por comando — plano
+# Outras legislações no corpus, com atualização automática — plano
 
-**Estado:** proposta de 21/12/2026. Nada implementado.
+**Estado:** etapas 1, 2 e 3 implementadas em 21/12/2026. Faltam a 4 e a 5.
 
 **Objetivo:** incluir CDC, CP, CPC, CC e CLT, de modo que adicionar uma lei seja criar um arquivo e que todas se atualizem sozinhas.
 
@@ -50,14 +50,14 @@ Não foi encontrada documentação oficial da rota `/api/public`, então ela pod
 
 ## Como vai funcionar
 
-**Adicionar uma lei:** criar `data/manifests/<chave>.json` com chave, rótulo, nome, apelidos (`cdc`, `código de defesa do consumidor`), URN, URL e, se preciso, o marcador de início do corpo. Depois, rodar o comando de atualização.
+**Adicionar uma lei:** criar `data/manifests/<chave>.json` com chave, rótulo, nome, apelidos (`cdc`, `código de defesa do consumidor`), URN, URL e, se preciso, o marcador de início do corpo. Depois, rodar o comando de atualização e recriar os serviços.
 
 **Atualizar:**
 
 1. O serviço `atualizador` consulta o Planalto todo dia com o `ETag` guardado e ignora o que não mudou.
 2. Se mudou, corta o script do F5 (e não em `</html>`, que na CF e no CC aparece no meio do texto), grava o HTML, roda o parser e reescreve a parte fixada do manifesto (hash, data, `ETag`, lista de artigos).
 3. Mostra um relatório: artigos novos, alterados, revogados e **sumidos**, com o diff do texto. Destaca trechos alterados com "(Vigência)".
-4. Compara com a lista de alterações do Senado e avisa quando uma alteração listada lá não aparece no texto do Planalto, ou o contrário. Decisões judiciais que afetam um artigo também entram no relatório. É aviso, não bloqueio, porque a lista do Senado tem lacunas.
+4. Compara com a lista de alterações do Senado e avisa quando uma mudança recente de redação não aparece no texto do Planalto. É aviso, não bloqueio, porque a lista do Senado tem lacunas.
 5. O próprio serviço importa e indexa, sem revisão prévia. A versão nova só entra no ar quando o índice estiver completo. O relatório fica no log.
 6. Uma versão recusada só entra depois que uma pessoa a aceita no repositório.
 
@@ -88,25 +88,22 @@ O manifesto passa a ser gerado pelo parser, então deixa de ser uma conferência
 - O índice anterior é apagado na troca. Voltar a um texto antigo também só gera embeddings do que difere. As versões dos artigos ficam no banco, e as citações antigas continuam abrindo.
 - HNSW: não perde resultados, porque nunca é usado. O desempate por `id` na ordenação faz o PostgreSQL 16 percorrer todos os trechos, então a busca é exata. Com 8 mil vetores sintéticos, levou cerca de 27 ms. Reavaliar ao mudar a versão do PostgreSQL ou se o corpus crescer muito além disso.
 
-### 3. Fim da suposição "só CF e ADCT", com o CDC como primeira lei nova
+### 3. Fim da suposição "só CF e ADCT", com o CDC como primeira lei nova (implementada em 21/12/2026)
 
-O SQL usa `CASE ... ELSE 'adct'` em `corpus.py`, `laws.py` e `chat_context.py`, e `public_candidates.py` faz o mesmo em Python. Com uma terceira norma, um artigo do CDC apareceria rotulado como ADCT, sem erro.
+- `ingestion/norms.py` lê chave, rótulo, título, nome, URN e apelidos dos manifestos, e todo o backend usa essa lista. A migração `0015` ficou de fora: copiar esses dados para o banco criaria uma segunda verdade.
+- Um parser só, em `ingestion/parser.py`. O texto da CF, do ADCT e do CDC saiu idêntico ao dos parsers antigos, artigo por artigo. Um manifesto é uma página e pode ter mais de uma norma (`starts_after` marca onde começa a segunda).
+- `GET /corpus/norms` lista as leis publicadas. Menu, rótulos e busca do frontend vêm dela, então uma lei nova não exige mudança na tela.
+- "art. 57 da Lei nº 8.078/90" é reconhecido pelos apelidos, e a conferência de números aceita o número e a data oficiais da norma citada. Ano ou número errado continua derrubando o parágrafo.
+- O `atualizador` percorre todos os manifestos. A recusa de uma lei não segura as outras.
+- `ingestion/senado.py` avisa no log quando o Senado lista uma alteração que o Planalto não mostra. Só olha mudanças de redação do último ano (180 dias para medida provisória): sem esse filtro seriam 471 avisos nas cinco leis; com ele, nenhum hoje. No CDC de setembro, acusou a MP 1.393. Decisões judiciais ficam de fora, e a CF não tem essa conferência.
+- Texto que continua na página, mas riscado, não conta como sumido: é revogação ou medida provisória que caducou.
 
-- Migração `0015`: colunas `key` e `label` em `norm`, preenchidas pelo manifesto.
-- Backend: trocar as constantes de URN pelas colunas em `corpus`, `laws`, `chat_context`, `public_candidates`, `query`, `glossary` e `index_corpus`. Expor `GET /corpus/norms`.
-- Conferência com a lista de alterações do Senado no relatório do `atualizador`.
-- Referência a artigo: reconhecer a norma pelos apelidos do manifesto.
-- Conferência de números em `answer.py`: aceitar o número e o ano oficiais da norma citada. Hoje só "1988" tem exceção, e "Lei nº 8.078/1990" derrubaria o parágrafo.
-- Prompt do gerador: listar as normas disponíveis em vez de "CF/ADCT".
-- Frontend: menu, rótulos, `LawPicker`, `lawQuery.ts` e textos fixos passam a usar `/corpus/norms`. `lawQuery.ts` precisa aceitar `1.338`.
+**Aceite (conferido com gerador simulado e embeddings de teste):** pergunta sobre o art. 57 do CDC cita "CDC, Art. 57"; os testes de CF e ADCT continuam passando. A qualidade da busca com o modelo real fica para a etapa 5.
 
-**Aceite:** pergunta sobre o art. 57 do CDC cita o CDC, com link e rótulo corretos; CF e ADCT continuam como antes.
-
-### 4. Parser único e as quatro leis restantes
+### 4. As quatro leis restantes
 
 Ordem: **CP, CPC, CC, CLT**, cada uma com seu manifesto e seu teste.
 
-- Fundir `cdc.py` e `constitution.py`. Trava: o texto extraído de CF, ADCT e CDC deve ter os mesmos hashes de antes.
 - Tratar milhar, sufixos, erros de digitação e faixas, além de PARTE e LIVRO na hierarquia.
 - Rubricas: "Feminicídio" vem no parágrafo anterior ao art. 121-A e hoje cai no fim do art. 121.
 - Revogação: marcar como `revogado` o artigo cujo texto é só "(Revogado...)". Sem isso, cerca de 250 artigos entrariam na busca como texto vigente.

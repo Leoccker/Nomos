@@ -1,4 +1,4 @@
-"""Case-scoped list of constitutional provisions saved from chat sources."""
+"""Case-scoped list of legal provisions saved from chat sources."""
 
 from uuid import UUID
 
@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 
-from nomos.ingestion.constitution import ADCT_URN, CF_URN
+from nomos.ingestion.norms import norm_of, urns
 from nomos.security.auth import current_context
 from nomos.security.crypto import decrypt, encrypt
 from nomos.security.context import RequestContext, audit, require_case, transaction
@@ -46,8 +46,7 @@ def _set_note(conn, case_id: UUID, provision_id: int, note: str) -> None:
 
 def _laws(conn, case_id: UUID, provision_id: int | None = None):
     rows = conn.execute(text("""
-        SELECT CASE n.urn WHEN :cf_urn THEN 'cf' ELSE 'adct' END AS norm,
-            p.urn,p.article_ref,pv.heading_path,cl.source_version_id,cl.content_sha256,
+        SELECT n.urn AS norm_urn,p.urn,p.article_ref,pv.heading_path,cl.source_version_id,cl.content_sha256,
             pv.source_status,LEFT(pv.text,320) AS excerpt,cl.created_at,
             cl.provision_id,cl.note_ciphertext,cur.id AS current_version_id,
             (cur.id IS NULL OR cur.content_sha256 <> cl.content_sha256) AS text_changed
@@ -58,12 +57,14 @@ def _laws(conn, case_id: UUID, provision_id: int | None = None):
         LEFT JOIN provision_version cur ON cur.provision_id=p.id AND cur.snapshot_id=ns.id
         WHERE cl.case_id=:case AND (CAST(:provision AS bigint) IS NULL OR cl.provision_id=:provision)
         ORDER BY cl.created_at DESC
-    """), {"case": case_id, "provision": provision_id, "cf_urn": CF_URN}).mappings()
+    """), {"case": case_id, "provision": provision_id}).mappings()
     return [_public(case_id, row) for row in rows]
 
 
 def _public(case_id: UUID, row) -> dict:
     row = dict(row)
+    norm = norm_of(row.pop("norm_urn"))
+    row.update(norm=norm.key, norm_label=norm.label)
     ciphertext, provision_id = row.pop("note_ciphertext"), row.pop("provision_id")
     row["note"] = decrypt(ciphertext, _note_context(case_id, provision_id)).decode() if ciphertext else ""
     return row
@@ -84,8 +85,8 @@ def add_law(case_id: UUID, body: AddLaw, context: RequestContext = Depends(curre
         found = conn.execute(text("""
             SELECT pv.provision_id,pv.content_sha256,pv.text FROM provision_version pv
             JOIN provision p ON p.id=pv.provision_id JOIN norm n ON n.id=p.norm_id
-            WHERE pv.id=:id AND n.urn IN (:cf_urn,:adct_urn)
-        """), {"id": body.source_version_id, "cf_urn": CF_URN, "adct_urn": ADCT_URN}).one_or_none()
+            WHERE pv.id=:id AND n.urn=ANY(:urns)
+        """), {"id": body.source_version_id, "urns": urns()}).one_or_none()
         if found is None:
             raise HTTPException(404, "Article version not found")
         lines = _lines(found.text)

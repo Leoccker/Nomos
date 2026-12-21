@@ -2,7 +2,7 @@
 from dataclasses import dataclass, field
 from sqlalchemy import text
 from sqlalchemy.engine import Connection
-from nomos.ingestion.constitution import CF_URN, ADCT_URN
+from nomos.ingestion.norms import norm_of, norms, urns
 from nomos.retrieval.glossary import load_glossary, match_terms
 from nomos.retrieval.models import Candidate
 from nomos.retrieval.query import _terms, article_reference
@@ -11,11 +11,11 @@ from nomos.retrieval.ranking import RetrievalConfig
 def _public_candidate(row) -> Candidate:
     if isinstance(row, Candidate):
         return row
-    norm = "cf" if row.norm_urn == CF_URN else "adct"
+    norm = norm_of(row.norm_urn)
     return Candidate(id=str(row.id), source_type="legislation", source_version_id=str(row.source_version_id),
                      content_sha256=row.content_sha256, text=row.text,
-                     label=f"{'CF/1988' if norm == 'cf' else 'ADCT'}, Art. {row.article_ref}",
-                     urn=row.urn, norm=norm, article_ref=row.article_ref, source_url=row.source_url)
+                     label=f"{norm.label}, Art. {row.article_ref}",
+                     urn=row.urn, norm=norm.key, article_ref=row.article_ref, source_url=row.source_url)
 
 
 @dataclass
@@ -44,18 +44,17 @@ def collect_public(conn: Connection, question: str, *, index_id: str,
         JOIN provision p ON p.id=pv.provision_id JOIN norm n ON n.id=p.norm_id
         JOIN norm_snapshot ns ON ns.id=pv.snapshot_id AND ns.active
         WHERE ri.id=:index AND pv.source_status='texto_consolidado'
-          AND n.urn IN (:cf,:adct)"""
+          AND n.urn=ANY(:urns)"""
     fields = """SELECT pc.id,pc.text,pc.content_sha256,pv.id AS source_version_id,
         p.urn,p.article_ref,n.urn AS norm_urn,ns.source_url"""
-    params = {"index": index, "cf": CF_URN, "adct": ADCT_URN,
+    params = {"index": index, "urns": urns(),
               "query": lexical_query, "conjunctive": conjunctive_query, "vector": vector}
     if reference is not None:
         ref, norm = reference
         norm_filter = " AND n.urn=:norm_urn" if norm else ""
         exact = conn.execute(text(fields + " " + base +
             " AND p.article_ref=:ref" + norm_filter + " ORDER BY pc.chunk_no,pc.id LIMIT 8"),
-            {**params, "ref": ref, **({"norm_urn": CF_URN if norm == "cf" else ADCT_URN}
-                                     if norm else {})}).mappings().all()
+            {**params, "ref": ref, **({"norm_urn": norms()[norm].urn} if norm else {})}).mappings().all()
         
     else:
         exact = []
@@ -79,7 +78,7 @@ def collect_public(conn: Connection, question: str, *, index_id: str,
                 glossary.extend(conn.execute(text(fields + " " + base +
                     " AND n.urn=:norm_urn AND p.article_ref=:ref AND strpos(pc.text,:anchor)>0"
                     " ORDER BY pc.chunk_no,pc.id LIMIT 2"),
-                    {**params, "norm_urn": CF_URN if provision.norm == "cf" else ADCT_URN,
+                    {**params, "norm_urn": norms()[provision.norm].urn,
                      "ref": provision.article_ref, "anchor": provision.anchor}).mappings().all())
     return PublicCandidates([_public_candidate(row) for row in exact],
                             [_public_candidate(row) for row in precise],

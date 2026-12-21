@@ -1,4 +1,4 @@
-"""Build the CF/ADCT index and activate it in the caller's transaction."""
+"""Build the index of every published law and activate it in the caller's transaction."""
 
 from hashlib import sha256
 import os
@@ -6,7 +6,7 @@ from uuid import NAMESPACE_URL, uuid4, uuid5
 
 from sqlalchemy import create_engine, text
 
-from nomos.ingestion.constitution import ADCT_URN, CF_URN
+from nomos.ingestion.norms import norm_of, urns
 from nomos.retrieval.chunking import CHUNKER_VERSION, split_text
 from nomos.retrieval.embedding_client import DIMENSION, embed
 from nomos.retrieval.hybrid import _vector
@@ -30,17 +30,16 @@ def build_index(conn) -> str:
         n.urn,ns.source_sha256,ns.parser_version FROM provision_version pv
         JOIN provision p ON p.id=pv.provision_id JOIN norm n ON n.id=p.norm_id
         JOIN norm_snapshot ns ON ns.id=pv.snapshot_id AND ns.active
-        WHERE n.urn IN (:cf,:adct) AND pv.source_status='texto_consolidado'
-        ORDER BY n.urn,p.id"""), {"cf": CF_URN, "adct": ADCT_URN}).mappings().all()
-    if not rows or {row.urn for row in rows} != {CF_URN, ADCT_URN}:
-        raise ValueError("Both CF and ADCT must be imported before indexing")
+        WHERE n.urn=ANY(:urns) AND pv.source_status='texto_consolidado'
+        ORDER BY n.urn,p.id"""), {"urns": urns()}).mappings().all()
+    if missing := set(urns()) - {row.urn for row in rows}:
+        raise ValueError(f"Import every law before indexing; missing: {', '.join(sorted(missing))}")
     # The index belongs to this exact set of texts: any new source or parser version makes another index.
     sources = sorted({(row.urn, row.source_sha256, row.parser_version) for row in rows})
     identity = sha256(repr(sources).encode()).hexdigest()
     chunks = []
     for row in rows:
-        norm = "CF/1988" if row.urn == CF_URN else "ADCT"
-        header = f"{norm}, Art. {row.article_ref} — {row.heading_path}"
+        header = f"{norm_of(row.urn).label}, Art. {row.article_ref} — {row.heading_path}"
         for number, value in enumerate(split_text(row.text, header), 1):
             chunks.append((row.version_id, number, value))
     if not chunks:
@@ -72,7 +71,7 @@ def build_index(conn) -> str:
             {"id": uuid5(NAMESPACE_URL, f"{index_id}:{version_id}:{number}"),
              "index": index_id, "version": version_id, "number": number,
              "text": value, "hash": digest, "vector": vectors[digest]})
-    return (f"Activated index {index_id}: {len(chunks)} chunks from {len(rows)} current CF/ADCT articles, "
+    return (f"Activated index {index_id}: {len(chunks)} chunks from {len(rows)} current articles, "
             f"{len(texts.keys() - known.keys())} newly embedded")
 
 

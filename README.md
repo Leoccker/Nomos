@@ -2,7 +2,7 @@
 
 Assistente jurídico com RAG para advogados. Ele responde perguntas sobre a Constituição Federal de 1988 e o ADCT e sobre os documentos de cada caso. Cada afirmação da resposta cita um trecho conferido literalmente na fonte. Quando não há base, o sistema se abstém.
 
-Este é o MVP de um TCC. O corpus público tem só CF/ADCT. O que já funciona e o que falta estão no [roteiro do MVP](docs/mvp.md) e no [plano de implementação](plano-implementacao.md).
+Este é o MVP de um TCC. O corpus público tem CF, ADCT e CDC. O que já funciona e o que falta estão no [roteiro do MVP](docs/mvp.md) e no [plano de implementação](plano-implementacao.md).
 
 ## Executar
 
@@ -17,7 +17,7 @@ Requer Docker Engine com o plugin Compose. Na pasta `Projeto/`:
 Na primeira execução, o script:
 - gera o `.env` com senhas e chave aleatórias;
 - sobe banco, API, worker de OCR e frontend;
-- importa a CF/ADCT e cria o índice de busca;
+- importa as leis e cria o índice de busca;
 - pede e-mail e senha da primeira conta.
 
 Antes, coloque no `.env` a `GEMINI_API_KEY` e `NOMOS_HOSTED_EGRESS_APPROVED=true`. Sem isso, a busca não funciona. Depois de mudar o `.env`, recrie a API com `docker compose up -d --no-deps api`.
@@ -31,7 +31,7 @@ Sem o script, configure o `.env` e rode:
 
 ```sh
 docker compose up -d --build
-docker compose run --build -T --rm atualizador --once   # importa CF/ADCT e gera o índice; repita após mudar o modelo
+docker compose run --build -T --rm atualizador --once   # importa as leis e gera o índice; repita após mudar o modelo
 docker compose run --rm admin create-user --email pessoa@example.org
 ```
 
@@ -39,9 +39,9 @@ docker compose run --rm admin create-user --email pessoa@example.org
 
 - **Casos:** cada caso pertence a quem o criou e fica isolado dos outros, inclusive dos casos do mesmo usuário. Isso vale no banco, com RLS por usuário e caso.
 - **Documentos:** PDF, DOCX ou TXT de até 20 MiB; PDFs com até 50 páginas. O worker extrai o texto, faz OCR local de páginas digitalizadas e marca cada versão como pronta, parcial ou com falha. Versão sem texto útil não entra na busca.
-- **Perguntas:** em caso normal, o `gemini-4-helium` recebe o caso (documentos, leis salvas, notas e as 10 últimas trocas; num caso acima de 100 mil tokens, só as páginas mais relevantes) e pode pedir uma busca na CF/ADCT. O servidor confere cada trecho citado antes de mostrar a resposta. Detalhes em [fluxo do chat](docs/fluxo-chat.md).
+- **Perguntas:** em caso normal, o `gemini-4-helium` recebe o caso (documentos, leis salvas, notas e as 10 últimas trocas; num caso acima de 100 mil tokens, só as páginas mais relevantes) e pode pedir uma busca na legislação. O servidor confere cada trecho citado antes de mostrar a resposta. Detalhes em [fluxo do chat](docs/fluxo-chat.md).
 - **Modo confidencial:** nenhum modelo gera resposta; o copiloto mostra só os trechos encontrados. Perguntas e trechos ainda vão ao Google para gerar os embeddings ([ADR-002](docs/adr/002-embeddings-mvp.md)).
-- **Corpus:** CF e ADCT, a partir de um snapshot do [Planalto](https://www.planalto.gov.br/ccivil_03/constituicao/constituicao.htm) fixado por SHA-256. A data da coleta e a lista de artigos ficam em [`constitution.json`](backend/data/manifests/constitution.json). Artigos revogados aparecem na navegação, mas ficam fora da busca. A vigência em data específica ainda não é validada.
+- **Corpus:** CF, ADCT e CDC, a partir de snapshots do [Planalto](https://www.planalto.gov.br/ccivil_03/constituicao/constituicao.htm) fixados por SHA-256. A data da coleta, a lista de artigos e os apelidos de cada lei ficam em [`backend/data/manifests/`](backend/data/manifests/). Artigos revogados aparecem na navegação, mas ficam fora da busca. A vigência em data específica ainda não é validada.
 
 ## Dados e segurança
 
@@ -53,13 +53,13 @@ docker compose run --rm admin create-user --email pessoa@example.org
 
 ## Atualização das leis
 
-É automática. O serviço `atualizador` sobe com o Nomos, confere o Planalto ao iniciar e depois a cada 24 horas. Se a CF ou o ADCT mudou, ele publica o texto e o índice juntos; até terminar, a busca usa a versão anterior.
+É automática. O serviço `atualizador` sobe com o Nomos, confere o Planalto ao iniciar e depois a cada 24 horas. Se alguma lei mudou, ele publica o texto e o índice juntos; até terminar, a busca usa a versão anterior.
 
 ```sh
 docker compose logs atualizador   # o que mudou, artigo por artigo, e o que foi recusado
 ```
 
-O serviço mantém a versão publicada quando a página vem quebrada ou quando um artigo, parágrafo ou inciso some sem aviso de revogação, o que costuma ser erro de edição do Planalto. O log mostra `ATENÇÃO` e o motivo. Se a mudança estiver certa, aceite-a no repositório e recrie o serviço:
+O serviço mantém a versão publicada quando a página vem quebrada ou quando um artigo, parágrafo ou inciso some sem aviso de revogação, o que costuma ser erro de edição do Planalto. O log mostra `ATENÇÃO` e o motivo; as outras leis seguem atualizando. O mesmo aviso aparece, sem bloquear nada, quando o Senado lista uma alteração recente que o Planalto ainda não mostra (a CF não tem essa conferência). Se a mudança estiver certa, aceite-a no repositório e recrie o serviço:
 
 ```sh
 PYTHONPATH=backend/src python3 -m nomos.ingestion.planalto --aceitar-sumidos

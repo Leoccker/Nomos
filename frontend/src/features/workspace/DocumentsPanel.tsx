@@ -41,7 +41,7 @@ export function DocumentsPanel({ documents, uploading, onUpload, onOpen }: Props
     </div>
     <UploadControl compact={documents.length > 0} uploading={uploading} onUpload={onUpload} />
     {documents.length === 0
-      ? <p className="mx-0.5 my-3 text-12 leading-[1.6] text-muted">Os documentos enviados aparecerão aqui. Você também pode perguntar ao copiloto apenas sobre a Constituição e o ADCT.</p>
+      ? <p className="mx-0.5 my-3 text-12 leading-[1.6] text-muted">Os documentos enviados aparecerão aqui. Você também pode perguntar ao copiloto apenas sobre a legislação.</p>
       : <ul className="mt-[17px] flex flex-col gap-2">{documents.map(document => <DocumentItem key={document.id} document={document} onOpen={() => onOpen(document)} />)}</ul>}
   </section>
 }

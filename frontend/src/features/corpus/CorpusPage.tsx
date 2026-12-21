@@ -5,8 +5,7 @@ import { Skeleton } from '../../components/Skeleton'
 import { SkipLink } from '../../components/SkipLink'
 import { useTitle } from '../../hooks/a11y'
 import { goArticle } from '../../hooks/useHash'
-import { normLabel } from '../../lib/labels'
-import type { Article, Norm } from '../../lib/types'
+import type { Article } from '../../lib/types'
 import { AddToCaseDialog } from './AddToCaseDialog'
 import { ArticleOutline } from './ArticleOutline'
 import { ArticleEmpty, ArticleView } from './ArticleView'
@@ -14,7 +13,7 @@ import { CorpusSidebar } from './CorpusSidebar'
 import { LawSearch } from './LawSearch'
 import { useCorpus } from './useCorpus'
 
-type Props = { token: string; norm: Norm; selectedRef: string; onWorkspace: () => void; onLogout: () => void }
+type Props = { token: string; norm: string; selectedRef: string; onWorkspace: () => void; onLogout: () => void }
 
 export function CorpusPage({ token, norm, selectedRef, onWorkspace, onLogout }: Props) {
   const [query, setQuery] = useState('')
@@ -26,11 +25,13 @@ export function CorpusPage({ token, norm, selectedRef, onWorkspace, onLogout }: 
   // Trecho escolhido no "+": undefined é o artigo inteiro; null fecha o diálogo.
   const [adding, setAdding] = useState<{ fragment?: number } | null>(null)
   const opener = useRef<HTMLElement | null>(null)
-  const { articles, results, detail, loadingList, loadingDetail, searching, error, setError, reload } = useCorpus(norm, selectedRef, search)
-  useTitle(detail ? `Art. ${detail.article_ref} · ${detail.norm.toUpperCase()} · Nomos` : `${normLabel[norm]} · Nomos`)
+  const { norms, articles, results, detail, loadingList, loadingDetail, searching, error, setError, reload } = useCorpus(norm, selectedRef, search)
+  // Nome neutro enquanto a lista carrega ou se a norma do endereço não existe.
+  const current = norms.find(item => item.key === norm) ?? { key: norm, label: 'Legislação', title: 'Legislação', name: 'Legislação', aliases: [] }
+  useTitle(detail ? `Art. ${detail.article_ref} · ${detail.norm_label} · Nomos` : `${current.title} · Nomos`)
   useEffect(() => { readerRef.current?.scrollTo({ top: 0 }) }, [norm, selectedRef])
 
-  function chooseNorm(next: Norm) {
+  function chooseNorm(next: string) {
     goArticle(next, '1')
     setQuery('')
     setSearch('')
@@ -70,27 +71,27 @@ export function CorpusPage({ token, norm, selectedRef, onWorkspace, onLogout }: 
 
   return <div className="grid h-screen min-h-[580px] grid-cols-[284px_minmax(0,1fr)] overflow-hidden bg-paper max-desktop:grid-cols-[64px_minmax(0,1fr)] max-tablet:min-h-0 max-tablet:grid-cols-[minmax(0,1fr)] max-tablet:grid-rows-[56px_minmax(0,1fr)]">
     <SkipLink />
-    <CorpusSidebar norm={norm} open={drawerOpen} onClose={() => setDrawerOpen(false)} onChooseNorm={chooseNorm} onWorkspace={onWorkspace} onLogout={onLogout} />
+    <CorpusSidebar norms={norms} norm={norm} open={drawerOpen} onClose={() => setDrawerOpen(false)} onChooseNorm={chooseNorm} onWorkspace={onWorkspace} onLogout={onLogout} />
 
     <div className="focus-on-dark row-start-1 hidden items-center gap-[9px] bg-navy-dark px-2.5 text-white max-tablet:flex">
       <button className="inline-grid h-11 w-10 place-items-center text-20 text-white" onClick={() => setDrawerOpen(true)} aria-label="Abrir navegação"><span aria-hidden="true">☰</span></button>
       <span className="grid size-[27px] place-items-center rounded-md bg-white text-14 font-bold text-navy-dark">N</span>
-      <span className="flex flex-1 flex-col text-14 leading-[1.2] font-semibold">Nomos <small className="text-12 font-normal text-on-dark-muted">{normLabel[norm]}</small></span>
+      <span className="flex flex-1 flex-col text-14 leading-[1.2] font-semibold">Nomos <small className="text-12 font-normal text-on-dark-muted">{current.title}</small></span>
       <button className="min-h-11 rounded-lg border border-[#55708e] bg-[#263d5b] px-2.5 py-[7px] text-12 text-white" onClick={() => setOutlineOpen(true)}>Artigos</button>
     </div>
 
     <main className="flex min-w-0 flex-col overflow-hidden max-tablet:row-start-2" id="main" tabIndex={-1}>
       <header className="flex-none border-b border-border bg-paper px-7 pt-6 max-tablet:px-5 max-tablet:pt-3.5 max-phone:px-3.5 max-phone:pt-3">
         <div className="mb-5 flex items-center gap-2 text-14 text-muted max-tablet:mb-2 max-phone:mb-[7px] max-phone:text-12">
-          <span>Biblioteca jurídica</span><span className="text-[#999]">/</span><strong className="font-semibold text-ink">{normLabel[norm]}</strong>
+          <span>Biblioteca jurídica</span><span className="text-[#999]">/</span><strong className="font-semibold text-ink">{current.title}</strong>
         </div>
         <div className="flex items-center justify-between gap-5">
           <div>
             <Overline>CONSULTA À LEGISLAÇÃO</Overline>
-            <h1 className="mt-[3px] mb-[5px] text-28 leading-[1.2] max-tablet:text-20">{norm === 'cf' ? 'Constituição Federal' : 'Disposições Transitórias'}</h1>
+            <h1 className="mt-[3px] mb-[5px] text-28 leading-[1.2] max-tablet:text-20">{current.title}</h1>
             <p className="text-14 text-muted max-tablet:text-12">Texto integral, navegação por artigo e busca no corpus oficial.</p>
           </div>
-          <span className="inline-flex items-center rounded-lg bg-blue-bg px-[11px] py-1.5 text-12 font-semibold whitespace-nowrap text-blue-tag max-phone:hidden"><span aria-hidden="true">◇</span>&nbsp; CF/1988 + ADCT</span>
+          <span className="inline-flex items-center rounded-lg bg-blue-bg px-[11px] py-1.5 text-12 font-semibold whitespace-nowrap text-blue-tag max-phone:hidden"><span aria-hidden="true">◇</span>&nbsp; {current.label}</span>
         </div>
         <div className="mt-[23px] flex h-10 gap-6 max-tablet:mt-3 max-tablet:h-[34px] max-phone:mt-2.5 max-phone:h-8">
           <span className="inline-flex items-center border-b-3 border-navy px-0.5 text-14 font-bold text-navy">Legislação</span>
@@ -99,7 +100,7 @@ export function CorpusPage({ token, norm, selectedRef, onWorkspace, onLogout }: 
 
       <div className="grid min-h-0 flex-1 grid-cols-[236px_minmax(0,1fr)] max-tablet:relative max-tablet:grid-cols-[minmax(0,1fr)]">
         <ArticleOutline
-          norm={norm}
+          norm={current}
           articles={articles}
           results={results}
           selectedRef={selectedRef}
@@ -113,9 +114,9 @@ export function CorpusPage({ token, norm, selectedRef, onWorkspace, onLogout }: 
         />
         <section className="min-h-0 min-w-0 overflow-y-auto px-[clamp(20px,3vw,44px)] pt-[25px] pb-[50px] max-tablet:px-6 max-tablet:pt-5 max-tablet:pb-10 max-phone:px-3.5 max-phone:pt-[18px] max-phone:pb-[30px]" ref={readerRef} aria-label="Texto da legislação">
           <div>
-            <span className="text-12 font-semibold tracking-[.04em] text-muted">{norm === 'cf' ? 'CONSTITUIÇÃO DA REPÚBLICA FEDERATIVA DO BRASIL DE 1988' : 'ATO DAS DISPOSIÇÕES CONSTITUCIONAIS TRANSITÓRIAS'}</span>
+            <span className="text-12 font-semibold tracking-[.04em] text-muted uppercase">{current.name}</span>
             <h2 className="mt-1 mb-5 text-16 leading-[1.4] max-phone:mb-4 max-phone:text-14">Texto integral <span className="font-normal max-phone:block">— navegação por título / capítulo / artigo</span></h2>
-            <LawSearch norm={norm} query={query} validation={validation} results={results} searching={searching} onQuery={setQuery} onSubmit={submitSearch} onShowResults={() => setOutlineOpen(true)} />
+            <LawSearch norm={current} query={query} validation={validation} results={results} searching={searching} onQuery={setQuery} onSubmit={submitSearch} onShowResults={() => setOutlineOpen(true)} />
           </div>
           {error && <ErrorCard className="mb-[18px]" title="Não foi possível carregar a consulta." message={error} action="Tentar novamente" onAction={reload} />}
           <p className="sr-only" role="status">{detail && !loadingDetail ? `Art. ${detail.article_ref} carregado` : ''}</p>

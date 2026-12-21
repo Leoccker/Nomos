@@ -32,6 +32,23 @@ class QueryReferenceTests(unittest.TestCase):
         self.assertEqual(article_reference("Art. 5-A do ADCT"), ("5-A", "adct"))
         self.assertEqual(article_reference("Art. 5º da CF/1988"), ("5", "cf"))
 
+    def test_law_is_recognised_by_any_alias_near_the_article(self):
+        for question, expected in (
+            ("O que diz o art. 57 do CDC?", ("57", "cdc")),
+            ("art. 49 do Código de Defesa do Consumidor", ("49", "cdc")),
+            ("art. 57, § 1º, da Lei nº 8.078/90", ("57", "cdc")),
+            ("Pela Lei 8.078, o art. 6 garante o quê?", ("6", "cdc")),
+            ("Na Constituição, art. 5 do ADCT", ("5", "adct")),
+            ("art. 5º, XI, da Constituição Federal", ("5", "cf")),
+            ("No CDC, art. 57 prevalece sobre a CF?", ("57", "cdc")),
+            ("art. 57 do contrato", ("57", None))):
+            self.assertEqual(article_reference(question), expected, question)
+
+    def test_law_number_is_not_a_missing_topic(self):
+        cdc = self.source("cdc", "49", "CDC, Art. 49 — O consumidor pode desistir do contrato.")
+        self.assertEqual(coverage("O art. 49 da Lei 8.078/1990 permite desistir do contrato?", [cdc]),
+                         coverage("O art. 49 do CDC permite desistir do contrato?", [cdc]))
+
     def test_non_reference_question_still_requires_textual_overlap(self):
         cf = self.source("cf", "5", "Todos são iguais perante a lei.")
         self.assertEqual(coverage("Qual a pena por homicídio?", [cf]), 0.0)

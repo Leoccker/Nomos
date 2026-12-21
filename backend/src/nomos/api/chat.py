@@ -73,7 +73,8 @@ def _excerpts(prefix: str, items: list[Candidate], context: CaseContext) -> list
     for number, item in enumerate(items, 1):
         key = f"{prefix}-{number}"
         context.sources[key] = Candidate(id=key, source_type=item.source_type, source_version_id=item.source_version_id,
-                                         content_sha256=item.content_sha256, text=item.citable_text(), label=item.label)
+                                         content_sha256=item.content_sha256, text=item.citable_text(), label=item.label,
+                                         urn=item.urn)
         context.frozen[key] = _citation(item)
         listed.append({"id": key, "rotulo": item.label, "texto": item.citable_text()})
     return listed
@@ -128,7 +129,7 @@ def _fit(context: RequestContext, case_id: UUID, question: str, built: CaseConte
 def _case_context(conn, context: RequestContext, case_id: UUID, scope: str, question: str) -> tuple[CaseContext, dict]:
     """Documents, saved laws and recent history; whole when they fit NOMOS_CONTEXT_TOKENS, trimmed otherwise.
 
-    The budget covers the case; a search round later adds up to five short CF/ADCT excerpts on top.
+    The budget covers the case; a search round later adds up to five short law excerpts on top.
     """
     types = SCOPE_TYPES[scope]
     built = CaseContext(payload={})
@@ -150,7 +151,8 @@ def _case_context(conn, context: RequestContext, case_id: UUID, scope: str, ques
             built.sources[key] = Candidate(id=key, source_type=citation["source_type"],
                                            source_version_id=str(citation["source_version_id"]),
                                            content_sha256=citation["content_sha256"],
-                                           text=citation["quoted_text"], label=citation["label"])
+                                           text=citation["quoted_text"], label=citation["label"],
+                                           urn=citation.get("urn"))
     built.payload["historico"] = [item for item, _ in reversed(history)]
     pages_total = sum(len(item.pages) for item in documents)
     meta = {"document_count": len(documents), "law_count": len(laws), "history_messages": len(history),

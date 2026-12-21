@@ -145,7 +145,7 @@ services:
       migrate:
         condition: service_completed_successfully
 
-  # Checks Planalto when it starts and once a day; publishes CF/ADCT text and index together.
+  # Checks Planalto when it starts and once a day; publishes the text and index of every law together.
   atualizador:
     build:
       context: ./backend
@@ -179,9 +179,7 @@ services:
     command:
       - python
       - -m
-      - nomos.ingestion.constitution_cli
-      - --manifest
-      - /app/data/manifests/constitution.json
+      - nomos.ingestion.cli
     depends_on:
       migrate:
         condition: service_completed_successfully

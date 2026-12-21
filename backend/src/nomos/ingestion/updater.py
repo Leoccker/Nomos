@@ -1,4 +1,4 @@
-"""Keep CF/ADCT current by itself: check Planalto daily and publish text and index together."""
+"""Keep the laws current by itself: check Planalto daily and publish text and index together."""
 
 import argparse
 from http.client import HTTPException
@@ -8,30 +8,48 @@ import time
 
 from sqlalchemy import create_engine, text
 
-from nomos.ingestion.constitution import ADCT_URN, CF_URN, validate
-from nomos.ingestion.constitution_cli import publish
-from nomos.ingestion.planalto import DATA, refresh
+from nomos.ingestion.cli import publish_page
+from nomos.ingestion.norms import manifest_paths
+from nomos.ingestion.parser import Paragraphs
+from nomos.ingestion.planalto import refresh
+from nomos.ingestion.senado import missing_changes
 from nomos.retrieval.index_corpus import build_index
 
 DAY, HOUR = 86_400, 3_600
 
 
+def compare_with_senado(path) -> None:
+    """Only warns: the list has gaps of its own, so it never holds a publication."""
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    parser = Paragraphs()
+    parser.feed((path.parents[1] / "raw" / manifest["source_file"]).read_bytes().decode(manifest["encoding"]))
+    page = "\n".join(whole for whole, _ in parser.paragraphs)
+    for key, spec in manifest["norms"].items():
+        try:
+            for change in missing_changes(spec["norm_urn"], page):
+                print(f"ATENÇÃO: {key}: o Senado lista uma alteração que o Planalto não mostra: {change}", flush=True)
+        except Exception as error:  # an outage or a changed format there says nothing about our text
+            print(f"{key}: não foi possível conferir com o Senado. {type(error).__name__}: {error}", flush=True)
+
+
 def run_once(engine) -> None:
-    try:
-        print(refresh() or "Nada mudou no Planalto.", flush=True)
-        checked = True
-    except (ValueError, OSError, HTTPException) as error:
-        print(f"ATENÇÃO: atualização recusada, a versão publicada continua valendo. {error}", flush=True)
-        checked = False
+    checked = set()
+    for path in manifest_paths():
+        try:
+            print(refresh(path) or f"{path.stem}: nada mudou no Planalto.", flush=True)
+            checked.add(path)
+        except (ValueError, OSError, HTTPException) as error:
+            print(f"ATENÇÃO: {path.stem}: atualização recusada, a versão publicada continua valendo. {error}", flush=True)
+        compare_with_senado(path)
     # One transaction: readers keep the old text and index until the new ones are complete.
     with engine.begin() as connection:
-        published = connection.execute(text("""SELECT count(*) FROM norm n JOIN norm_snapshot ns
-            ON ns.norm_id=n.id AND ns.active WHERE n.urn IN (:cf,:adct)"""),
-            {"cf": CF_URN, "adct": ADCT_URN}).scalar_one()
-        # A rebuilt image may carry an older snapshot than the database; unchecked, it only fills an empty one.
-        if checked or published < 2:
-            manifest = json.loads((DATA / "manifests/constitution.json").read_text(encoding="utf-8"))
-            publish(connection, validate((DATA / "raw" / manifest["source_file"]).read_bytes(), manifest), manifest)
+        published = set(connection.execute(text(
+            "SELECT n.urn FROM norm n JOIN norm_snapshot ns ON ns.norm_id=n.id AND ns.active")).scalars())
+        for path in manifest_paths():
+            pinned = {spec["norm_urn"] for spec in json.loads(path.read_text(encoding="utf-8"))["norms"].values()}
+            # A rebuilt image may carry an older snapshot than the database; unchecked, it only fills a missing law.
+            if path in checked or not pinned <= published:
+                print(publish_page(connection, path), flush=True)
         print(build_index(connection), flush=True)
 
 

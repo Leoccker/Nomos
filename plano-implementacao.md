@@ -13,7 +13,7 @@ Este plano descreve o projeto completo. Cada seção separa o que já existe no 
 
 | Área | Implementado | Pendente |
 |---|---|---|
-| Corpus | CF/ADCT a partir de snapshot fixado, com SHA-256 e manifesto de 276 + 148 artigos; navegação, busca FTS, versão e origem | CC, CDC, CLT, CP e CPC; jurisprudência; redação histórica, `legal_status`, `valid_from/valid_to` e `as_of` |
+| Corpus | CF, ADCT e CDC a partir de snapshots fixados, com SHA-256 e manifesto por lei, atualizados sozinhos; navegação, busca FTS, versão e origem | CC, CLT, CP e CPC; jurisprudência; redação histórica, `legal_status`, `valid_from/valid_to` e `as_of` |
 | Contas e casos | Login, logout e recuperação de acesso operada pelo administrador. Casos com dono único, número sequencial e perfil (cliente, parte contrária, área, processo, observações). Leis aplicáveis por caso, com nota e trecho. RLS por usuário e caso, auditoria, exclusão com ledger reaplicado após restauração | Tags (RF21), linha do tempo (RF22). O compartilhamento entre usuários foi retirado em 17/10/2026 |
 | Documentos | PDF/DOCX/TXT, OCR local, estados e qualidade por página, versões; restauração e retentativa pela API; originais e texto cifrados com AES-GCM | Envio de nova versão, restauração e retentativa pela interface; anotações (RF20) |
 | Recuperação e resposta | Busca híbrida FTS + `gemini-embedding-2` com RRF. Geração com `gemini-4-helium` em casos normais, usando o contexto completo do caso. Validação literal de cada trecho citado; estados `answered/evidence_only/insufficient_basis`; feedback | Recalibrar o portão com o modelo atual; SSE com fases reais; jurisprudência como fonte; reparo de respostas parcialmente aceitas; teto de tamanho do contexto |
@@ -109,7 +109,7 @@ Projeto/
 │   ├── alembic/versions/         # 0001–0014
 │   ├── data/{raw,manifests,eval,glossary}/
 │   └── src/nomos/
-│       ├── ingestion/  constitution.py  cdc.py (protótipo)  cli.py  constitution_cli.py
+│       ├── ingestion/  norms.py  parser.py  planalto.py  senado.py  cli.py  updater.py
 │       ├── documents/  extract.py  worker.py           # extração, OCR e jobs
 │       ├── retrieval/  hybrid.py  embedding_client.py  answer.py  chunking.py  index_corpus.py
 │       │               ranking.py  reranker*.py  evaluate.py  eval_dataset.py  experiments.py
@@ -141,7 +141,7 @@ Postgres 16 + pgvector, SQLAlchemy 2.0, Alembic.
 → `ingestion_job` guarda `case_id`, `document_version_id`, chave de idempotência, tentativas, lease e motivo de falha. O worker revalida o caso antes de publicar chunks; exclusão cancela jobs e um job atrasado não ressuscita dados.
 → **Implementado:** `document`, `document_version`, `document_page` (qualidade por página) e `ingestion_job`, com os estados e métodos acima; originais e texto extraído são cifrados com AES-GCM. `annotation` (RF20) continua planejada.
 
-**Corpus fixo (RN02 — sem `case_id` em lugar nenhum).** Implementado para CF/ADCT: `norm`, `norm_snapshot`, `provision` e `provision_version`, com URN, hash e `source_status` (`texto_consolidado|revogado`). Esse campo descreve o HTML coletado e não equivale a `legal_status`. As colunas de vigência, a redação histórica e `jurisprudence_*` abaixo continuam planejadas.
+**Corpus fixo (RN02 — sem `case_id` em lugar nenhum).** Implementado para CF, ADCT e CDC: `norm`, `norm_snapshot`, `provision` e `provision_version`, com URN, hash e `source_status` (`texto_consolidado|revogado`). Esse campo descreve o HTML coletado e não equivale a `legal_status`. As colunas de vigência, a redação histórica e `jurisprudence_*` abaixo continuam planejadas.
 - `norm` — urn, `source_sha256`, `parser_version`.
 - `provision` — **`urn` único** (`...!art5_inc22`), `parent_id` auto-FK (**a árvore navegável do RF12**), `level`, `number`, **`rubrica`** (obrigatória para o CP), `path` materializado. Só identidade, sem texto.
 - `provision_version` — `text`, **`is_latest_version`**, `legal_status` (`vigente|revogado|sem_vigencia`), `valid_from`, `valid_to`, `fonte_alteracao` e `content_sha256`. **O RF14 mora aqui**; versão mais recente armazenada, eficácia temporal e situação jurídica são dimensões separadas.
@@ -208,7 +208,7 @@ class GroundedAnswer(BaseModel):
 
 ## Pipeline de ingestão
 
-**Implementado para CF/ADCT:** `ingest` valida o snapshot fixado em `backend/data/raw/` (SHA-256 e manifesto) e publica CF e ADCT numa transação, excluindo o texto riscado do consolidado. `index-public` gera trechos e vetores e troca o índice numa única transação. O download (`fetch`), a extração de vigência e os parsers das outras normas continuam planejados conforme abaixo.
+**Implementado para CF, ADCT e CDC:** `ingest` valida o snapshot fixado em `backend/data/raw/` (SHA-256 e manifesto) e publica todas as leis numa transação, excluindo o texto riscado do consolidado. `index-public` gera trechos e vetores e troca o índice numa única transação. O serviço `atualizador` baixa e publica as mudanças. A extração de vigência e os parsers das outras normas continuam planejados, conforme abaixo.
 
 Seis estágios idempotentes e retomáveis, orquestrados pelos comandos `fetch|parse|index|verify`:
 
@@ -371,7 +371,7 @@ As fases não foram cumpridas em ordem: o MVP percorreu 0, 1, parte de 2/3, 4b, 
 ## Verificação
 
 **Estado dos ensaios em 30/11/2026:**
-- **A:** feito para CF/ADCT, com manifesto e testes unitários. Pendente para as demais normas.
+- **A:** feito para CF, ADCT e CDC, com manifesto e testes unitários. Pendente para as demais normas.
 - **B:** só amostras exploratórias (6 + 6 do E5 e 18 perguntas comparativas); o conjunto de 150 perguntas aguarda revisão.
 - **C:** a validação literal impede ID fabricado e trecho alterado; a revisão humana de claims não sustentadas está pendente.
 - **D:** limiar calibrado com 6 exemplos do E5; recalibração pendente.

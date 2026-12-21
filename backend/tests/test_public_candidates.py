@@ -2,14 +2,14 @@ import unittest
 from types import SimpleNamespace
 from nomos.retrieval.public_candidates import collect_public
 from nomos.retrieval.ranking import RetrievalConfig
-from nomos.ingestion.constitution import CF_URN
+from nomos.ingestion.norms import norms
 
 
 class CollectionTests(unittest.TestCase):
     def test_filters_and_ordered_branches_share_candidate_identity(self):
         statements=[]
         row=SimpleNamespace(id='id',source_version_id='v',content_sha256='h',text='literal',
-                            urn='urn',norm_urn=CF_URN,article_ref='5',source_url='official',similarity=.9)
+                            urn='urn',norm_urn=norms()['cf'].urn,article_ref='5',source_url='official',similarity=.9)
         class Connection:
             def execute(self, query, params):
                 statements.append(str(query))

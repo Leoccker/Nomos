@@ -74,6 +74,12 @@ def main():
     public = expect(*call(f"/api/v1/cases/{normal_case}/chat", method="POST", token=token,
                           payload={"question": "dignidade da pessoa humana", "scope": "public"}), 200)
     assert public["status"] == "evidence_only" and public["generator_status"] == "unconfigured", public
+    law = expect(*call(f"/api/v1/cases/{normal_case}/chat", method="POST", token=token,
+                       payload={"question": "O que diz o art. 57 do CDC?", "scope": "public"}), 200)
+    assert law["status"] == "evidence_only", law
+    first = law["citations"][0]
+    assert (first["norm"], first["article_ref"], first["label"]) == ("cdc", "57", "CDC, Art. 57"), first
+    assert expect(*call(f"/api/v1/corpus/versions/{first['source_version_id']}"), 200)["norm_label"] == "CDC"
     stream_request = Request(BASE + f"/api/v1/cases/{normal_case}/chat/stream",
                              data=json.dumps({"question": "dignidade da pessoa humana", "scope": "public"}).encode(),
                              headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"},

@@ -1,4 +1,4 @@
-"""Extract the consolidated CF/1988 and ADCT from a pinned Planalto page.
+"""Extract the consolidated articles of each norm in a pinned Planalto page.
 
 This parser does not infer when an amendment took effect. Struck wording is
 excluded from the current-text index; the original HTML remains the evidence
@@ -10,9 +10,6 @@ from hashlib import sha256
 from html.parser import HTMLParser
 import re
 
-CF_URN = "urn:lex:br:federal:constituicao:1988-10-05;1988"
-ADCT_URN = "urn:nomos:br:federal:adct:1988"
-ADCT_MARKER = "ATO DAS DISPOSIÇÕES CONSTITUCIONAIS TRANSITÓRIAS"
 ARTICLE_RE = re.compile(r"^Art\.\s*(\d{1,3})(?:-([A-Z]))?\s*[º°o]?[.\-]?\s+(?=\S)", re.I)
 HEADING_RE = re.compile(r"^(TÍTULO|CAPÍTULO|SEÇÃO|SUBSEÇÃO)\b", re.I)
 REVOKED_RE = re.compile(r"\bRevogad[oa]s?\b", re.I)
@@ -52,7 +49,8 @@ class Paragraphs(HTMLParser):
     def handle_data(self, data: str) -> None:
         if self.open:
             self.all_parts.append(data)
-            if not any(crossed for _, crossed in self.tags):
+            # Planalto underlines ordinals with <s> ("§ 1<s>º</s>"): a lone ordinal sign is never struck wording.
+            if data.strip() in {"º", "°"} or not any(crossed for _, crossed in self.tags):
                 self.current_parts.append(data)
 
     def _boundary(self) -> None:
@@ -89,17 +87,22 @@ class Article:
     source_status: str
 
 
-def parse_constitution(raw: bytes) -> dict[str, list[Article]]:
+def parse_page(raw: bytes, manifest: dict) -> dict[str, list[Article]]:
+    """A page may hold several norms (CF and ADCT); `starts_after` is the heading that opens the later ones."""
     parser = Paragraphs()
-    parser.feed(raw.decode("cp1252"))
-    boundaries = [index for index, (whole, _) in enumerate(parser.paragraphs) if whole == ADCT_MARKER]
-    if len(boundaries) != 1:
-        raise ValueError("Expected exactly one ADCT body heading")
-    boundary = boundaries[0]
-    return {
-        "cf": parse_section(parser.paragraphs[:boundary], CF_URN, "Constituição Federal"),
-        "adct": parse_section(parser.paragraphs[boundary + 1:], ADCT_URN, "ADCT"),
-    }
+    parser.feed(raw.decode(manifest["encoding"]))
+    sections: dict[str, list[Article]] = {}
+    end = len(parser.paragraphs)
+    for key, spec in reversed(manifest["norms"].items()):
+        boundary = -1
+        if marker := spec.get("starts_after"):
+            found = [index for index, (whole, _) in enumerate(parser.paragraphs) if whole == marker]
+            if len(found) != 1:
+                raise ValueError(f"Expected exactly one {key.upper()} body heading")
+            boundary = found[0]
+        sections[key] = parse_section(parser.paragraphs[boundary + 1:end], spec["norm_urn"], spec["title"])
+        end = boundary
+    return {key: sections[key] for key in manifest["norms"]}
 
 
 def parse_section(paragraphs: list[tuple[str, str]], urn: str, root_name: str) -> list[Article]:
@@ -174,12 +177,9 @@ def validate(raw: bytes, manifest: dict) -> dict[str, list[Article]]:
     for marker in manifest["required_text"]:
         if marker not in decoded:
             raise ValueError(f"Snapshot lacks required marker: {marker}")
-    parsed = parse_constitution(raw)
-    for key, urn in (("cf", CF_URN), ("adct", ADCT_URN)):
+    parsed = parse_page(raw, manifest)
+    for key, articles in parsed.items():
         expected_norm = manifest["norms"][key]
-        if expected_norm["norm_urn"] != urn:
-            raise ValueError(f"Unexpected URN for {key}")
-        articles = parsed[key]
         refs = [article.ref for article in articles]
         first, last = expected_norm["base_article_range"]
         expected = {str(number) for number in range(first, last + 1)}

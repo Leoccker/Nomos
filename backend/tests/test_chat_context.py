@@ -14,6 +14,7 @@ os.environ.setdefault("NOMOS_DATA_KEY", base64.b64encode(b"k" * 32).decode())
 
 import nomos.api.chat as chat
 from nomos.api.laws import _note_context
+from nomos.ingestion.norms import norms
 from nomos.retrieval.chunking import split_text
 from nomos.retrieval.models import Candidate
 from nomos.security.context import RequestContext
@@ -62,7 +63,7 @@ class Store:
 
     def add_law(self, case, provision_id, ref, value, note=""):
         self.laws.append(Row(case=case, provision_id=provision_id, source_version_id=100 + provision_id,
-                             content_sha256="c" * 64, norm="cf", urn=f"urn:cf!art{ref}", article_ref=ref,
+                             content_sha256="c" * 64, norm_urn=norms()["cf"].urn, urn=f"urn:cf!art{ref}", article_ref=ref,
                              text=value, source_url="https://planalto.gov.br", text_changed=False,
                              note_ciphertext=encrypt(note.encode(), _note_context(case, provision_id)) if note else None))
 

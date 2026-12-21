@@ -1,4 +1,4 @@
-"""Authorized CF/ADCT + current-case retrieval with lexical/dense RRF."""
+"""Authorized public law + current-case retrieval with lexical/dense RRF."""
 
 from dataclasses import replace
 from uuid import UUID, uuid4
@@ -9,7 +9,6 @@ from nomos.retrieval.answer import literal_options
 
 from sqlalchemy import text
 
-from nomos.ingestion.constitution import ADCT_URN, CF_URN
 from nomos.retrieval.embedding_client import Embeddings, embed
 from nomos.retrieval.glossary import expand_for_scoring, load_glossary
 from nomos.retrieval.models import Candidate

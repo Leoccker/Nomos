@@ -1,4 +1,4 @@
-"""Baixa a CF e o ADCT do Planalto, mostra o que mudou e fixa a nova versão em `data/`.
+"""Baixa as leis do Planalto, mostra o que mudou e fixa a nova versão em `data/`.
 
 Não toca no banco; quem publica é o serviço `atualizador`. Usa só a biblioteca padrão, para rodar fora do contêiner.
 """
@@ -15,15 +15,16 @@ import sys
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
-from nomos.ingestion.constitution import ARTICLE_RE, Article, Paragraphs, parse_constitution, validate
+from nomos.ingestion.norms import manifest_paths
+from nomos.ingestion.parser import ARTICLE_RE, Article, Paragraphs, parse_page, validate
 
-DATA = Path("/app/data") if Path("/app/data").exists() else Path(__file__).resolve().parents[3] / "data"
 # O Planalto derruba a conexão de clientes sem User-Agent de navegador.
 USER_AGENT = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36"
-ARTICLE_LIKE = re.compile(r"^\W*A\s?rts?\b[\s.]*\d", re.I)
+# Entre aspas é artigo de outra lei, citado por esta.
+ARTICLE_LIKE = re.compile(r"^[^\w\"“”]*A\s?rts?\b[\s.]*\d", re.I)
 # Dispositivo revogado continua na página com "(Revogado)"; rótulo que some costuma ser erro de edição do Planalto.
 LABEL = re.compile(r"^(§\s*\d+(?:[º°o](?:-[A-Z])?|-[A-Z])?|[IVXLC]+(?:-[A-Z])?)(?=[\s.–-])")
-AMENDMENT = re.compile(r"Emenda Constitucional nº\s*\d+, de \d{4}")
+AMENDMENT = re.compile(r"(?:Emenda Constitucional|Medida Provisória|Lei Complementar|Lei) nº\s*[\d.]+, de \d{4}")
 
 Parsed = dict[str, list[Article]]
 
@@ -46,10 +47,8 @@ def trim(raw: bytes) -> bytes:
     return raw.split(b'<script id="f5_cspm">')[0]
 
 
-def unread_articles(raw: bytes) -> list[str]:
-    parser = Paragraphs()
-    parser.feed(raw.decode("cp1252"))
-    return [current for _, current in parser.paragraphs if ARTICLE_LIKE.match(current) and not ARTICLE_RE.match(current)]
+def unread_articles(paragraphs: list[tuple[str, str]]) -> list[str]:
+    return [current for _, current in paragraphs if ARTICLE_LIKE.match(current) and not ARTICLE_RE.match(current)]
 
 
 def article_spec(articles: list[Article]) -> dict:
@@ -65,16 +64,24 @@ def missing_articles(old: Parsed, new: Parsed) -> list[str]:
             for ref in sorted({item.ref for item in old[norm]} - {item.ref for item in new[norm]})]
 
 
-def labels(article: Article) -> Counter:
-    found = (LABEL.match(line) for line in article.text.split("\n"))
-    return Counter(re.sub(r"[\sº°o]", "", match[1]) for match in found if match)
+def label(line: str) -> str | None:
+    found = LABEL.match(line)
+    return re.sub(r"[\sº°o]", "", found[1]) if found else None
 
 
-def missing_provisions(old: Parsed, new: Parsed) -> list[str]:
+def missing_provisions(old: Parsed, new: Parsed, page: str) -> list[str]:
     current = {(norm, item.ref): item for norm, items in new.items() for item in items}
-    return [f"{norm} art. {item.ref}, {label}" for norm, items in old.items() for item in items
-            if (after := current.get((norm, item.ref))) and after.source_status == item.source_status
-            for label in labels(item) - labels(after)]
+    missing = []
+    for norm, items in old.items():
+        for item in items:
+            after = current.get((norm, item.ref))
+            if after is None or after.source_status != item.source_status:
+                continue
+            gone = Counter(map(label, item.text.split("\n"))) - Counter(map(label, after.text.split("\n")))
+            # Texto que continua na página, riscado, é revogação ou medida provisória que caducou, não sumiço.
+            missing += [f"{norm} art. {item.ref}, {name}" for line in item.text.split("\n")
+                        if (name := label(line)) in gone and name and line[:80] not in page]
+    return missing
 
 
 def broken_anchors(new: Parsed, data: Path) -> list[str]:
@@ -88,10 +95,10 @@ def broken_anchors(new: Parsed, data: Path) -> list[str]:
     anchors += [(f"avaliação {row['id']}", row["norm"], row["article_ref"], row["evidence_anchor"])
                 for row in queue if row.get("supported")]
     return [f"{name}: {norm} art. {ref}" for name, norm, ref, anchor in anchors
-            if anchor not in texts.get((norm, ref), "")]
+            if norm in new and anchor not in texts.get((norm, ref), "")]
 
 
-def report(old: Parsed, new: Parsed, broken: list[str]) -> str:
+def report(old: Parsed, new: Parsed, broken: list[str], missing: list[str]) -> str:
     out, amendments = ["# Mudanças no texto do Planalto"], set()
     for norm in new:
         before, after = ({item.ref: item for item in side[norm]} for side in (old, new))
@@ -110,34 +117,37 @@ def report(old: Parsed, new: Parsed, broken: list[str]) -> str:
             amendments.update(AMENDMENT.findall(added))
             note = " — conferir vigência" if "Vigência)" in added else ""
             out.append(f"\n### Art. {ref} ({kind}){note}\n\n```diff\n" + "\n".join(lines) + "\n```")
-    if gone := missing_provisions(old, new):
+    if missing:
         out.append("\n## Sumiram sem aviso de revogação\n\nPode ser erro de edição do Planalto. Confira na emenda e em "
-                   "https://normas.leg.br:\n\n" + "\n".join(f"- {item}" for item in gone))
+                   "https://normas.leg.br:\n\n" + "\n".join(f"- {item}" for item in missing))
     if amendments:
         out.append("\n## Conferir vigência e regra de transição\n\nO texto consolidado não traz as regras de "
-                   "transição da própria emenda:\n\n" + "\n".join(f"- {name}" for name in sorted(amendments)))
+                   "transição da norma que alterou:\n\n" + "\n".join(f"- {name}" for name in sorted(amendments)))
     if broken:
         out.append("\n## Âncoras quebradas (corrigir antes do commit)\n\n" + "\n".join(f"- {item}" for item in broken))
     return "\n".join(out)
 
 
-def update(data: Path, page: bytes, etag: str | None, *, accept_missing: bool = False) -> str | None:
+def update(path: Path, page: bytes, etag: str | None, *, accept_missing: bool = False) -> str | None:
     """Grava a página nova e devolve o relatório; None quando o conteúdo é o já fixado."""
-    path = data / "manifests/constitution.json"
+    data = path.parents[1]
     manifest = json.loads(path.read_text(encoding="utf-8"))
     old_file = data / "raw" / manifest["source_file"]
     old_raw, raw = old_file.read_bytes(), trim(page)
     if raw == trim(old_raw):
         return None
-    if unread := unread_articles(raw):
+    parser = Paragraphs()
+    parser.feed(raw.decode(manifest["encoding"]))
+    if unread := unread_articles(parser.paragraphs):
         raise ValueError("Linhas que parecem artigo e o parser não leu:\n" + "\n".join(line[:120] for line in unread))
-    old, new = parse_constitution(old_raw), parse_constitution(raw)
-    if (gone := missing_articles(old, new) + missing_provisions(old, new)) and not accept_missing:
+    old, new = parse_page(old_raw, manifest), parse_page(raw, manifest)
+    page_text = "\n".join(whole for whole, _ in parser.paragraphs)
+    if (gone := missing_articles(old, new) + missing_provisions(old, new, page_text)) and not accept_missing:
         raise ValueError(f"Sumiram sem aviso de revogação: {', '.join(gone)}. Pode ser erro de edição do Planalto. "
                          "Confira na emenda e em https://normas.leg.br; se estiver certo, use --aceitar-sumidos")
 
     old_hash, digest = manifest["source_sha256"], sha256(raw).hexdigest()
-    manifest.update(source_file=f"constituicao-{digest}.htm", source_sha256=digest,
+    manifest.update(source_file=f"{old_file.name.rsplit('-', 1)[0]}-{digest}.htm", source_sha256=digest,
                     retrieved_on=date.today().isoformat(), etag=etag)
     for norm, articles in new.items():
         manifest["norms"][norm].update(article_spec(articles))
@@ -153,13 +163,13 @@ def update(data: Path, page: bytes, etag: str | None, *, accept_missing: bool = 
         # Uma pergunta aprovada por alguém vale para o texto que essa pessoa leu; só rascunhos acompanham a fonte.
         if not any(item.startswith("avaliação") for item in broken) and '"approved"' not in content:
             target.write_text(content.replace(old_hash, digest), encoding="utf-8")
-    return report(old, new, broken)
+    return report(old, new, broken, gone)
 
 
-def refresh(*, accept_missing: bool = False) -> str | None:
-    manifest = json.loads((DATA / "manifests/constitution.json").read_text(encoding="utf-8"))
+def refresh(path: Path, *, accept_missing: bool = False) -> str | None:
+    manifest = json.loads(path.read_text(encoding="utf-8"))
     page = download(manifest["source_url"], manifest.get("etag"))
-    return update(DATA, *page, accept_missing=accept_missing) if page else None
+    return update(path, *page, accept_missing=accept_missing) if page else None
 
 
 def main() -> None:
@@ -167,13 +177,15 @@ def main() -> None:
     arguments.add_argument("--aceitar-sumidos", action="store_true",
                            help="aceita artigos, parágrafos e incisos que existiam na versão anterior e não aparecem na nova")
     args = arguments.parse_args()
-    print(refresh(accept_missing=args.aceitar_sumidos) or "Nada mudou no Planalto.")
+    refused = False
+    for path in manifest_paths():
+        try:
+            print(refresh(path, accept_missing=args.aceitar_sumidos) or f"{path.stem}: nada mudou no Planalto.")
+        except (ValueError, OSError) as error:
+            refused = True
+            print(f"Erro em {path.stem}, nada foi gravado para ela: {error}", file=sys.stderr)
+    sys.exit(refused)
 
 
 if __name__ == "__main__":
-    try:
-        main()
-    except ValueError as error:
-        sys.exit(f"Erro: {error}\nNada foi gravado.")
-    except OSError as error:
-        sys.exit(f"Erro de rede ou de arquivo: {error}")
+    main()

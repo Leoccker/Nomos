@@ -334,6 +334,17 @@ class AnswerGateTests(unittest.TestCase):
                  "references": [{"evidence_id": law.id, "quote": law.text}]}
         self.assertEqual(verified_claims([claim], [law]), [])
 
+    def test_official_law_number_is_not_a_quantity(self):
+        law = Candidate(id="cdc57", source_type="legislation", source_version_id="v1", content_sha256="c" * 64,
+                        text="A pena de multa será graduada de acordo com a gravidade da infração.",
+                        label="CDC, Art. 57", urn="urn:lex:br:federal:lei:1990-09-11;8078!art57")
+        for name, accepted in (("Lei nº 8.078/1990", True), ("Lei 8.078/90", True), ("Lei nº 8.078", True),
+                               ("Lei nº 8.078, de 11 de setembro de 1990", True), ("Lei nº 8.078/1995", False),
+                               ("Lei nº 8.079/1990", False), ("Lei nº 8.078, de 12 de setembro de 1990", False)):
+            claim = {"kind": "law", "text": f"Pelo art. 57 da {name}, a multa segue a gravidade da infração.",
+                     "references": [{"evidence_id": law.id, "quote": law.text}]}
+            self.assertEqual(bool(verified_claims([claim], [law])), accepted, name)
+
     def test_unproven_racial_denunciation_is_not_a_proven_event(self):
         document = Candidate(id="doc", source_type="case_document", source_version_id="v1",
                              content_sha256="b" * 64,

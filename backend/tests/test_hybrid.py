@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import patch
 from uuid import UUID
 
-from nomos.ingestion.constitution import CF_URN
+from nomos.ingestion.norms import norms
 from nomos.retrieval import embedding_client
 from nomos.retrieval.embedding_client import Embeddings
 from nomos.retrieval.hybrid import retrieve
@@ -61,7 +61,7 @@ class PublicRetrievalTests(unittest.TestCase):
     def test_runtime_preserves_similarity_and_uses_configured_gate(self):
         row = SimpleNamespace(id="quorum", source_version_id="60", content_sha256="a" * 64,
                               text="A proposta será aprovada por três quintos dos membros.", urn="cf:60",
-                              article_ref="60", norm_urn=CF_URN, source_url="official", similarity=0.91)
+                              article_ref="60", norm_urn=norms()['cf'].urn, source_url="official", similarity=0.91)
 
         class Connection:
             def execute(self, statement, params):

@@ -21,7 +21,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend/src"))
 from nomos.retrieval.eval_dataset import validate_groups
-from nomos.ingestion.constitution import parse_constitution  # noqa: E402
+from nomos.ingestion.parser import parse_page  # noqa: E402
 
 
 def normalized(value):
@@ -72,7 +72,7 @@ def freeze(reviewed, final, output, key):
     raw = (ROOT / "backend/data/raw" / manifest["source_file"]).read_bytes()
     if sha256(raw).hexdigest() != source_hash:
         raise ValueError("Pinned Constitution snapshot differs from manifest")
-    parsed = parse_constitution(raw)
+    parsed = parse_page(raw, manifest)
     for norm in ("cf", "adct"):
         if len(parsed[norm]) != manifest["norms"][norm]["expected_article_count"]:
             raise ValueError(f"Unexpected {norm} article count")

@@ -10,7 +10,7 @@ from uuid import UUID
 from sqlalchemy import text
 
 from nomos.api.laws import _note_context
-from nomos.ingestion.constitution import CF_URN
+from nomos.ingestion.norms import norm_of
 from nomos.retrieval.models import Candidate, without_context_header
 from nomos.security.crypto import decrypt
 
@@ -73,7 +73,7 @@ def load_documents(conn, case_id: UUID) -> list[Document]:
 def load_laws(conn, case_id: UUID) -> list[tuple[Candidate, bool, str]]:
     rows = conn.execute(text("""
         SELECT cl.provision_id,cl.source_version_id,cl.content_sha256,cl.note_ciphertext,
-            CASE n.urn WHEN :cf_urn THEN 'cf' ELSE 'adct' END AS norm,p.urn,p.article_ref,pv.text,
+            n.urn AS norm_urn,p.urn,p.article_ref,pv.text,
             snap.source_url,(cur.id IS NULL OR cur.content_sha256 <> cl.content_sha256) AS text_changed
         FROM case_law cl JOIN provision p ON p.id=cl.provision_id
         JOIN provision_version pv ON pv.id=cl.source_version_id
@@ -82,15 +82,16 @@ def load_laws(conn, case_id: UUID) -> list[tuple[Candidate, bool, str]]:
         LEFT JOIN norm_snapshot ns ON ns.norm_id=p.norm_id AND ns.active
         LEFT JOIN provision_version cur ON cur.provision_id=p.id AND cur.snapshot_id=ns.id
         WHERE cl.case_id=:case ORDER BY cl.created_at,cl.provision_id
-    """), {"case": case_id, "cf_urn": CF_URN}).mappings().all()
+    """), {"case": case_id}).mappings().all()
     laws = []
     for row in rows:
-        label = f"{'CF/1988' if row.norm == 'cf' else 'ADCT'}, Art. {row.article_ref}"
+        norm = norm_of(row.norm_urn)
+        label = f"{norm.label}, Art. {row.article_ref}"
         note = (decrypt(row.note_ciphertext, _note_context(case_id, row.provision_id)).decode()
                 if row.note_ciphertext else "")
         laws.append((Candidate(id=f"lei-{row.provision_id}", source_type="legislation",
                                source_version_id=str(row.source_version_id), content_sha256=row.content_sha256,
-                               text=row.text, label=label, urn=row.urn, norm=row.norm,
+                               text=row.text, label=label, urn=row.urn, norm=norm.key,
                                article_ref=row.article_ref, source_url=row.source_url),
                      bool(row.text_changed), note))
     return laws
