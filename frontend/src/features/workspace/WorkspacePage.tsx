@@ -109,12 +109,11 @@ export function WorkspacePage({ token, caseId: requestedId, section, requestedCh
   }
 
   const upload = (file: File) => caseId && run('upload', async () => {
-    const targetCase = caseId
     const media = mediaType(file.name)
     if (!media) throw new Error('Envie um arquivo PDF, DOCX ou TXT.')
     if (file.size > 20 * 1024 * 1024) throw new Error('O arquivo excede o limite de 20 MiB.')
-    await request(token, `/api/v1/cases/${targetCase}/documents`, { method: 'POST', headers: { 'Content-Type': media, 'X-Filename': file.name }, body: file })
-    await refreshDocuments(targetCase)
+    await request(token, `/api/v1/cases/${caseId}/documents`, { method: 'POST', headers: { 'Content-Type': media, 'X-Filename': file.name }, body: file })
+    refreshDocuments()
   })
 
   async function ask(payload: Question) {
