@@ -156,6 +156,18 @@ for case in (first,second,first):
     assert expect(*call(f"/api/v1/cases/{a}/documents/search?q=defesa", token=alice), 200)
     assert expect(*call(f"/api/v1/cases/{b}/documents/search?q=defesa", token=alice), 200) == []
     assert expect(*call(f"/api/v1/cases/{a}/documents/search?q=defesa", token=bob), 404)
+    # Repeated document.list events, as old cases have, must not push the earlier search out of the audit.
+    list_events = """from sqlalchemy import create_engine,text
+import os,sys
+with create_engine(os.environ['DATABASE_URL']).begin() as conn:
+ conn.execute(text("INSERT INTO audit_event(id,case_id,actor_id,operation,outcome,created_at) "
+                   "SELECT gen_random_uuid(),:case,:actor,'document.list','ok',now()+n*interval '1 millisecond' "
+                   "FROM generate_series(1,250) n"), {'case':sys.argv[1],'actor':sys.argv[2]})
+"""
+    compose(args.project, "run", "-T", "--rm", "--entrypoint", "python", "admin",
+            "-c", list_events, b, alice_id)
+    operations = [entry["operation"] for entry in expect(*call(f"/api/v1/cases/{b}/auditoria", token=alice), 200)]
+    assert "document.search" in operations and operations.count("document.list") == 1, operations
     expect(*call(f"/api/v1/cases/{a}/documents", method="POST", token=alice,
                  raw=b"x" * (20 * 1024 * 1024 + 1),
                  headers={"Content-Type": "text/plain", "X-Filename": "grande.txt"}), 413)

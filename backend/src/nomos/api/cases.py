@@ -136,8 +136,12 @@ def remove_case(case_id: UUID, context: RequestContext = Depends(current_context
 def case_audit(case_id: UUID, context: RequestContext = Depends(current_context)) -> list[dict]:
     with transaction(context=context, case_id=case_id) as conn:
         require_case(conn, case_id, "owner")
-        rows = conn.execute(text("SELECT id,actor_id,operation,outcome,created_at FROM audit_event "
-                                 "WHERE case_id=:id ORDER BY created_at DESC LIMIT 200"), {"id": case_id})
+        # Older cases hold thousands of polled document.list events: a run by one user counts as its first event.
+        rows = conn.execute(text("""SELECT id,actor_id,operation,outcome,created_at FROM (
+              SELECT *,LAG((actor_id,operation,outcome)) OVER (ORDER BY created_at,id) AS previous
+              FROM audit_event WHERE case_id=:id) event
+            WHERE operation<>'document.list' OR previous IS DISTINCT FROM (actor_id,operation,outcome)
+            ORDER BY created_at DESC,id DESC LIMIT 200"""), {"id": case_id})
         events = [dict(row) for row in rows.mappings()]
         audit(conn, context, case_id, "audit.read")
         return events
