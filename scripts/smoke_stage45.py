@@ -239,21 +239,34 @@ print('history per chat, deletion wins over generation')
         return call(f"/api/v1/cases/{secret_case}/chat", method="POST", token=token,
                     payload={"question": f"O que consta sobre {marker}?", "scope": "case"})
 
-    # One question left today: of five at once, one is answered. Another plan raises the quota; the month still ends it.
+    # One question left today: of five at once, one is answered. Another plan raises the quota; the month still ends it,
+    # and what was asked last month does not count.
     today = "(now() AT TIME ZONE 'America/Sao_Paulo')::date"
-    assert int(usage(f"SELECT questions FROM chat_usage WHERE user_id='{user_id}'")) > 5
+    assert int(usage(f"SELECT questions FROM chat_usage WHERE user_id='{user_id}' AND day={today}")) > 5
     usage(f"UPDATE chat_usage SET questions=24 WHERE user_id='{user_id}' AND day={today}")
     with ThreadPoolExecutor(5) as pool:
         answers = list(pool.map(lambda _: question(), range(5)))
     assert sorted(status for status, _ in answers) == [200, 429, 429, 429, 429], answers
     assert "25 perguntas de hoje do plano Essencial" in next(body for status, body in answers if status == 429)["detail"]
     compose(args.project, "run", "-T", "--rm", "admin", "set-plan", "--email", email, "--plan", "profissional")
+    try:
+        compose(args.project, "run", "-T", "--rm", "admin", "set-plan", "--email", email, "--plan", "inexistente")
+    except AssertionError as error:
+        assert "user or plan not found" in str(error), error
+    else:
+        raise AssertionError("unknown plan accepted")
+    usage(f"INSERT INTO chat_usage VALUES('{user_id}',date_trunc('month',{today})::date-1,1000)")
     expect(*question(), 200)
     usage(f"UPDATE plan SET monthly_questions=70 WHERE key='profissional';"
           f"UPDATE chat_usage SET questions=70 WHERE user_id='{user_id}' AND day={today}")
-    blocked = expect(*question(), 429)
-    usage("UPDATE plan SET monthly_questions=1000 WHERE key='profissional'")
-    assert "70 perguntas deste mês do plano Profissional" in blocked["detail"], blocked
+    try:
+        with urlopen(stream_request, timeout=25) as stream:
+            blocked = stream.read().decode()
+    finally:
+        usage("UPDATE plan SET monthly_questions=1000 WHERE key='profissional'")
+    assert "event: error" in blocked and "event: result" not in blocked, blocked
+    detail = json.loads(blocked.split("event: error\ndata: ")[1])["detail"]
+    assert "70 perguntas deste mês do plano Profissional" in detail, detail
     print("Stage 4/5 smoke passed: vector retrieval, citations, saved chats, feedback, isolation, egress, quota")
 
 
