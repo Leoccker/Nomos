@@ -99,7 +99,11 @@ async def upload_version(case_id: UUID, document_id: UUID, request: Request,
 def list_documents(case_id: UUID, context: RequestContext = Depends(current_context)) -> list[dict]:
     with transaction(context=context, case_id=case_id) as conn:
         require_case(conn, case_id)
-        audit(conn, context, case_id, "document.list")
+        # The screen polls this list while a document is processing: one event per user per 10 minutes.
+        if not conn.execute(text("""SELECT EXISTS(SELECT 1 FROM audit_event WHERE case_id=:case AND actor_id=:user
+            AND operation='document.list' AND created_at > now() - interval '10 minutes')"""),
+            {"case": case_id, "user": context.user_id}).scalar_one():
+            audit(conn, context, case_id, "document.list")
         rows = conn.execute(text("""SELECT d.id,d.name,d.current_version_id,d.created_at,
             v.processing_status,v.version_no,latest.processing_status AS latest_processing_status,
             latest.version_no AS latest_version_no FROM document d LEFT JOIN document_version v

@@ -199,7 +199,11 @@ for case in (first,second,first):
                  payload={"title": "Denied"}), 404)
     expect(*call(f"/api/v1/cases/{a}/documents", method="POST", token=bob,
                  raw=b"sem permissao", headers={"Content-Type": "text/plain", "X-Filename": "x.txt"}), 404)
+    for _ in range(3):  # the screen polls the list while a document is processing
+        expect(*call(f"/api/v1/cases/{a}/documents", token=alice), 200)
+        expect(*call(f"/api/v1/cases/{a}", token=alice), 200)  # another event between two lists
     audit = expect(*call(f"/api/v1/cases/{a}/auditoria", token=alice), 200)
+    assert [entry["operation"] for entry in audit].count("document.list") == 1
     assert audit and all("text" not in str(entry) for entry in audit)
     assert any(entry["outcome"] == "denied" and entry["operation"] == "case.access" for entry in audit)
     # Only reading the audit itself logs audit.read.

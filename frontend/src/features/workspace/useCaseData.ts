@@ -3,7 +3,7 @@ import { goChat } from '../../hooks/useHash'
 import { request } from '../../lib/api'
 import type { Case, CaseDocument, CaseLaw, Chat, Message } from '../../lib/types'
 
-// Casos do usuário e documentos/chats/leis do caso aberto, com documentos atualizados a cada 5 s.
+// Casos do usuário e documentos/chats/leis do caso aberto, com documentos atualizados a cada 5 s enquanto algum estiver em processamento.
 export function useCaseData(token: string, requestedId: string | null, requestedChat: string | null, onError: (message: string) => void) {
   const [cases, setCases] = useState<Case[]>([])
   const [documents, setDocuments] = useState<CaseDocument[]>([])
@@ -13,6 +13,7 @@ export function useCaseData(token: string, requestedId: string | null, requested
   const [saved, setSaved] = useState<{ caseId: string | null; items: Chat[] | null; failed?: string }>({ caseId: null, items: null })
   const [conversation, setConversation] = useState<{ chatId: string | null; items: Message[] | null; failed?: string }>({ chatId: null, items: [] })
   const [attempt, setAttempt] = useState(0)
+  const [uploads, setUploads] = useState(0)
   const caseId = (cases.find(item => item.id === requestedId) ?? cases[0])?.id ?? null
   const list = saved.caseId === caseId ? saved : { items: null, failed: undefined }
   // null = chat novo, que só passa a existir com a primeira resposta. Sem chat no endereço, abre o mais recente.
@@ -37,15 +38,23 @@ export function useCaseData(token: string, requestedId: string | null, requested
     setDocuments([]); setLaws([])
     if (!caseId) return
     let current = true
-    const fail = (cause: Error) => { if (current) onError(cause.message) }
-    const documentsPath = `/api/v1/cases/${caseId}/documents`
-    request<CaseDocument[]>(token, documentsPath).then(items => { if (current) setDocuments(items) }).catch(fail)
-    request<CaseLaw[]>(token, `/api/v1/cases/${caseId}/laws`).then(items => { if (current) setLaws(items) }).catch(fail)
-    const interval = window.setInterval(() => {
-      request<CaseDocument[]>(token, documentsPath).then(items => { if (current) setDocuments(items) }).catch(() => undefined)
-    }, 5000)
-    return () => { current = false; window.clearInterval(interval) }
+    request<CaseLaw[]>(token, `/api/v1/cases/${caseId}/laws`).then(items => { if (current) setLaws(items) }).catch(cause => { if (current) onError(cause.message) })
+    return () => { current = false }
   }, [caseId, token])
+
+  useEffect(() => {
+    if (!caseId) return
+    let current = true
+    const load = () => request<CaseDocument[]>(token, `/api/v1/cases/${caseId}/documents`).then(items => {
+      if (!current) return
+      setDocuments(items)
+      // Só para de consultar depois de uma resposta sem nada em processamento; uma falha tenta de novo.
+      if (!items.some(item => ['queued', 'processing'].includes(item.latest_processing_status ?? 'queued'))) window.clearInterval(interval)
+    })
+    load().catch(cause => { if (current) onError(cause.message) })
+    const interval = window.setInterval(() => { load().catch(() => undefined) }, 5000)
+    return () => { current = false; window.clearInterval(interval) }
+  }, [caseId, token, uploads])
 
   useEffect(() => {
     if (!caseId || list.items) return
@@ -76,10 +85,7 @@ export function useCaseData(token: string, requestedId: string | null, requested
 
   const isActive = (id: string | null, chat?: string | null) => active.current.caseId === id && (chat === undefined || active.current.chatId === chat)
   const setChats = (id: string, change: (items: Chat[]) => Chat[]) => setSaved(current => current.caseId === id && current.items ? { caseId: id, items: change(current.items) } : current)
-  const refreshDocuments = async (id: string) => {
-    const items = await request<CaseDocument[]>(token, `/api/v1/cases/${id}/documents`)
-    if (isActive(id)) setDocuments(items)
-  }
+  const refreshDocuments = () => setUploads(value => value + 1)
 
   return { cases, setCases, caseId, documents, list, setChats, chatId, messages, failed: shown?.failed, setConversation, retry: () => setAttempt(value => value + 1), laws, setLaws, isActive, refreshDocuments }
 }
