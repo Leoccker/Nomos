@@ -287,7 +287,7 @@ Detalhes de cada etapa:
 - **Gate de suficiência, só no caminho local**: cada fonte é julgada nos 5 primeiros candidatos. Lei passa com similaridade do vetor ≥ 0,70 (`LAW_SIMILARITY`, medido só para o `gemini-embedding-2`); documento do caso passa com `coverage >= NOMOS_COVERAGE_THRESHOLD` (padrão 0,60). Pergunta que cita um artigo e outros modelos de embeddings usam só a cobertura. Se alguma fonte passa, as citações são os trechos dela em `found[:5]`. Senão, não há citações, e `nearest_topics` recebe os rótulos dos 3 primeiros candidatos. No caminho com contexto o gate não bloqueia: quem decide se há base é o modelo, e a validação literal decide o que sobrevive.
 - **Busca pedida pelo modelo**: cada consulta roda `retrieve(consulta, scope="public")`; os resultados são deduplicados pelo id do chunk (fica o maior score) e os 10 melhores entram no contexto como `busca-1` … `busca-10`.
 - **Lei citada na pergunta** (`named_laws`): se a pergunta nomeia uma ou mais leis, as listas só trazem trechos delas; citar a Constituição inclui o ADCT. Um trecho entre aspas é buscado como frase.
-- **Regra de transição** (`transition_rules`): se um artigo do contexto ainda se aplica por etapas (art. 7º da CF, pela EC 141/2026), a regra entra como `transicao-1`, com a data de hoje, e pode ser citada.
+- **Regra de transição** (`transition_rules`): se um artigo do contexto ainda se aplica por etapas (art. 7º da CF, pela EC 141/2026), a regra entra como `transicao-1`, com a data de hoje, e pode ser citada. Vale também para o artigo que vem do histórico.
 
 ## 7. Detalhe: geração com o Gemini
 
@@ -354,7 +354,15 @@ O tipo da claim vem das fontes citadas: só documento → `fact`; só legislaç�
 Depois, `answer.verified_claims(raw, fontes)` é o gate de geração. Cada claim passa pelas regras abaixo, e as que
 falham são descartadas. Se todas caírem numa resposta `answer` não vazia, `_contextual` faz uma chamada de
 reparo: manda ao modelo, em `revisao`, a resposta descartada e o motivo de cada parágrafo, sem nova busca, e confere
-a resposta corrigida do mesmo jeito. Não há segundo reparo:
+a resposta corrigida do mesmo jeito. Não há segundo reparo.
+
+Depois da validação, `_with_transition_notice` confere a regra de transição. Se um parágrafo cita o trecho alterado
+(`transition.passage` do manifesto) e nenhum parágrafo cita a regra dizendo o limite em vigor (`transition.in_force`), o chat insere logo depois dele o aviso do
+manifesto (`transition.notice`), com a regra como fonte, sem nova chamada ao modelo. O aviso é escrito e conferido por
+uma pessoa, vale até `transition.until` e precisa ser revisto se a etapa em vigor mudar antes disso. Limite: se a
+resposta cita a regra e menciona o limite em vigor, mas a interpreta mal, o aviso não entra.
+
+O fluxo da validação:
 
 ```mermaid
 %%{init: {"sequence": {"useMaxWidth": false}, "flowchart": {"useMaxWidth": false}}}%%

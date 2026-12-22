@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import text
 
 from nomos.api.chat_context import CaseContext, chunk_for, load_documents, load_history, load_laws, stored_citation
-from nomos.ingestion.norms import norms
+from nomos.ingestion.norms import norms, transition_rule
 from nomos.retrieval.answer import (EgressPolicy, hosted_answer, paragraph_claims, paragraphs, response_status,
                                     verified_claims)
 from nomos.retrieval.evidence_menu import UNTRUSTED_INSTRUCTION
@@ -94,18 +94,43 @@ def _excerpts(prefix: str, items: list[Candidate], context: CaseContext) -> list
         key = f"{prefix}-{number}"
         context.sources[key] = Candidate(id=key, source_type=item.source_type, source_version_id=item.source_version_id,
                                          content_sha256=item.content_sha256, text=item.citable_text(), label=item.label,
-                                         urn=item.urn)
+                                         urn=item.urn, norm=item.norm, article_ref=item.article_ref)
         context.frozen[key] = _citation(item)
         listed.append({"id": key, "rotulo": item.label, "texto": item.citable_text()})
     return listed
 
 
 def _add_transitions(conn, built: CaseContext, items: list[Candidate]) -> None:
-    if rules := transition_rules(conn, items):
+    # Only the changed articles go in: a rule already saved, found or cited before still has to come with today's date.
+    if rules := transition_rules(conn, [item for item in items if transition_rule(item.norm, item.article_ref)]):
         # The rule counts its stages from the publication date, which only the amendment's name carries.
         built.payload["regras_de_transicao"] = [{**excerpt, "norma": norms()[rule.norm].name} for excerpt, rule
                                                 in zip(_excerpts("transicao", rules, built), rules, strict=True)]
         built.payload["hoje"] = date.today().isoformat()
+
+
+def _overlap(quote: str, passage: str, source: str) -> bool:
+    start, changed = source.find(quote), source.find(passage)
+    return min(start, changed) >= 0 and start < changed + len(passage) and changed < start + len(quote)
+
+
+def _with_transition_notice(claims: list[dict], built: CaseContext) -> list[dict]:
+    """After the first paragraph quoting a passage in transition, the rule in force, unless the answer states it."""
+    for listed in built.payload.get("regras_de_transicao", []):
+        rule = built.sources[listed["id"]]
+        spec = norms()[rule.norm].transition
+        cited = [(index, built.sources[reference["evidence_id"]], reference["quote"])
+                 for index, claim in enumerate(claims) for reference in claim["references"]]
+        if any((item.norm, item.article_ref) == (rule.norm, rule.article_ref) and spec["in_force"] in claims[index]["text"]
+               for index, item, _ in cited):
+            continue
+        after = next((index + 1 for index, item, quote in cited
+                      if (item.norm, item.article_ref) == (spec["norm"], spec["article_ref"])
+                      and _overlap(quote, spec["passage"], item.text)), None)
+        if after is not None:
+            claims = [*claims[:after], {"text": spec["notice"], "kind": "law",
+                                        "references": [{"evidence_id": rule.id, "quote": rule.text}]}, *claims[after:]]
+    return claims
 
 
 def _tokens(value) -> int:
@@ -181,7 +206,8 @@ def _case_context(conn, context: RequestContext, case_id: UUID, scope: str, ques
                                            source_version_id=str(citation["source_version_id"]),
                                            content_sha256=citation["content_sha256"],
                                            text=citation["quoted_text"], label=citation["label"],
-                                           urn=citation.get("urn"))
+                                           urn=citation.get("urn"), norm=citation.get("norm"),
+                                           article_ref=citation.get("article_ref"))
     built.payload["historico"] = [item for item, _ in reversed(history)]
     pages_total = sum(len(item.pages) for item in documents)
     meta = {"document_count": len(documents), "law_count": len(laws), "history_messages": len(history),
@@ -254,7 +280,7 @@ def _contextual(conn, context: RequestContext, case_id: UUID, scope: str, questi
         repaired = True
     citations: dict[str, dict] = {}
     safe_claims = []
-    for claim in claims:
+    for claim in _with_transition_notice(claims, built):
         resolved = [_resolve(conn, case_id, built, reference["evidence_id"], reference["quote"])
                     for reference in claim["references"]]
         if None in resolved:

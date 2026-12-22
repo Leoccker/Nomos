@@ -17,7 +17,8 @@ class Norm:
     name: str
     urn: str
     aliases: tuple[str, ...]
-    # An amendment's own article that says, until a date, how an article it changed applies.
+    # An amendment's own article that says, until a date, how an article it changed applies. The notice, checked by
+    # a person against that article, goes into answers that quote the changed passage without the limit in_force.
     transition: dict | None = None
 
 

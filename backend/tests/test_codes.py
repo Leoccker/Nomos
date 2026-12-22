@@ -1,5 +1,6 @@
 """CP, CPC, CC and CLT: each page spells its articles in its own way."""
 
+from datetime import date
 import json
 import unittest
 
@@ -26,6 +27,17 @@ class CodesTests(unittest.TestCase):
 
     def test_every_expected_answer_is_literal_text(self):
         self.assertEqual(broken_anchors(self.laws, DATA), [])
+
+    def test_transition_points_to_literal_text(self):
+        rules = [(key, norm.transition) for key, norm in norms().items() if norm.transition]
+        self.assertTrue(rules)
+        for key, rule in rules:
+            self.assertIn(rule["passage"], self.article(rule["norm"], rule["article_ref"]).text)
+            self.assertIn(f"a partir de {date.fromisoformat(rule['until']):%d/%m/%Y}", rule["notice"])
+            rule_text = self.article(key, rule["rule"]).text
+            self.assertIn("42 (quarenta e duas) horas semanais", rule_text)
+            self.assertIn(rule["in_force"], rule["notice"])
+            self.assertIn("1 (um) ano", rule_text)
 
     def test_missing_annex_heading_refuses_the_page(self):
         manifest = json.loads((DATA / "manifests/clt.json").read_text(encoding="utf-8"))
