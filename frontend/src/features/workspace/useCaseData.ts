@@ -45,15 +45,14 @@ export function useCaseData(token: string, requestedId: string | null, requested
   useEffect(() => {
     if (!caseId) return
     let current = true
-    // Só para de consultar depois de uma resposta sem nada em processamento; uma falha tenta de novo.
-    let settled = false
     const load = () => request<CaseDocument[]>(token, `/api/v1/cases/${caseId}/documents`).then(items => {
       if (!current) return
       setDocuments(items)
-      settled = !items.some(item => ['queued', 'processing'].includes(item.latest_processing_status ?? 'queued'))
+      // Só para de consultar depois de uma resposta sem nada em processamento; uma falha tenta de novo.
+      if (!items.some(item => ['queued', 'processing'].includes(item.latest_processing_status ?? 'queued'))) window.clearInterval(interval)
     })
     load().catch(cause => { if (current) onError(cause.message) })
-    const interval = window.setInterval(() => { if (!settled) load().catch(() => undefined) }, 5000)
+    const interval = window.setInterval(() => { load().catch(() => undefined) }, 5000)
     return () => { current = false; window.clearInterval(interval) }
   }, [caseId, token, uploads])
 
