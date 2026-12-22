@@ -34,10 +34,8 @@ class CodesTests(unittest.TestCase):
         for key, rule in rules:
             self.assertIn(rule["passage"], self.article(rule["norm"], rule["article_ref"]).text)
             self.assertIn(f"a partir de {date.fromisoformat(rule['until']):%d/%m/%Y}", rule["notice"])
-            rule_text = self.article(key, rule["rule"]).text
-            self.assertIn("42 (quarenta e duas) horas semanais", rule_text)
             self.assertIn(rule["in_force"], rule["notice"])
-            self.assertIn("1 (um) ano", rule_text)
+            self.assertIn(rule["in_force"], self.article(key, rule["rule"]).text)
 
     def test_missing_annex_heading_refuses_the_page(self):
         manifest = json.loads((DATA / "manifests/clt.json").read_text(encoding="utf-8"))

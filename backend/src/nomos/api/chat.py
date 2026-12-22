@@ -4,6 +4,7 @@ from datetime import date
 import json
 import logging
 import os
+import re
 from uuid import UUID, uuid4
 
 import httpx
@@ -111,7 +112,7 @@ def _add_transitions(conn, built: CaseContext, items: list[Candidate]) -> None:
 
 def _overlap(quote: str, passage: str, source: str) -> bool:
     start, changed = source.find(quote), source.find(passage)
-    return min(start, changed) >= 0 and start < changed + len(passage) and changed < start + len(quote)
+    return quote in passage or min(start, changed) >= 0 and start < changed + len(passage) and changed < start + len(quote)
 
 
 def _with_transition_notice(claims: list[dict], built: CaseContext) -> list[dict]:
@@ -121,8 +122,8 @@ def _with_transition_notice(claims: list[dict], built: CaseContext) -> list[dict
         spec = norms()[rule.norm].transition
         cited = [(index, built.sources[reference["evidence_id"]], reference["quote"])
                  for index, claim in enumerate(claims) for reference in claim["references"]]
-        if any((item.norm, item.article_ref) == (rule.norm, rule.article_ref) and spec["in_force"] in claims[index]["text"]
-               for index, item, _ in cited):
+        if any((item.norm, item.article_ref) == (rule.norm, rule.article_ref)
+               and re.search(rf"\b{spec['in_force']}\b", claims[index]["text"]) for index, item, _ in cited):
             continue
         after = next((index + 1 for index, item, quote in cited
                       if (item.norm, item.article_ref) == (spec["norm"], spec["article_ref"])
