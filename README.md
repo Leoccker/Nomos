@@ -39,7 +39,8 @@ docker compose run --rm admin create-user --email pessoa@example.org
 
 - **Casos:** cada caso pertence a quem o criou e fica isolado dos outros, inclusive dos casos do mesmo usuário. Isso vale no banco, com RLS por usuário e caso.
 - **Documentos:** PDF, DOCX ou TXT de até 20 MiB; PDFs com até 50 páginas. O worker extrai o texto, faz OCR local de páginas digitalizadas e marca cada versão como pronta, parcial ou com falha. Versão sem texto útil não entra na busca.
-- **Perguntas:** em caso normal, o `gemini-4-helium` recebe o caso (documentos, leis salvas, notas e as 10 últimas trocas; num caso acima de 100 mil tokens, só as páginas mais relevantes) e pode pedir uma busca na legislação. O servidor confere cada trecho citado antes de mostrar a resposta. Detalhes em [fluxo do chat](docs/fluxo-chat.md).
+- **Perguntas:** em caso normal, o `gemini-4-helium` recebe o caso (documentos, leis salvas, notas e as 10 últimas trocas do chat aberto; num caso acima de 100 mil tokens, só as páginas mais relevantes) e pode pedir uma busca na legislação. O servidor confere cada trecho citado antes de mostrar a resposta. Detalhes em [fluxo do chat](docs/fluxo-chat.md).
+- **Chats:** cada caso guarda vários chats, que podem ser reabertos ou excluídos de vez. O modelo só recebe o histórico do chat aberto.
 - **Modo confidencial:** nenhum modelo gera resposta; o copiloto mostra só os trechos encontrados. Perguntas e trechos ainda vão ao Google para gerar os embeddings ([ADR-002](docs/adr/002-embeddings-mvp.md)).
 - **Corpus:** CF, ADCT, CC, CDC, CLT, CP, CPC e EC 141/2026 (5.201 artigos), a partir de snapshots do [Planalto](https://www.planalto.gov.br/ccivil_03/constituicao/constituicao.htm) fixados por SHA-256. A data da coleta, a lista de artigos e os apelidos de cada lei ficam em [`backend/data/manifests/`](backend/data/manifests/). Artigos revogados aparecem na navegação, mas ficam fora da busca. A vigência em data específica ainda não é validada.
 

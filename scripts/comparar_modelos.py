@@ -1,7 +1,7 @@
 """Compare hosted generators on the real case-context chat path (exploratory, development partition only).
 
 Each question runs nomos.api.chat._contextual exactly as the chat does, inside a transaction that is
-rolled back, so nothing is saved. Chat history is blanked so every model sees the same input.
+rolled back, so nothing is saved. No chat is open, so there is no history and every model sees the same input.
 Part "public": draft development questions in an emptied case (no documents, laws or history), so the
 model has to ask for a CF/ADCT search. Part "demo": the fictitious tax case from
 demo/caso-tributos-autarquia with the questions and expectations of its README.
@@ -78,9 +78,8 @@ answer._post_gemini = _recording_post
 
 @contextmanager
 def emptied(documents: bool, laws: bool):
-    """History is always blanked; documents and laws only for the public part."""
-    saved = chat.load_documents, chat.load_laws, chat.load_history
-    chat.load_history = lambda *a, **k: []
+    """Documents and laws are blanked only for the public part."""
+    saved = chat.load_documents, chat.load_laws
     if documents:
         chat.load_documents = lambda *a, **k: []
     if laws:
@@ -88,7 +87,7 @@ def emptied(documents: bool, laws: bool):
     try:
         yield
     finally:
-        chat.load_documents, chat.load_laws, chat.load_history = saved
+        chat.load_documents, chat.load_laws = saved
 
 
 def cost(model: str, tokens: dict, which: str) -> float | None:

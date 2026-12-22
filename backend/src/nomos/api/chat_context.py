@@ -97,11 +97,12 @@ def load_laws(conn, case_id: UUID) -> list[tuple[Candidate, bool, str]]:
     return laws
 
 
-def load_history(conn, case_id: UUID, source_types: set[str], limit: int = 50) -> list[tuple[dict, dict[str, dict]]]:
-    """Newest first: what each answer said and the frozen excerpts it cited."""
+def load_history(conn, case_id: UUID, chat_id: UUID, source_types: set[str],
+                 limit: int = 50) -> list[tuple[dict, dict[str, dict]]]:
+    """One chat, newest first: what each answer said and the frozen excerpts it cited."""
     rows = conn.execute(text("""SELECT id,question_ciphertext,response_ciphertext FROM chat_message
-        WHERE case_id=:case ORDER BY created_at DESC,id DESC LIMIT :limit"""),
-        {"case": case_id, "limit": limit}).mappings().all()
+        WHERE case_id=:case AND chat_id=:chat ORDER BY created_at DESC,id DESC LIMIT :limit"""),
+        {"case": case_id, "chat": chat_id, "limit": limit}).mappings().all()
     history = []
     for row in rows:
         response = json.loads(decrypt(row.response_ciphertext, str(row.id).encode()))

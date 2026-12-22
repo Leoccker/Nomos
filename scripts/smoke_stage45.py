@@ -60,17 +60,50 @@ def main():
     assert citation["quoted_text"] == citation["excerpt"]
     target = expect(*call(f"/api/v1/cases/{secret_case}/chat/citations/{citation['id']}", token=token), 200)
     assert target == citation
-    assert expect(*call(f"/api/v1/cases/{secret_case}/chat", token=token), 200)[0]["id"] == secret["id"]
+    [saved_chat] = expect(*call(f"/api/v1/cases/{secret_case}/chat", token=token), 200)
+    assert saved_chat["id"] == secret["chat_id"] and marker in saved_chat["title"], saved_chat
+    secret_chat = f"/api/v1/cases/{secret_case}/chat/{secret['chat_id']}"
+    [reopened] = expect(*call(secret_chat, token=token), 200)
+    assert reopened["id"] == secret["id"], reopened
+    assert sorted(reopened["citations"], key=lambda item: item["id"]) == \
+        sorted(secret["citations"], key=lambda item: item["id"])
     expect(*call(f"/api/v1/cases/{secret_case}/chat/{secret['id']}/feedback", method="POST",
                  token=token, payload={"vote": "useful"}), 201)
     other = expect(*call(f"/api/v1/cases/{normal_case}/chat", method="POST", token=token,
                          payload={"question": f"O que consta sobre {marker}?", "scope": "case"}), 200)
     assert other["status"] == "insufficient_basis" and not other["citations"], other
     assert isinstance(other["nearest_topics"], list)
-    assert expect(*call(f"/api/v1/cases/{normal_case}/chat", token=token), 200)[0]["id"] == other["id"]
+    assert expect(*call(f"/api/v1/cases/{normal_case}/chat", token=token), 200)[0]["id"] == other["chat_id"]
+    # Holding the id of another case's chat opens, deletes or continues nothing.
+    foreign = f"/api/v1/cases/{normal_case}/chat/{secret['chat_id']}"
+    expect(*call(foreign, token=token), 404)
+    expect(*call(foreign, method="DELETE", token=token), 404)
+    expect(*call(f"/api/v1/cases/{normal_case}/chat", method="POST", token=token,
+                 payload={"question": "dignidade da pessoa humana", "chat_id": secret["chat_id"]}), 404)
     expect(*call(f"/api/v1/cases/{normal_case}/chat/{other['id']}/feedback", method="POST",
                  token=token, payload={"vote": "not_useful"}), 201)
     expect(*call(f"/api/v1/cases/{normal_case}/chat/citations/{citation['id']}", token=token), 404)
+    # A second question stays in the chat; deleting it removes messages, citations and feedback for good.
+    more = expect(*call(f"/api/v1/cases/{secret_case}/chat", method="POST", token=token,
+                        payload={"question": f"Repita o que consta sobre {marker} e defesa constitucional.",
+                                 "scope": "case", "chat_id": secret["chat_id"]}), 200)
+    assert more["chat_id"] == secret["chat_id"]
+    assert [item["id"] for item in expect(*call(secret_chat, token=token), 200)] == [more["id"], secret["id"]]
+    kept = expect(*call(f"/api/v1/cases/{secret_case}/chat", method="POST", token=token,
+                        payload={"question": f"Outro chat sobre {marker}?", "scope": "case"}), 200)
+    expect(*call(secret_chat, method="DELETE", token=token), 204)
+    expect(*call(secret_chat, token=token), 404)
+    expect(*call(secret_chat, method="DELETE", token=token), 404)
+    expect(*call(f"/api/v1/cases/{secret_case}/chat/citations/{citation['id']}", token=token), 404)
+    assert [item["id"] for item in expect(*call(f"/api/v1/cases/{secret_case}/chat", token=token), 200)] == [kept["chat_id"]]
+    left = compose(args.project, "exec", "-T", "db", "psql", "-U", "nomos_admin", "-d", "nomos", "-Atc",
+                   f"""SELECT (SELECT count(*) FROM chat_message WHERE case_id='{secret_case}'),
+                   (SELECT count(*) FROM chat_feedback WHERE case_id='{secret_case}'),
+                   (SELECT count(*) FROM chat_citation c WHERE case_id='{secret_case}'
+                    AND message_id<>'{kept['id']}')""").strip()
+    assert left == "1|0|0", left
+    events = [item["operation"] for item in expect(*call(f"/api/v1/cases/{secret_case}/auditoria", token=token), 200)]
+    assert events.count("chat.delete") == 1, events
     public = expect(*call(f"/api/v1/cases/{normal_case}/chat", method="POST", token=token,
                           payload={"question": "dignidade da pessoa humana", "scope": "public"}), 200)
     assert public["status"] == "evidence_only" and public["generator_status"] == "unconfigured", public
@@ -161,7 +194,43 @@ print('only verified claim persisted')
 """
     assert "only verified claim" in compose(args.project, "exec", "-T", "api", "python", "-c",
                                             generated, normal_case, user_id)
-    print("Stage 4/5 smoke passed: vector retrieval, citations, history, feedback, isolation, egress")
+    chats = """import os,sys
+from uuid import UUID
+from fastapi import HTTPException
+import nomos.api.chat as chat
+from nomos.security.context import RequestContext
+from nomos.security.delete import delete_chat
+os.environ['NOMOS_HOSTED_EGRESS_APPROVED']='true'
+case,user=UUID(sys.argv[1]),RequestContext(UUID(sys.argv[2]),UUID(int=0))
+sent=[]
+def fake(question,context,policy,allow_search,thinking=None):
+ sent.append([item['pergunta'] for item in context['historico']])
+ return {'action':'answer','resposta':'','citacoes':[]}
+chat.hosted_answer=fake
+def ask(question,chat_id=None):
+ return UUID(chat._ask(case,chat.Ask(question=question,scope='case',chat_id=chat_id),user)['chat_id'])
+first=ask('pergunta um')
+second=ask('pergunta dois')
+ask('segue o primeiro',first)
+assert sent==[[],[],['pergunta um']],sent
+# Deleted by another connection while the answer is being generated: it neither waits nor comes back.
+def deleting(*args,**kwargs):
+ delete_chat(user,case,first)
+ return {'action':'answer','resposta':'','citacoes':[]}
+chat.hosted_answer=deleting
+try:
+ ask('ainda existe?',first)
+except HTTPException as error:
+ assert error.status_code==404
+else:
+ raise AssertionError('answer saved in a deleted chat')
+listed=[item['id'] for item in chat.list_chats(case,user)]
+assert second in listed and first not in listed
+print('history per chat, deletion wins over generation')
+"""
+    assert "deletion wins over generation" in compose(args.project, "exec", "-T", "api", "python", "-c",
+                                                       chats, normal_case, user_id)
+    print("Stage 4/5 smoke passed: vector retrieval, citations, saved chats, feedback, isolation, egress")
 
 
 if __name__ == "__main__":

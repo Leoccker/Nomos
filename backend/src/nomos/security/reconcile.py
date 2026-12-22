@@ -13,7 +13,10 @@ def main() -> None:
     path = Path(os.environ["NOMOS_LEDGER_PATH"])
     if not path.exists():
         return
-    case_ids = {UUID(line.strip().split()[0]) for line in path.read_text().splitlines() if line.strip()}
+    # "<id>" is a deleted case; "<id> message" is a message of a deleted chat.
+    lines = [line.split() for line in path.read_text().splitlines() if line.strip()]
+    case_ids = {UUID(parts[0]) for parts in lines if len(parts) == 1}
+    message_ids = [UUID(parts[0]) for parts in lines if parts[1:] == ["message"]]
     engine = create_engine(os.environ["DATABASE_URL"])
     with engine.begin() as conn:
         for case_id in case_ids:
@@ -21,7 +24,11 @@ def main() -> None:
             if directory.exists():
                 shutil.rmtree(directory)
             conn.execute(text("DELETE FROM legal_case WHERE id=:id"), {"id": case_id})
-    print(f"Replayed {len(case_ids)} deletion tombstones")
+        conn.execute(text("DELETE FROM chat_message WHERE id = ANY(:ids)"), {"ids": message_ids})
+        # A restored backup older than migration 0016 has no chat table until migrate runs.
+        if conn.execute(text("SELECT to_regclass('chat')")).scalar_one() is not None:
+            conn.execute(text("DELETE FROM chat c WHERE NOT EXISTS (SELECT 1 FROM chat_message WHERE chat_id=c.id)"))
+    print(f"Replayed {len(case_ids) + len(message_ids)} deletion tombstones")
 
 
 if __name__ == "__main__":

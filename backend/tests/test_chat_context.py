@@ -6,18 +6,23 @@ from contextlib import nullcontext
 from hashlib import sha256
 import json
 import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace as Row
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import MagicMock, Mock, patch
 from uuid import UUID, uuid4
 
 os.environ.setdefault("NOMOS_DATA_KEY", base64.b64encode(b"k" * 32).decode())
+
+from fastapi import HTTPException
 
 import nomos.api.chat as chat
 from nomos.api.laws import _note_context
 from nomos.ingestion.norms import norms
 from nomos.retrieval.chunking import split_text
 from nomos.retrieval.models import Candidate
+from nomos.security import delete, reconcile
 from nomos.security.context import RequestContext
 from nomos.security.crypto import encrypt
 
@@ -45,6 +50,9 @@ class Result:
     def all(self):
         return self.rows
 
+    def scalars(self):
+        return Result(row.id for row in self.rows)
+
     def scalar_one_or_none(self):
         return self.scalar
 
@@ -55,6 +63,7 @@ class Store:
     def __init__(self):
         self.confidential = {CASE: False, OTHER: False}
         self.documents, self.pages, self.chunks, self.laws, self.messages, self.citations, self.log = ([] for _ in range(7))
+        self.chats = {}  # chat id -> case id
 
     def add_document(self, case, name, pages):
         document, version = uuid4(), uuid4()
@@ -73,6 +82,10 @@ class Store:
                              text=value, source_url="https://planalto.gov.br", text_changed=False,
                              note_ciphertext=encrypt(note.encode(), _note_context(case, provision_id)) if note else None))
 
+    def drop_chat(self, chat_id):
+        self.chats.pop(chat_id)
+        self.messages = [row for row in self.messages if row.chat != chat_id]
+
     def execute(self, statement, params=None):
         sql, params = str(statement), params or {}
         self.log.append((sql, params))
@@ -80,8 +93,16 @@ class Store:
         same = lambda value, key: str(value) == str(params[key])
         if "FROM legal_case" in sql:
             return Result(scalar=self.confidential[params["id"]])
+        if "INSERT INTO chat(" in sql:
+            self.chats[params["chat"]] = case
+            return Result()
+        if "DELETE FROM chat " in sql:
+            self.drop_chat(params["chat"])
+            return Result()
+        if "FROM chat " in sql or "UPDATE chat " in sql:
+            return Result(scalar=params["chat"] if self.chats.get(params["chat"]) == case else None)
         if "INSERT INTO chat_message" in sql:
-            self.messages.append(Row(case=case, id=params["id"], question_ciphertext=params["question"],
+            self.messages.append(Row(case=case, chat=params["chat"], id=params["id"], question_ciphertext=params["question"],
                                      response_ciphertext=params["response"]))
             return Result()
         if "INSERT INTO chat_citation" in sql:
@@ -96,7 +117,8 @@ class Store:
         if "FROM case_law" in sql:
             return Result(row for row in self.laws if row.case == case)
         if "FROM chat_message" in sql:
-            return Result([row for row in reversed(self.messages) if row.case == case][:params["limit"]])
+            rows = [row for row in reversed(self.messages) if row.case == case and row.chat == params["chat"]]
+            return Result(rows[:params.get("limit")])
         if "FROM chat_citation" in sql:
             return Result(row for row in self.citations if row.case == case and same(row.message_id, "id"))
         if "FROM public_chunk" in sql:
@@ -120,6 +142,7 @@ def public(id, text, article):
 class CaseContextChatTests(unittest.TestCase):
     def setUp(self):
         self.store = Store()
+        self.open = {}  # the chat open in each case; ask() continues it, as the screen does
         self.doc, self.version = self.store.add_document(CASE, "notificacao.txt", PAGES)
         self.store.add_law(CASE, 150, "150", ART150, note="Tese: legalidade tributária.")
         self.store.add_document(OTHER, "segredo.txt", ["Documento sigiloso de outro caso sobre herança e partilha."])
@@ -130,7 +153,8 @@ class CaseContextChatTests(unittest.TestCase):
                            (2, "lei-150", "exigir ou aumentar tributo sem lei que o estabeleça"))
 
     def ask(self, question, *replies, case=CASE, scope="all", found=(), env=None, retrieval_error=None,
-            thinking=None):
+            thinking=None, chat_id="open"):
+        chat_id = self.open.get(case) if chat_id == "open" else chat_id
         generator = Mock(side_effect=list(replies))
         retrieval = Mock(return_value=(list(found), {"sufficient": bool(found), "counts": {}}),
                          side_effect=retrieval_error)
@@ -138,7 +162,8 @@ class CaseContextChatTests(unittest.TestCase):
              patch.object(chat, "transaction", lambda **kwargs: nullcontext(self.store)), \
              patch.object(chat, "require_case"), patch.object(chat, "audit"), \
              patch.object(chat, "hosted_answer", generator), patch.object(chat, "retrieve", retrieval):
-            result = chat._ask(case, chat.Ask(question=question, scope=scope, thinking=thinking), USER)
+            result = chat._ask(case, chat.Ask(question=question, scope=scope, thinking=thinking, chat_id=chat_id), USER)
+        self.open[case] = UUID(result["chat_id"])
         return result, generator, retrieval
 
     def sent(self, generator, call=0):
@@ -324,6 +349,102 @@ class CaseContextChatTests(unittest.TestCase):
         for secret in ("sigiloso", "nota secreta", "Todos são iguais", "partilha"):
             self.assertNotIn(secret, sent)
         self.assertTrue(all(params["case"] == CASE for _, params in self.store.log if "case" in params))
+
+    def test_history_is_only_the_open_chat(self):
+        self.ask("pergunta do primeiro chat", self.good)
+        first = self.open[CASE]
+        _, generator, _ = self.ask("pergunta do segundo chat", self.good, chat_id=None)
+        self.assertNotEqual(self.open[CASE], first)
+        self.assertEqual(self.sent(generator)["historico"], [])
+        _, generator, _ = self.ask("continua o segundo", self.good)
+        self.assertEqual([item["pergunta"] for item in self.sent(generator)["historico"]], ["pergunta do segundo chat"])
+        _, generator, _ = self.ask("volta ao primeiro", self.good, chat_id=first)
+        self.assertEqual([item["pergunta"] for item in self.sent(generator)["historico"]], ["pergunta do primeiro chat"])
+
+    def test_chat_of_another_case_or_unknown_is_refused_before_any_egress(self):
+        self.ask("Pergunta no outro caso", answer(), case=OTHER)
+        for chat_id in (self.open[OTHER], uuid4()):
+            self.store.log.clear()
+            with self.subTest(chat_id=chat_id), self.assertRaises(HTTPException) as refused:
+                self.ask("resuma", self.good, chat_id=chat_id)
+            self.assertEqual(refused.exception.status_code, 404)
+            self.assertFalse([sql for sql, _ in self.store.log if "FROM document d" in sql])
+        self.assertFalse([row for row in self.store.messages if row.case == CASE])
+
+    def test_chat_deleted_during_generation_discards_the_answer_and_stops_sending_it(self):
+        search = {"action": "search", "queries": ["taxa"]}
+        dropped = answer("Sem fonte nenhuma aqui.")
+        for replies in ((self.good,), (search, self.good), (dropped, self.good)):
+            with self.subTest(replies=len(replies)):
+                self.ask("pergunta inicial", self.good, chat_id=None)
+                deleted, saved = self.open[CASE], len(self.store.messages) - 1
+                calls = []
+
+                def generate(*args, **kwargs):
+                    if not calls:
+                        self.store.drop_chat(deleted)
+                    calls.append(args)
+                    return replies[len(calls) - 1]
+                with self.assertRaises(HTTPException) as refused, \
+                     patch.dict(os.environ, {"NOMOS_HOSTED_EGRESS_APPROVED": "true"}), \
+                     patch.object(chat, "transaction", lambda **kwargs: nullcontext(self.store)), \
+                     patch.object(chat, "require_case"), patch.object(chat, "audit"), \
+                     patch.object(chat, "retrieve", return_value=([], {})), \
+                     patch.object(chat, "hosted_answer", generate):
+                    chat._ask(CASE, chat.Ask(question="e agora?", chat_id=deleted), USER)
+                self.assertEqual((refused.exception.status_code, len(calls)), (404, 1))
+                self.assertEqual(len(self.store.messages), saved)
+                self.assertNotIn(deleted, self.store.chats)
+
+    def test_chat_deleted_while_the_context_is_built_is_never_sent(self):
+        self.ask("pergunta inicial", self.good)
+        load = chat.load_history
+
+        def read_then_delete(conn, case_id, chat_id, *args, **kwargs):
+            history = load(conn, case_id, chat_id, *args, **kwargs)
+            self.store.drop_chat(chat_id)
+            return history
+        generator = Mock()
+        with self.assertRaises(HTTPException), patch.dict(os.environ, {"NOMOS_HOSTED_EGRESS_APPROVED": "true"}), \
+             patch.object(chat, "transaction", lambda **kwargs: nullcontext(self.store)), \
+             patch.object(chat, "require_case"), patch.object(chat, "audit"), \
+             patch.object(chat, "load_history", read_then_delete), patch.object(chat, "hosted_answer", generator):
+            chat._ask(CASE, chat.Ask(question="e agora?", chat_id=self.open[CASE]), USER)
+        generator.assert_not_called()
+
+    def test_delete_writes_the_tombstone_of_every_message_before_the_rows_go(self):
+        self.ask("primeira", self.good)
+        self.ask("segunda", self.good)
+        target = self.open[CASE]
+        wanted = {f"{row.id} message" for row in self.store.messages}
+        self.ask("fica", self.good, chat_id=None)
+        with TemporaryDirectory() as directory:
+            ledger = Path(directory) / "deletions.log"
+            drop, seen = self.store.drop_chat, []
+            self.store.drop_chat = lambda chat_id: (seen.append(set(ledger.read_text().splitlines())), drop(chat_id))
+            with patch.dict(os.environ, {"NOMOS_LEDGER_PATH": str(ledger)}), \
+                 patch.object(delete, "transaction", lambda **kwargs: nullcontext(self.store)), \
+                 patch.object(delete, "require_case"), patch.object(delete, "audit") as audit:
+                with self.assertRaises(HTTPException) as refused:
+                    delete.delete_chat(USER, OTHER, target)
+                self.assertEqual((refused.exception.status_code, ledger.exists()), (404, False))
+                delete.delete_chat(USER, CASE, target)
+            self.assertEqual(seen, [wanted])
+            self.assertEqual(audit.call_args.args[-1], "chat.delete")
+            self.assertEqual([row.chat for row in self.store.messages], [self.open[CASE]])
+
+            conn, case_id = MagicMock(), uuid4()
+            with ledger.open("a") as file:
+                file.write(f"{case_id}\n")
+            with patch.dict(os.environ, {"NOMOS_LEDGER_PATH": str(ledger), "DATABASE_URL": "unused",
+                                         "NOMOS_BLOB_ROOT": directory}), \
+                 patch.object(reconcile, "create_engine") as engine:
+                engine.return_value.begin.return_value.__enter__.return_value = conn
+                reconcile.main()
+            replayed = {str(call.args[0]): call.args[1] for call in conn.execute.call_args_list if len(call.args) > 1}
+            self.assertEqual(replayed["DELETE FROM legal_case WHERE id=:id"], {"id": case_id})
+            self.assertEqual({f"{item} message" for item in
+                              replayed["DELETE FROM chat_message WHERE id = ANY(:ids)"]["ids"]}, wanted)
 
     def test_scope_limits_the_sources_in_context(self):
         _, generator, _ = self.ask("resuma", answer(), scope="case")

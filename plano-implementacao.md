@@ -107,7 +107,7 @@ Nomos/
 ├── scripts/                      # smoke*.{sh,py}, benchmark_mvp.py, freeze_eval.py, comparar_embeddings.py
 ├── backend/
 │   ├── pyproject.toml            # requires-python = ">=3.12,<3.13"
-│   ├── alembic/versions/         # 0001–0014
+│   ├── alembic/versions/         # 0001–0016
 │   ├── data/{raw,manifests,eval,glossary}/
 │   └── src/nomos/
 │       ├── ingestion/  norms.py  parser.py  planalto.py  senado.py  cli.py  updater.py
@@ -131,7 +131,7 @@ A expansão acrescenta um parser por norma em `ingestion/` (ordem na seção de 
 
 Postgres 16 + pgvector, SQLAlchemy 2.0, Alembic.
 
-**Tabelas implementadas (migrações 0001–0014):** `app_user`, `auth_session`, `password_reset_token`, `legal_case`, `case_member`, `case_law`, `audit_event`, `deletion_ledger`, `document`, `document_version`, `document_page`, `ingestion_job`, `norm`, `norm_snapshot`, `provision`, `provision_version`, `public_chunk`, `private_chunk`, `private_vector`, `retrieval_index`, `chat_message`, `chat_citation` e `chat_feedback`. Os nomes abaixo descrevem o modelo do projeto completo. O que não está nessa lista continua planejado: tags, anotações, artefatos gerados, jurisprudência, colunas de vigência e o gatilho RN03 no banco.
+**Tabelas implementadas (migrações 0001–0016):** `app_user`, `auth_session`, `password_reset_token`, `legal_case`, `case_member`, `case_law`, `audit_event`, `deletion_ledger`, `document`, `document_version`, `document_page`, `ingestion_job`, `norm`, `norm_snapshot`, `provision`, `provision_version`, `public_chunk`, `private_chunk`, `private_vector`, `retrieval_index`, `chat`, `chat_message`, `chat_citation` e `chat_feedback`. Os nomes abaixo descrevem o modelo do projeto completo. O que não está nessa lista continua planejado: tags, anotações, artefatos gerados, jurisprudência, colunas de vigência e o gatilho RN03 no banco.
 
 **Identidade e acesso** — `app_user` (argon2id), `password_reset_token`, `auth_session` e `case_member`. Hoje, contas e tokens de recuperação são emitidos pelo operador, entregues fora do sistema, com validade curta e uso único, e o segredo não vai para o log; não se presume serviço de e-mail. **Cada caso tem um único dono.** O convite de membros foi retirado em 17/10/2026 porque não tinha tela. `case_member` guarda só o papel `owner`; a função `can_access_case` e a RLS continuam aceitando a hierarquia `owner/editor/viewer`, o que permite reintroduzir o compartilhamento sem migração. Toda rota, inclusive a de citação, revalida usuário e caso. Mudança de modo confidencial é feita pelo dono e auditada; o chat trava o caso com `FOR SHARE` enquanto chama o provedor.
 
@@ -153,7 +153,7 @@ Postgres 16 + pgvector, SQLAlchemy 2.0, Alembic.
 
 **Vetores** — implementados como `public_chunk` (com `embedding vector(768)`), `private_chunk` + `private_vector` e `retrieval_index`, que registra modelo, revisão e índice ativo. Os vetores privados são gerados na primeira busca do caso. Modelo planejado: `chunk` imutável (`scope`, `case_id` anulável **com ON DELETE CASCADE**, `source_type`, `source_version_id`, `urn` anulável, `content_sha256`, `text`, `tsv`, `index_build_id`) + `chunk_embedding` separada. Chunks compartilhados já citados não são sobrescritos: uma nova indexação cria novos IDs e aposenta os anteriores para busca, preservando o histórico. Chunks privados pertencem ao caso e são apagados com ele, inclusive quando citados; apenas metadados mínimos do evento de exclusão sobrevivem.
 
-**Chat (RF01/02/08/24)** — implementado com uma conversa por caso: `chat_message` tem **`status` (`answered|evidence_only|insufficient_basis|error`) como coluna de primeira classe** e guarda as claims e o conteúdo cifrados; `chat_citation` congela cada fonte e `chat_feedback` registra o voto. Planejado: `generated_artifact` para RF17/RF10 e tabela própria de claims, se a análise de erros exigir consulta por claim.
+**Chat (RF01/02/08/24)** — implementado com vários chats por caso (`chat`): `chat_message` tem **`status` (`answered|evidence_only|insufficient_basis|error`) como coluna de primeira classe** e guarda as claims e o conteúdo cifrados; `chat_citation` congela cada fonte e `chat_feedback` registra o voto. Planejado: `generated_artifact` para RF17/RF10 e tabela própria de claims, se a análise de erros exigir consulta por claim.
 → `message_claim` guarda cada afirmação jurídica e sua ordem; a relação claim↔citation é explícita. Toda citação congela `source_type`, `chunk_id`, `source_version_id`, `content_sha256` e `quoted_text`; a variante legal acrescenta URN e datas/status, a jurisprudencial acrescenta tribunal/decisão e a documental acrescenta `document_version_id` e offsets.
 → **RN03 no banco:** hoje a guarda é de serviço: `verified_claims` remove claims sem trecho literal conferido, e sem claim restante a resposta vira `insufficient_basis`. Continua planejado um constraint trigger adiável que rejeite mensagem `answered` sem claim sustentada; um `CHECK` simples não basta porque citações ficam em outra tabela.
 → **RF24 vale para os quatro status** (I5). Implementado nos três estados de negócio; a mensagem `error` ainda não recebe voto. `feedback` guarda o `message_status` no momento do voto: "não útil" numa resposta citada e "não útil" numa abstenção apontam defeitos opostos; feedback é sinal de triagem, não rótulo automático de falsa abstenção.
@@ -235,7 +235,7 @@ Tudo sob `/api/v1`, sessão bearer opaca e revogável (hash do token no banco, e
 - `cases`: listar, criar, ler, alterar, excluir, `perfil` (GET/PUT) e `auditoria`.
 - `cases/{id}/documents`: upload, nova versão, lista, busca, detalhe, texto da versão, restauração e retentativa.
 - `cases/{id}/laws`: listar, adicionar, alterar nota e remover.
-- `cases/{id}/chat`: POST, `stream` (SSE), histórico, `citations/{id}` e `{message_id}/feedback`.
+- `cases/{id}/chat`: POST, `stream` (SSE), lista de chats, `{chat_id}` (GET e DELETE), `citations/{id}` e `{message_id}/feedback`.
 - `corpus`: `articles`, `articles/{ref}`, `search` e `versions/{id}`.
 
 As demais famílias abaixo continuam planejadas: tags, membros, anotações, jurisprudência, `generation`, `timeline` e `exports`. A citação hoje se resolve por `chat/citations/{id}`, em vez de `/citations/{id}/preview` e `/target`.
