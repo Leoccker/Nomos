@@ -5,6 +5,7 @@ The deterministic test vectors verify wiring only, never ranking quality.
 """
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import json
 import secrets
 import subprocess
@@ -230,7 +231,30 @@ print('history per chat, deletion wins over generation')
 """
     assert "deletion wins over generation" in compose(args.project, "exec", "-T", "api", "python", "-c",
                                                        chats, normal_case, user_id)
-    print("Stage 4/5 smoke passed: vector retrieval, citations, saved chats, feedback, isolation, egress")
+
+    def usage(statement):
+        return compose(args.project, "exec", "-T", "db", "psql", "-U", "nomos_admin", "-d", "nomos", "-Atqc", statement).strip()
+
+    def question():
+        return call(f"/api/v1/cases/{secret_case}/chat", method="POST", token=token,
+                    payload={"question": f"O que consta sobre {marker}?", "scope": "case"})
+
+    # One question left today: of five at once, one is answered. Another plan raises the quota; the month still ends it.
+    today = "(now() AT TIME ZONE 'America/Sao_Paulo')::date"
+    assert int(usage(f"SELECT questions FROM chat_usage WHERE user_id='{user_id}'")) > 5
+    usage(f"UPDATE chat_usage SET questions=24 WHERE user_id='{user_id}' AND day={today}")
+    with ThreadPoolExecutor(5) as pool:
+        answers = list(pool.map(lambda _: question(), range(5)))
+    assert sorted(status for status, _ in answers) == [200, 429, 429, 429, 429], answers
+    assert "25 perguntas de hoje do plano Essencial" in next(body for status, body in answers if status == 429)["detail"]
+    compose(args.project, "run", "-T", "--rm", "admin", "set-plan", "--email", email, "--plan", "profissional")
+    expect(*question(), 200)
+    usage(f"UPDATE plan SET monthly_questions=70 WHERE key='profissional';"
+          f"UPDATE chat_usage SET questions=70 WHERE user_id='{user_id}' AND day={today}")
+    blocked = expect(*question(), 429)
+    usage("UPDATE plan SET monthly_questions=1000 WHERE key='profissional'")
+    assert "70 perguntas deste mês do plano Profissional" in blocked["detail"], blocked
+    print("Stage 4/5 smoke passed: vector retrieval, citations, saved chats, feedback, isolation, egress, quota")
 
 
 if __name__ == "__main__":

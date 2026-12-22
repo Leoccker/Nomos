@@ -60,7 +60,7 @@ Payload de entrada (`Ask`):
 | UI | `frontend/src/features/workspace/useCaseData.ts` | `useCaseData` (chats do caso e mensagens do chat aberto) |
 | UI | `frontend/src/lib/citations.ts` | `splitCitations`, `citationNumbers` |
 | Cliente HTTP | `frontend/src/lib/api.ts` | `streamQuestion` |
-| API | `backend/src/nomos/api/chat.py` | `ask_stream`, `ask`, `_ask`, `_require_chat`, `_contextual`, `_case_context`, `_resolve`, `_citation`, `list_chats`, `history`, `remove_chat` |
+| API | `backend/src/nomos/api/chat.py` | `ask_stream`, `ask`, `_ask`, `_require_chat`, `_spend_question`, `_contextual`, `_case_context`, `_resolve`, `_citation`, `list_chats`, `history`, `remove_chat` |
 | Contexto do caso | `backend/src/nomos/api/chat_context.py` | `load_documents`, `load_laws`, `load_history`, `chunk_for` |
 | Autenticação | `backend/src/nomos/security/auth.py` | `current_context` |
 | RLS e auditoria | `backend/src/nomos/security/context.py` | `transaction`, `require_case`, `audit` |
@@ -486,6 +486,7 @@ Os três estados retornam HTTP 200. A abstenção é um resultado válido, não 
 | Token ausente, inválido ou expirado | `HTTPException(401)` em `current_context` | HTTP 401, antes do stream abrir. |
 | Sem acesso ao caso | `require_case` | `event: error` com 404 (caso invisível) ou 403 (papel insuficiente). A negação é registrada em uma transação separada (`log_case_denial`). |
 | Chat inexistente, de outro caso ou apagado durante a consulta | `_require_chat` / `UPDATE chat` sem linha | `event: error`, 404 "Este chat não existe mais."; nada é gravado. |
+| Cota do plano esgotada, no dia ou no mês (horário de Brasília) | `_spend_question` | `event: error`, 429 com o limite e quando ele volta; nada é enviado ao modelo. Toda pergunta aceita conta, mesmo que a resposta falhe depois ou o chat seja excluído. |
 | Índice público ausente ou de outro modelo | `RuntimeError` em `retrieve` (também na busca pedida pelo modelo) | `event: error`, 503 com a mensagem. |
 | Google indisponível (429/5xx após duas novas tentativas) ou resposta inválida dos embeddings | `httpx.HTTPError` / `ValueError` | `event: error`, 503 "Local retrieval is temporarily unavailable". |
 | Egress não aprovado | `NOMOS_HOSTED_EGRESS_APPROVED` ≠ `true` | Sem chamada; `generator_status = unconfigured`, caminho local. |
@@ -505,6 +506,7 @@ Os três estados retornam HTTP 200. A abstenção é um resultado válido, não 
 | `GEMINI_API_KEY` | — | Chave da API do Gemini. |
 | `NOMOS_LLM_MODEL` | `gemini-4-helium` (Gemini) | Nome do modelo, validado por regex. |
 | `OPENAI_API_KEY` | — | Alternativa ao Gemini. |
+| `NOMOS_CONTEXT_TOKENS` | `100000` | Tamanho estimado do caso enviado ao gerador; acima dele, só vão as páginas mais relevantes. |
 | `NOMOS_DATA_KEY` | — | Chave AES-256 (base64, 32 bytes) usada para cifrar mensagens e citações. |
 
 ## 13. Observações e pontos de atenção

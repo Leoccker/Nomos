@@ -53,6 +53,16 @@ def _require_chat(conn, case_id: UUID, chat_id: UUID | None) -> None:
         raise HTTPException(404, CHAT_GONE)
 
 
+def _spend_question(context: RequestContext) -> None:
+    # Its own transaction: the question counts even if the answer fails later, since the model may have been paid.
+    with transaction(context=context) as conn:
+        spent = conn.execute(text("SELECT plan_name,period,quota FROM spend_question()")).one_or_none()
+    if spent:
+        period, renewal = (("deste mês", "no dia 1º") if spent.period == "month" else ("de hoje", "amanhã"))
+        raise HTTPException(429, f"Você já usou as {spent.quota} perguntas {period} do plano {spent.plan_name}. "
+                                 f"A cota volta {renewal}.")
+
+
 def _citation(item: Candidate) -> dict:
     return {"id": str(uuid4()), "chunk_id": item.id, "source_type": item.source_type,
             "source_version_id": item.source_version_id, "content_sha256": item.content_sha256,
@@ -291,6 +301,7 @@ def _ask(case_id: UUID, payload: Ask, context: RequestContext) -> dict:
         if confidential_row is None:
             raise HTTPException(404, "Case not found")
         _require_chat(conn, case_id, payload.chat_id)
+        _spend_question(context)
         confidential = bool(confidential_row)
         generator_status = "local_only" if confidential else "unconfigured"
         # Confidential cases never build or send the case context.

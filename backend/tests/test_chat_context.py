@@ -56,6 +56,9 @@ class Result:
     def scalar_one_or_none(self):
         return self.scalar
 
+    def one_or_none(self):
+        return self.rows[0] if self.rows else None
+
 
 class Store:
     """In-memory stand-in for the RLS-scoped tables the chat reads and writes."""
@@ -64,6 +67,7 @@ class Store:
         self.confidential = {CASE: False, OTHER: False}
         self.documents, self.pages, self.chunks, self.laws, self.messages, self.citations, self.log = ([] for _ in range(7))
         self.chats = {}  # chat id -> case id
+        self.spent = None  # the quota spend_question() reports as used up
 
     def add_document(self, case, name, pages):
         document, version = uuid4(), uuid4()
@@ -91,6 +95,8 @@ class Store:
         self.log.append((sql, params))
         case = params.get("case")
         same = lambda value, key: str(value) == str(params[key])
+        if "spend_question()" in sql:
+            return Result([self.spent] if self.spent else [])
         if "FROM legal_case" in sql:
             return Result(scalar=self.confidential[params["id"]])
         if "INSERT INTO chat(" in sql:
@@ -376,6 +382,17 @@ class CaseContextChatTests(unittest.TestCase):
             self.assertEqual(refused.exception.status_code, 404)
             self.assertFalse([sql for sql, _ in self.store.log if "FROM document d" in sql])
         self.assertFalse([row for row in self.store.messages if row.case == CASE])
+
+    def test_spent_quota_stops_before_any_egress(self):
+        for period, wanted in (("day", "25 perguntas de hoje"), ("month", "25 perguntas deste mês")):
+            self.store.spent = Row(plan_name="Essencial", period=period, quota=25)
+            self.store.log.clear()
+            with self.subTest(period=period), self.assertRaises(HTTPException) as refused:
+                self.ask("resuma", self.good)
+            self.assertEqual(refused.exception.status_code, 429)
+            self.assertIn(wanted, refused.exception.detail)
+            self.assertFalse([sql for sql, _ in self.store.log if "FROM document d" in sql])
+        self.assertFalse(self.store.messages)
 
     def test_chat_deleted_during_generation_discards_the_answer_and_stops_sending_it(self):
         search = {"action": "search", "queries": ["taxa"]}
