@@ -58,7 +58,7 @@ def build_index(conn) -> str:
             chunks.append((row.version_id, number, value))
     if not chunks:
         raise ValueError("No citable chunks produced")
-    probe = embed([chunks[0][2]])
+    probe = _embed_patiently([chunks[0][2]])
     model = {"model": probe.model, "revision": probe.revision}
     active = conn.execute(text("""SELECT id FROM retrieval_index WHERE active AND source_sha256=:hash
         AND embedding_model=:model AND embedding_revision=:revision AND chunker_version=:chunker"""),

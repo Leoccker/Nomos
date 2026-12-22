@@ -51,4 +51,6 @@ test('double suffix, as in CP art. 359-M-A', () => {
 
 test('without a norms list the reference still works', () => {
   assert.deepEqual(parse('art. 5º', []), { ref: '5', norm: null })
+  // The number of an unknown law is not an article.
+  assert.deepEqual(parse('lei 8078', []), { ref: null, norm: null })
 })

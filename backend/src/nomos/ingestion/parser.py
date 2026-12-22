@@ -122,15 +122,19 @@ def parse_page(raw: bytes, manifest: dict) -> dict[str, list[Article]]:
     parser.feed(raw.decode(manifest["encoding"]))
     sections: dict[str, list[Article]] = {}
     end = len(parser.paragraphs)
+
+    def position(key: str, marker: str) -> int:
+        found = [index for index, (whole, _) in enumerate(parser.paragraphs) if whole == marker]
+        if len(found) != 1:
+            raise ValueError(f"{key.upper()}: expected exactly one heading “{marker}”, found {len(found)}")
+        return found[0]
+
     for key, spec in reversed(manifest["norms"].items()):
         boundary = -1
         if marker := spec.get("starts_after"):
-            found = [index for index, (whole, _) in enumerate(parser.paragraphs) if whole == marker]
-            if len(found) != 1:
-                raise ValueError(f"Expected exactly one {key.upper()} body heading")
-            boundary = found[0]
+            boundary = position(key, marker)
         if marker := spec.get("ends_before"):
-            end = next(index for index, (whole, _) in enumerate(parser.paragraphs) if whole == marker)
+            end = position(key, marker)
         sections[key] = parse_section(parser.paragraphs[boundary + 1:end], spec["norm_urn"], spec["title"])
         end = boundary
     return {key: sections[key] for key in manifest["norms"]}

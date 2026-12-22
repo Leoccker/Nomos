@@ -12,7 +12,7 @@ export function parseLawQuery(input: string, norms: Norm[]): { ref: string | nul
   const aliases = norms.flatMap(({ key, aliases }) => aliases.map(alias => ({ key, alias: normalize(alias) })))
     .sort((a, b) => b.alias.length - a.alias.length)
   // Leva junto o "lei nº" antes e o ano depois: "Lei nº 8.078/1990", "Constituição de 1988".
-  const normWord = new RegExp(String.raw`\b(?:(?:decreto-)?lei\s+(?:n[º°o]?\.?\s*)?)?(${aliases.map(({ alias }) => escape(alias)).join('|')})(?:(?:\/|\s+de\s+)\d{2,4})?\b`, 'g')
+  const normWord = new RegExp(String.raw`\b(?:(?:decreto-)?lei\s+(?:n[º°o]?\.?\s*)?)?(${aliases.map(({ alias }) => escape(alias)).join('|') || '(?!)'})(?:(?:\/|\s+de\s+)\d{2,4})?\b`, 'g')
   const word = normWord.exec(query)?.[1]
   const norm = aliases.find(({ alias }) => alias === word)?.key ?? null
   // "ADCT art. 2" e "art. 2 do ADCT" valem o mesmo: a norma sai antes de procurar o artigo.

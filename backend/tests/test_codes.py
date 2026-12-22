@@ -4,7 +4,7 @@ import json
 import unittest
 
 from nomos.ingestion.norms import DATA, article_label, manifest_paths, norms
-from nomos.ingestion.parser import parse_section, validate
+from nomos.ingestion.parser import parse_page, parse_section, validate
 from nomos.ingestion.planalto import broken_anchors
 
 
@@ -26,6 +26,12 @@ class CodesTests(unittest.TestCase):
 
     def test_every_expected_answer_is_literal_text(self):
         self.assertEqual(broken_anchors(self.laws, DATA), [])
+
+    def test_missing_annex_heading_refuses_the_page(self):
+        manifest = json.loads((DATA / "manifests/clt.json").read_text(encoding="utf-8"))
+        manifest["norms"]["clt"]["ends_before"] = "TÍTULO QUE SUMIU"
+        with self.assertRaisesRegex(ValueError, "TÍTULO QUE SUMIU"):
+            parse_page((DATA / "raw" / manifest["source_file"]).read_bytes(), manifest)
 
     def test_odd_spellings(self):
         for law, ref, text in (("cc", "1338", "Resolvendo o condômino alugar"), ("cc", "1337", "não cumpre reiteradamente"),

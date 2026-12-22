@@ -8,6 +8,7 @@ from collections import Counter
 from datetime import date
 import difflib
 from hashlib import sha256
+from http.client import HTTPException
 import json
 from pathlib import Path
 import re
@@ -192,7 +193,7 @@ def main() -> None:
     for path in manifest_paths():
         try:
             print(refresh(path, accept_missing=args.aceitar_sumidos) or f"{path.stem}: nada mudou no Planalto.")
-        except (ValueError, OSError) as error:
+        except (ValueError, OSError, HTTPException) as error:
             refused = True
             print(f"Erro em {path.stem}, nada foi gravado para ela: {error}", file=sys.stderr)
     sys.exit(refused)

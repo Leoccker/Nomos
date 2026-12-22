@@ -37,11 +37,10 @@ def _urns(paths) -> list[str]:
             for spec in json.loads(path.read_text(encoding="utf-8"))["norms"].values()]
 
 
-def mark_unchecked(engine, paths) -> None:
+def mark_unchecked(connection, paths) -> None:
     """Readers see since when the text may be out of date; the first failure sets the date."""
-    with engine.begin() as connection:
-        connection.execute(text("UPDATE norm SET unchecked_since=coalesce(unchecked_since,current_date) "
-                                "WHERE urn=ANY(:urns)"), {"urns": _urns(paths)})
+    connection.execute(text("UPDATE norm SET unchecked_since=coalesce(unchecked_since,current_date) "
+                            "WHERE urn=ANY(:urns)"), {"urns": _urns(paths)})
 
 
 def run_once(engine) -> None:
@@ -53,11 +52,11 @@ def run_once(engine) -> None:
         except (ValueError, OSError, HTTPException) as error:
             print(f"ATENÇÃO: {path.stem}: atualização recusada, a versão publicada continua valendo. {error}", flush=True)
         compare_with_senado(path)
-    mark_unchecked(engine, set(manifest_paths()) - checked)
     try:
         publish(engine, checked)
     except Exception:
-        mark_unchecked(engine, manifest_paths())
+        with engine.begin() as connection:
+            mark_unchecked(connection, manifest_paths())
         raise
 
 
@@ -71,6 +70,8 @@ def publish(engine, checked: set) -> None:
             if path in checked or not set(_urns([path])) <= published:
                 print(publish_page(connection, path), flush=True)
         print(build_index(connection), flush=True)
+        # After publishing: a law imported just now from the repository only exists from here on.
+        mark_unchecked(connection, set(manifest_paths()) - checked)
         connection.execute(text("UPDATE norm SET unchecked_since=NULL WHERE urn=ANY(:urns)"), {"urns": _urns(checked)})
 
 

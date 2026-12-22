@@ -19,6 +19,10 @@ class UpdaterTests(TestCase):
         connection.execute.return_value.scalars.return_value = before
         with (patch.object(updater, "refresh", side_effect=refresh), patch.object(updater, "publish_page") as publish,
               patch.object(updater, "build_index", return_value="ok") as build, patch.object(updater, "missing_changes", side_effect=self.senado) as senado, patch("builtins.print") as log):
+            self.steps = []
+            publish.side_effect = lambda *args: self.steps.append("publish")
+            connection.execute.side_effect = lambda query, *args: (
+                self.steps.append("mark") if "coalesce(unchecked_since" in str(query) else None) or connection.execute.return_value
             updater.run_once(engine)
         build.assert_called_once_with(connection)
         self.unchecked, self.cleared = (
@@ -66,6 +70,9 @@ class UpdaterTests(TestCase):
         self.assertEqual(self.published(refresh=self.offline, before=EVERY_LAW), [])
         self.assertEqual(self.published(refresh=self.offline, before=EVERY_LAW - {norms()["cdc"].urn}), ["cdc"])
         self.assertEqual(self.published(refresh=self.offline, before=set()), EVERY_PAGE)
+        self.assertEqual(self.unchecked, EVERY_LAW)
+        # On an empty database the notice only sticks if it comes after the laws exist.
+        self.assertGreater(self.steps.index("mark"), self.steps.index("publish"))
 
 
 if __name__ == "__main__":
