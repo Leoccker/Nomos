@@ -1,15 +1,24 @@
 # Caminho para produto — Nomos para escritórios reais
 
-**Estado:** possibilidade de implementação futura, fora do escopo do TCC. Nada aqui foi implementado ou validado. O escopo do trabalho continua definido pelos [requisitos](../../requisitos.md) e pelo [plano de implementação](../plano-implementacao.md); a expansão do corpus prevista para o projeto está em [modificações futuras](modificacoes-futuras.md).
+**Estado em 21/12/2026:** o TCC foi concluído, e o Nomos passa a ser desenvolvido como produto. Este documento é a direção do projeto: o que já existe, o que falta para atender escritórios e o que fica de fora. O detalhe técnico está no [plano de implementação](../plano-implementacao.md), e a evolução do corpus, em [modificações futuras](modificacoes-futuras.md).
 
-Este documento registra o que mudaria se o Nomos deixasse de ser um protótipo acadêmico e passasse a ser vendido a advogados. A premissa continua a mesma: cobertura útil, **curada e verificável**, e não a importação indiscriminada de tudo o que o Planalto publica.
+## Antes de receber dados reais de clientes
+
+O repositório ainda não resolve estes pontos:
+
+- revisar com o provedor o tratamento dos dados enviados ao Gemini (seção “Requisitos de produto além do corpus”);
+- cifrar os volumes do banco e dos backups e definir a política de backup, retenção e rotação de chaves;
+- trocar o servidor de desenvolvimento do frontend por um de produção, com HTTPS e limite de uso;
+- concluir a revisão jurídica das perguntas e das respostas ([avaliação do MVP](avaliacao-mvp.md)).
 
 ## Quais fontes do Planalto entram
 
+A premissa do corpus continua a mesma: cobertura útil, **curada e verificável**, e não a importação indiscriminada de tudo o que o Planalto publica.
+
 | Categoria do Planalto | Decisão | Motivo |
 |---|---|---|
-| Constituição | Incluir | Já é o corpus do MVP. |
-| Códigos | Incluir | CC, CDC, CLT, CP e CPC já estão no plano; são as fontes mais consultadas. |
+| Constituição | Incluída | CF, ADCT e as regras de transição da EC 141/2026. |
+| Códigos | Incluídos | CC, CDC, CLT, CP e CPC; são as fontes mais consultadas. Os demais entram por área. |
 | Leis | Incluir por área | Dezenas de milhares de leis, a maioria irrelevante para a prática (denominações, datas comemorativas). Entram as leis centrais de cada área atendida. |
 | Decretos | Incluir os regulamentares | Apenas os que regulamentam as leis incluídas. |
 | Medidas Provisórias | Incluir com status | Necessárias na prática, mas caducam em até 120 dias. Exibir sempre o estado: em vigor até data, convertida em lei ou caducada. |
@@ -27,22 +36,22 @@ Este documento registra o que mudaria se o Nomos deixasse de ser um protótipo a
 
 ## Jurisprudência como prioridade
 
-- Súmulas e decisões do STF, STJ e TST são consultadas pelos advogados com mais frequência do que o texto legal. No produto, a jurisprudência viria logo depois dos códigos, e não como etapa adiada.
+- Súmulas e decisões do STF, STJ e TST são consultadas pelos advogados com mais frequência do que o texto legal. Com os códigos no corpus, é a próxima expansão, e não uma etapa adiada.
 - Manter as regras já previstas no plano: formato de citação próprio, metadados de tribunal e julgamento, estado `superada` e tratamento do conteúdo como dado não confiável.
 
 ## Fonte de dados e atualização
 
-- **Substituir a raspagem de HTML do Planalto por dados estruturados.** Avaliar o LexML Brasil, que publica legislação federal com identificadores URN oficiais, compatíveis com o modelo de URN por dispositivo já adotado. O Planalto passa a servir de conferência, não de fonte primária. A raspagem não escala: proteção anti-robô (que altera o hash a cada download e pode devolver página sem texto), HTML inconsistente e um parser específico por norma.
-- **Atualização automática:** monitorar o Diário Oficial, detectar emendas e alterações, gerar nova versão do texto, validar a completude e reindexar sem intervenção manual. As versões já citadas permanecem imutáveis e acessíveis.
+- **Fonte do texto: Planalto, com o Senado como conferência.** O LexML foi avaliado e descartado como fonte: ele define os identificadores URN, mas não serve o texto das leis. O Planalto foi a fonte mais completa na [comparação](superpowers/plans/2026-12-21-corpus-outras-legislacoes.md). O limite continua sendo a escala, porque cada página tem um HTML próprio e a primeira importação de cada lei exige conferência manual.
+- **Atualização automática: feita.** O serviço `atualizador` confere o Planalto a cada 24 horas, recusa páginas incompletas e publica texto e índice juntos; a tela avisa quando uma lei não pôde ser conferida. As versões já citadas permanecem imutáveis e acessíveis. Falta monitorar o Diário Oficial, para não depender do prazo do Planalto.
 - **Vigência como funcionalidade central:** exibir desde quando cada redação vale e permitir consulta histórica (`as_of`), já que fatos antigos são julgados pela lei da época. O HTML do Planalto preserva as redações anteriores em blocos riscados (`<strike>`), que podem alimentar esse histórico.
 
 ## Requisitos de produto além do corpus
 
-- **Geração hospedada com contrato adequado:** plano pago do provedor, sem uso dos dados para treinamento e com retenção mínima ou nula. O plano gratuito atual (ver [ADR-003](adr/003-geracao-hospedada.md)) é incompatível com dados reais de clientes, por sigilo profissional e LGPD.
+- **Geração hospedada com contrato adequado:** a API já é de plano pago ([ADR-003](adr/003-geracao-hospedada.md)). Falta confirmar em contrato que os dados não são usados para treinamento e que a retenção é mínima ou nula, por sigilo profissional e LGPD. Isso vale também para os casos confidenciais, cujas perguntas e trechos vão ao Google para gerar os embeddings ([ADR-002](adr/002-embeddings-mvp.md)).
 - **Segurança de produção:** criptografia dos volumes do banco e de backups, política de retenção e rotação de chaves, limites de uso por usuário, servidor web de produção no lugar do servidor de desenvolvimento e proxy reverso com limite de taxa.
 - **Conformidade:** contrato de tratamento de dados com os escritórios, encarregado de dados (DPO), registro das operações de tratamento e procedimento de resposta a incidentes.
 - **Responsabilidade:** deixar explícito que a ferramenta apoia a pesquisa e não substitui parecer jurídico; verificar as normas da OAB sobre uso de IA e publicidade.
 
 ## O que a arquitetura atual já resolve
 
-URN estável por dispositivo, versões imutáveis do texto, citações ligadas a evidências com hash, abstenção como estado de resposta, isolamento por caso com RLS e modo confidencial sem saída de dados. A transição para produto depende principalmente de três frentes: **fonte estruturada (LexML), atualização automática e jurisprudência**.
+URN estável por dispositivo, versões imutáveis do texto, citações ligadas a evidências com hash, abstenção como estado de resposta, isolamento por caso com RLS e modo confidencial sem resposta gerada por modelo. A atualização automática das leis também está pronta. As frentes que faltam são **segurança e contratos para dados reais, revisão jurídica e jurisprudência**.

@@ -2,11 +2,11 @@
 
 Assistente jurídico com RAG para advogados. Ele responde perguntas sobre a Constituição, os principais códigos e a CLT e sobre os documentos de cada caso. Cada afirmação da resposta cita um trecho conferido literalmente na fonte. Quando não há base, o sistema se abstém.
 
-Este é o MVP de um TCC. O corpus público tem CF, ADCT, CC, CDC, CLT, CP, CPC e a EC 141/2026. O que já funciona e o que falta estão no [roteiro do MVP](docs/mvp.md) e no [plano de implementação](plano-implementacao.md).
+O Nomos nasceu como TCC, já concluído, e agora é desenvolvido como produto para escritórios. O MVP funciona, mas falta a validação jurídica e ele ainda não deve receber dados reais de clientes. O que falta para isso está no [caminho para produto](docs/caminho-para-produto.md). O detalhe técnico do que já funciona está no [roteiro do MVP](docs/mvp.md) e no [plano de implementação](plano-implementacao.md).
 
 ## Executar
 
-Requer Docker Engine com o plugin Compose. Na pasta `Projeto/`:
+Requer Docker Engine com o plugin Compose. Na raiz do repositório:
 
 ```sh
 ./iniciar-mvp.sh                              # sobe tudo e cria a primeira conta
@@ -81,10 +81,10 @@ Para inspecionar o banco, use DBeaver ou pgAdmin em `127.0.0.1:5432`, banco `nom
 ## Verificação
 
 ```sh
-# testes unitários (na raiz do repositório)
-PYTHONPATH=Projeto/backend/src python3 -m unittest discover -s Projeto/backend/tests -v
+# testes unitários
+PYTHONPATH=backend/src python3 -m unittest discover -s backend/tests -v
 
-# ensaios integrados, em Projeto/ (os .py exigem um projeto Compose descartável)
+# ensaios integrados (os .py exigem um projeto Compose descartável)
 ./scripts/smoke.sh                                       # subida, importação, API e idempotência
 python3 scripts/smoke_stage23.py --project <projeto>     # contas, isolamento, documentos, OCR, exclusão
 python3 scripts/smoke_stage45.py --project <projeto>     # busca, citações, chat e modo confidencial
