@@ -1,14 +1,22 @@
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type Ref } from 'react'
 import { EmptyState } from '../../components/EmptyState'
+import { ErrorCard } from '../../components/ErrorCard'
+import { Skeleton } from '../../components/Skeleton'
 import { scrollBehavior } from '../../hooks/a11y'
-import type { Case, ChatMode, Citation, Message, Vote } from '../../lib/types'
+import type { Case, Chat, ChatMode, Citation, Message, Vote } from '../../lib/types'
 import { AskForm, type Question } from './AskForm'
+import { ChatList } from './ChatList'
 import { ChatMessage, QuestionBubble } from './ChatMessage'
 
 type Props = {
   ref?: Ref<HTMLElement>
   selected?: Case
-  messages: Message[]
+  // items null: ainda não carregou ou falhou.
+  list: { items: Chat[] | null; failed?: string }
+  chatId: string | null
+  messages: Message[] | null
+  failed?: string
+  onRetry: () => void
   feedback: Record<string, string>
   mode: ChatMode
   open: boolean
@@ -19,6 +27,8 @@ type Props = {
   error: string
   onMode: (mode: ChatMode) => void
   onAsk: (payload: Question) => Promise<boolean>
+  onOpenChat: (id: string) => void
+  onDeleteChat: (chat: Chat) => void
   savedLaws: Set<string>
   onCitation: (citation: Citation, quote?: string) => void
   onAddLaw: (citation: Citation) => void
@@ -91,12 +101,21 @@ function ResizeHandle({ width, onResize }: { width: number | null; onResize: (va
 }
 
 export function CopilotPanel(props: Props) {
-  const { ref, selected, messages, feedback, mode, open, visibleOnMobile, busy, pending, announce, error } = props
+  const { ref, selected, list: saved, chatId, messages, failed, feedback, mode, open, visibleOnMobile, busy, pending, announce, error } = props
   const list = useRef<HTMLDivElement>(null)
   const [width, resize] = useChatWidth()
+  const [listing, setListing] = useState(false)
+  useEffect(() => setListing(false), [selected?.id])
+  const openChat = (id: string) => {
+    setListing(false); props.onOpenChat(id)
+    // O botão clicado some ou é desativado. Num chat salvo o foco não vai ao campo, que abriria o teclado do celular.
+    ;(id === 'novo' ? document.getElementById('question') : list.current)?.focus()
+  }
+  const missing = listing ? !saved.items : !messages
+  const failure = listing ? saved.failed : failed
   useEffect(() => {
-    if (messages.length || pending) list.current?.scrollTo({ top: list.current.scrollHeight, behavior: scrollBehavior() })
-  }, [messages.length, selected?.id, pending])
+    if (!listing && (messages?.length || pending)) list.current?.scrollTo({ top: list.current.scrollHeight, behavior: scrollBehavior() })
+  }, [messages?.length, selected?.id, chatId, pending, listing])
 
   return <>
     {open && <button className="fixed inset-0 z-21 hidden bg-scrim max-laptop:block max-mobile:hidden" aria-label="Fechar copiloto" onClick={props.onClose} />}
@@ -122,18 +141,28 @@ export function CopilotPanel(props: Props) {
         <button className="hidden flex-none text-20 leading-none text-muted max-laptop:block" onClick={props.onClose} aria-label="Fechar copiloto">×</button>
       </header>
       <div className="flex-none border-b border-border bg-surface-2 px-[17px] py-2.5">
+        {selected && <div className="mb-2.5 flex items-center justify-between gap-2">
+          <button type="button" className="min-h-9 rounded-md border border-border-strong bg-white px-2.5 text-12 font-bold text-navy" aria-expanded={listing} onClick={() => setListing(!listing)}>{listing ? 'Voltar ao chat' : `Chats salvos${saved.items ? ` (${saved.items.length})` : ''}`}</button>
+          <button type="button" className="min-h-9 rounded-md px-2.5 text-12 font-bold text-navy underline-offset-2 hover:underline disabled:no-underline disabled:opacity-60" disabled={!chatId && messages !== null} onClick={() => openChat('novo')}>+ Novo chat</button>
+        </div>}
         <ModeSwitch mode={mode} onMode={props.onMode} />
         {!selected?.is_confidential && <small className="mt-[7px] block text-12 text-muted">Fontes do caso e corpus público</small>}
       </div>
       <p className="sr-only" role="status">{announce}</p>
-      <div className="flex min-h-0 flex-1 flex-col gap-[17px] overflow-y-auto px-4 py-[18px] max-mobile:py-3.5" ref={list}>
+      <div className="flex min-h-0 flex-1 flex-col gap-[17px] overflow-y-auto px-4 py-[18px] max-mobile:py-3.5" ref={list} tabIndex={-1}>
         {!selected
           ? <EmptyState className="my-auto" icon="◇" heading="h3" title="Nenhum caso selecionado" action={<button className="rounded-md bg-navy px-3.5 py-2.5 font-bold text-white" onClick={props.onCreateCase}>Criar caso</button>}>
             Crie ou selecione um caso para conversar. Cada conversa fica dentro do seu caso.
           </EmptyState>
-          : messages.length === 0 && !pending
+          : missing
+            ? failure
+              ? <ErrorCard title="Não foi possível carregar." message={failure} action="Tentar de novo" onAction={props.onRetry} />
+              : <Skeleton variant="list" label="Carregando chats" />
+          : listing
+            ? <ChatList chats={saved.items ?? []} chatId={chatId} canDelete={selected.is_owner} onOpen={openChat} onDelete={props.onDeleteChat} />
+          : !messages?.length && !pending
             ? <EmptyState className="my-auto" icon="§" heading="h3" title="Comece com uma pergunta">Consulte a legislação ou documentos prontos deste caso.</EmptyState>
-            : messages.map(message => <ChatMessage
+            : messages?.map(message => <ChatMessage
               key={message.id}
               message={message}
               vote={feedback[message.id]}
@@ -142,17 +171,17 @@ export function CopilotPanel(props: Props) {
               onAddLaw={props.onAddLaw}
               onVote={vote => props.onVote(message.id, vote)}
             />)}
-        {pending && <QuestionBubble question={pending.question} mode={pending.mode} pending />}
+        {pending && !listing && <QuestionBubble question={pending.question} mode={pending.mode} pending />}
         {/* Sempre presente (vazia, fica fora do layout): leitores de tela anunciam o texto que entra numa região já existente. */}
         <p className="-mt-2 text-center text-12 text-muted empty:sr-only" role="status">
-          {pending && <>Pensando<span aria-hidden="true">
+          {pending && !listing && <>Pensando<span aria-hidden="true">
             <span className="animate-pulse">.</span><span className="animate-pulse [animation-delay:.2s]">.</span><span className="animate-pulse [animation-delay:.4s]">.</span>
           </span></>}
         </p>
       </div>
       {error && <div className="border-t border-red-bg px-[15px] py-2 text-12 text-red" role="alert">{error}</div>}
       {selected?.is_confidential && <div className="flex-none bg-navy px-4 py-2 text-12 font-bold text-white"><span aria-hidden="true">🔒</span> Confidencial · só trechos, sem resposta gerada por IA</div>}
-      {selected && <AskForm caseId={selected.id} mode={mode} busy={busy} confidential={selected.is_confidential} onAsk={props.onAsk} />}
+      {selected && <AskForm caseId={selected.id} mode={mode} busy={busy || !messages} confidential={selected.is_confidential} onAsk={payload => { setListing(false); return props.onAsk(payload) }} />}
     </aside>
   </>
 }

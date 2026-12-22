@@ -42,9 +42,9 @@ export function logout(token: string) {
   fetch('/api/v1/auth/logout', { method: 'POST', headers: { Authorization: `Bearer ${token}` } }).catch(() => undefined)
 }
 
-export async function streamQuestion(token: string, caseId: string, payload: unknown, onProgress: (phase: string) => void): Promise<Omit<Message, 'question'>> {
+export async function streamQuestion(token: string, caseId: string, payload: unknown, onProgress: (phase: string) => void, signal: AbortSignal): Promise<Omit<Message, 'question'>> {
   const response = await fetch(`/api/v1/cases/${caseId}/chat/stream`, {
-    method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+    method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(payload), signal,
   })
   if (!response.ok || !response.body) throw new Error(`Falha na consulta (HTTP ${response.status}).`)
   const reader = response.body.getReader()

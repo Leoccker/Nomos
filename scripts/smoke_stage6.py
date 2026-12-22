@@ -38,7 +38,7 @@ def compose(project, *args, input_data=None):
 
 
 def database_count(project, table, case_id):
-    assert table in {"legal_case", "document", "private_chunk", "private_vector", "ingestion_job", "case_law"}
+    assert table in {"legal_case", "document", "private_chunk", "private_vector", "ingestion_job", "case_law", "chat_message"}
     case_id = str(UUID(case_id))
     column = "id" if table == "legal_case" else "case_id"
     return int(compose(project, "exec", "-T", "db", "psql", "-U", "nomos_admin", "-d", "nomos",
@@ -146,7 +146,12 @@ print('hostile source did not become an answer')
     assert b"hostile source did not become an answer" in compose(project, "exec", "-T", "api",
                                                                   "python", "-c", injection_probe,
                                                                   keep_case, owner_id)
-    # A real pg_dump plus encrypted blob archive, before deleting the case.
+    gone, kept = [expect(*call(f"/api/v1/cases/{keep_case}/chat", method="POST", token=owner,
+                               payload={"question": question, "scope": "public"}), 200)
+                  for question in ("Chat que será excluído", "Chat que continua")]
+    for method in ("GET", "DELETE"):
+        expect(*call(f"/api/v1/cases/{keep_case}/chat/{gone['chat_id']}", method=method, token=outsider), 404)
+    # A real pg_dump plus encrypted blob archive, before deleting the case and the chat.
     with TemporaryDirectory(prefix="nomos-stage6-") as directory:
         backup = Path(directory) / "snapshot.enc"
         key = pack_backup(project, backup)
@@ -183,6 +188,7 @@ worker.process_one(create_engine(os.environ['WORKER_DATABASE_URL']))
             assert database_count(project, table, race_case) == 0, table
         expect(*call(f"/api/v1/cases/{restored_case}", method="DELETE", token=owner), 204)
         assert database_count(project, "legal_case", restored_case) == 0
+        expect(*call(f"/api/v1/cases/{keep_case}/chat/{gone['chat_id']}", method="DELETE", token=owner), 204)
         # Restore the old database and blobs, then replay tombstones before API startup.
         compose(project, "stop", "api")
         dump, blobs = unpack_backup(backup, key)
@@ -191,14 +197,21 @@ worker.process_one(create_engine(os.environ['WORKER_DATABASE_URL']))
         compose(project, "run", "-T", "--no-deps", "--rm", "--entrypoint", "tar", "api",
                 "-C", "/app", "-xf", "-", input_data=blobs)
         assert database_count(project, "legal_case", restored_case) == 1
+        restored_messages = database_count(project, "chat_message", keep_case)
         compose(project, "run", "-T", "--no-deps", "--rm", "reconcile")
         for table in ("legal_case", "document", "private_chunk", "private_vector", "ingestion_job", "case_law"):
             assert database_count(project, table, restored_case) == 0, table
         assert database_count(project, "legal_case", keep_case) == 1
+        assert database_count(project, "chat_message", keep_case) == restored_messages - 1
         compose(project, "up", "-d", "--no-deps", "api", "worker")
         wait_ready()
         expect(*call(f"/api/v1/cases/{restored_case}", token=owner), 404)
         expect(*call(f"/api/v1/cases/{keep_case}", token=owner), 200)
+        expect(*call(f"/api/v1/cases/{keep_case}/chat/{gone['chat_id']}", token=owner), 404)
+        chats = expect(*call(f"/api/v1/cases/{keep_case}/chat", token=owner), 200)
+        assert gone["chat_id"] not in [item["id"] for item in chats], chats
+        [message] = expect(*call(f"/api/v1/cases/{keep_case}/chat/{kept['chat_id']}", token=owner), 200)
+        assert message["id"] == kept["id"], message
         no_blob = """from pathlib import Path
 import sys
 assert not (Path('/app/private_blobs')/sys.argv[1]).exists()

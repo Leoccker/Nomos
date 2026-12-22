@@ -4,14 +4,14 @@ import { ErrorCard } from '../../components/ErrorCard'
 import { SkipLink } from '../../components/SkipLink'
 import { useEscape, useTitle } from '../../hooks/a11y'
 import { json, mediaType, request, streamQuestion } from '../../lib/api'
-import { goLaws, goProfile } from '../../hooks/useHash'
+import { goCase, goChat } from '../../hooks/useHash'
 import { lawKey } from '../../lib/citations'
-import { answerLabel, statusLabel } from '../../lib/labels'
-import type { AuditEvent, Case, CaseDocument, CaseSection, ChatMode, Citation, CaseLaw, DocumentDetail, Reader, Vote } from '../../lib/types'
+import { answerLabel, chatTitle, statusLabel } from '../../lib/labels'
+import type { AuditEvent, Case, CaseDocument, CaseSection, Chat, ChatMode, Citation, CaseLaw, DocumentDetail, Reader, Vote } from '../../lib/types'
 import type { Question } from './AskForm'
 import { AuditDialog } from './AuditDialog'
 import { CaseHeader } from './CaseHeader'
-import { DeleteCaseDialog } from './DeleteCaseDialog'
+import { DeleteDialog } from './DeleteDialog'
 import { CaseSidebar } from './CaseSidebar'
 import { CopilotPanel } from './CopilotPanel'
 import { DocumentsPanel } from './DocumentsPanel'
@@ -21,21 +21,25 @@ import { ProfilePanel } from './ProfilePanel'
 import { SourceReader } from './SourceReader'
 import { useCaseData } from './useCaseData'
 
-type Props = { token: string; caseId: string | null; section: CaseSection; onSelectCase: (id: string) => void; onCorpus: () => void; onLogout: () => void }
+type Props = { token: string; caseId: string | null; section: CaseSection; requestedChat: string | null; onSelectCase: (id: string) => void; onCorpus: () => void; onLogout: () => void }
 type LegislationText = { text: string; source_version_id: number; content_sha256: string; source_url: string }
 type VersionText = { text: string | null; version_no: number; processing_status: string; pages: { page_no: number; warning: string | null }[] }
 
-export function WorkspacePage({ token, caseId: requestedId, section, onSelectCase, onCorpus, onLogout }: Props) {
+export function WorkspacePage({ token, caseId: requestedId, section, requestedChat, onSelectCase, onCorpus, onLogout }: Props) {
   const [error, setError] = useState('')
-  const { cases, setCases, caseId, documents, messages, setMessages, laws, setLaws, isActive, refreshDocuments } = useCaseData(token, requestedId, setError)
+  const { cases, setCases, caseId, documents, list, setChats, chatId, messages, failed, setConversation, retry, laws, setLaws, isActive, refreshDocuments } = useCaseData(token, requestedId, requestedChat, setError)
   const selected = cases.find(item => item.id === caseId)
   const [mode, setMode] = useState<ChatMode>('pergunta')
   const [feedback, setFeedback] = useState<Record<string, string>>({})
   const [auditEvents, setAuditEvents] = useState<AuditEvent[] | null>(null)
   const [deleting, setDeleting] = useState<Case | null>(null)
+  const [deletingChat, setDeletingChat] = useState<Chat | null>(null)
   const [busy, setBusy] = useState('')
-  // Pergunta em andamento; só aparece no caso em que foi feita.
-  const [pending, setPending] = useState<(Question & { caseId: string }) | null>(null)
+  // Pergunta em andamento; só aparece no chat em que foi feita.
+  const [pending, setPending] = useState<(Question & { caseId: string; chatId: string | null }) | null>(null)
+  const answering = useRef<AbortController | null>(null)
+  // Chat ou caso em exclusão: o servidor pode interromper a resposta dele antes de confirmar a exclusão.
+  const removing = useRef('')
   const [announce, setAnnounce] = useState('')
   const [reader, setReader] = useState<Reader | null>(null)
   const [caseMenu, setCaseMenu] = useState(false)
@@ -51,10 +55,10 @@ export function WorkspacePage({ token, caseId: requestedId, section, onSelectCas
   const restore = () => { opener.current?.focus(); opener.current = null }
   const dismissReader = () => { setReader(null); restore() }
   const dismissAudit = () => { setAuditEvents(null); restore() }
-  const dismissDelete = () => { setDeleting(null); restore() }
+  const dismissDelete = () => { setDeleting(null); setDeletingChat(null); restore() }
   const dismissChat = () => { setChatOpen(false); restore() }
 
-  useEscape(chatOpen, dismissChat)
+  useEscape(chatOpen && !deletingChat, dismissChat)
   useEffect(() => { if (chatOpen) copilot.current?.focus() }, [chatOpen])
   useEffect(() => { setAuditEvents(null); setFeedback({}) }, [caseId])
 
@@ -63,7 +67,8 @@ export function WorkspacePage({ token, caseId: requestedId, section, onSelectCas
     setBusy(kind); setError('')
     try { await action() }
     catch (cause) { setError((cause as Error).message) }
-    finally { setBusy('') }
+    // Uma resposta que termina no meio de uma exclusão não pode destravar o diálogo dela.
+    finally { setBusy(current => current === kind ? '' : current) }
   }
 
   const showReader = (value: Reader) => { setReader(value); setChatOpen(false); setMobileView('documents') }
@@ -82,8 +87,10 @@ export function WorkspacePage({ token, caseId: requestedId, section, onSelectCas
   async function deleteCase() {
     if (!deleting) return
     const target = deleting.id
+    removing.current = target
     await run('delete', async () => {
       await request(token, `/api/v1/cases/${target}`, { method: 'DELETE' })
+      if (pending?.caseId === target) answering.current?.abort()
       setCases(current => current.filter(item => item.id !== target))
       // Só sai do caso aberto se foi ele o excluído.
       if (target === caseId) {
@@ -91,6 +98,7 @@ export function WorkspacePage({ token, caseId: requestedId, section, onSelectCas
         setReader(null); if (next) onSelectCase(next.id); else location.hash = ''
       }
     })
+    removing.current = ''
     // Fecha também na falha (e a gaveta do celular), para o aviso de erro da página ficar visível.
     // O foco volta depois que o diálogo sai: enquanto ele está aberto, o resto da página é inerte.
     setCaseMenu(false); setDeleting(null); setTimeout(restore)
@@ -110,20 +118,45 @@ export function WorkspacePage({ token, caseId: requestedId, section, onSelectCas
   })
 
   async function ask(payload: Question) {
-    if (pending || !caseId) return false
-    const targetCase = caseId
-    let answered = false
-    setPending({ ...payload, caseId: targetCase }); setAnnounce('')
+    if (pending || !caseId || !messages) return false
+    const targetCase = caseId, targetChat = chatId
+    const controller = answering.current = new AbortController()
+    setPending({ ...payload, caseId: targetCase, chatId: targetChat }); setAnnounce('')
+    let settled = false
     await run('chat', async () => {
-      const response = await streamQuestion(token, targetCase, payload, () => undefined)
-      if (isActive(targetCase)) {
-        setMessages(current => [...current, { ...response, question: payload.question }])
-        setAnnounce(response.generator_status === 'unavailable' ? 'Sistema indisponível; tente de novo em instantes' : `Resposta recebida: ${answerLabel[response.status]}`)
-        answered = true
-      }
+      const response = await streamQuestion(token, targetCase, { ...payload, chat_id: targetChat }, () => undefined, controller.signal)
+        // Interrompida porque o chat ou o caso foi excluído: não é erro.
+        .catch(cause => { if (controller.signal.aborted || [targetCase, targetChat].includes(removing.current)) return null; throw cause })
+      settled = true
+      if (!response) return
+      const shown = isActive(targetCase, targetChat)
+      setChats(targetCase, current => [
+        { id: response.chat_id, title: current.find(item => item.id === response.chat_id)?.title ?? chatTitle(payload.question), updated_at: new Date().toISOString() },
+        ...current.filter(item => item.id !== response.chat_id)])
+      if (!shown) return
+      setConversation(current => ({ chatId: response.chat_id, items: [...(current.items ?? []), { ...response, question: payload.question }] }))
+      if (!targetChat) goChat(targetCase, response.chat_id, true)
+      setAnnounce(response.generator_status === 'unavailable' ? 'Sistema indisponível; tente de novo em instantes' : `Resposta recebida: ${answerLabel[response.status]}`)
     })
     setPending(null)
-    return answered
+    // A pergunta só volta para o campo se falhou e o chat dela continua aberto.
+    return settled || !isActive(targetCase, targetChat)
+  }
+
+  async function deleteChat() {
+    if (!deletingChat || !caseId) return
+    const target = removing.current = deletingChat.id
+    await run('delete-chat', async () => {
+      await request(token, `/api/v1/cases/${caseId}/chat/${target}`, { method: 'DELETE' })
+      if (pending?.chatId === target) answering.current?.abort()
+      setChats(caseId, current => current.filter(item => item.id !== target))
+      if (target === chatId) goCase(caseId, section)
+      setError(''); setAnnounce('Chat excluído')
+      // O botão que abriu o diálogo sumiu com o chat.
+      opener.current = copilot.current
+    })
+    removing.current = ''
+    setDeletingChat(null); setTimeout(restore)
   }
 
   async function vote(messageId: string, value: Vote) {
@@ -258,9 +291,9 @@ export function WorkspacePage({ token, caseId: requestedId, section, onSelectCas
         onAudit={openAudit}
         onDelete={() => { remember(); setDeleting(selected ?? null) }}
         section={section}
-        onDocuments={() => { setMobileView('documents'); if (caseId) onSelectCase(caseId) }}
-        onLaws={() => { setMobileView('documents'); if (caseId) goLaws(caseId) }}
-        onProfile={() => { setMobileView('documents'); if (caseId) goProfile(caseId) }}
+        onDocuments={() => { setMobileView('documents'); if (caseId) goCase(caseId, 'documentos', requestedChat) }}
+        onLaws={() => { setMobileView('documents'); if (caseId) goCase(caseId, 'leis', requestedChat) }}
+        onProfile={() => { setMobileView('documents'); if (caseId) goCase(caseId, 'perfil', requestedChat) }}
         onChat={() => { remember(); setChatOpen(true); setMobileView('chat') }}
       />
       {error && <ErrorCard className="mx-[clamp(20px,2.5vw,36px)] mt-3.5" title="Não foi possível concluir." message={error} action="Fechar" onAction={() => setError('')} />}
@@ -286,17 +319,23 @@ export function WorkspacePage({ token, caseId: requestedId, section, onSelectCas
     <CopilotPanel
       ref={copilot}
       selected={selected}
+      list={list}
+      chatId={chatId}
       messages={messages}
+      failed={failed}
+      onRetry={retry}
       feedback={feedback}
       mode={mode}
       open={chatOpen}
       visibleOnMobile={mobileView === 'chat'}
       busy={pending !== null}
-      pending={pending?.caseId === caseId ? pending : null}
+      pending={pending?.caseId === caseId && pending?.chatId === chatId ? pending : null}
       announce={announce}
       error={error}
       onMode={setMode}
       onAsk={ask}
+      onOpenChat={id => caseId && goChat(caseId, id)}
+      onDeleteChat={chat => { remember(); setDeletingChat(chat) }}
       savedLaws={new Set(laws.map(lawKey))}
       onCitation={openCitation}
       onAddLaw={addLaw}
@@ -306,6 +345,11 @@ export function WorkspacePage({ token, caseId: requestedId, section, onSelectCas
       onCreateCase={() => { dismissChat(); setMobileView('documents'); setShowNewCase(true) }}
     />
     {auditEvents && <AuditDialog events={auditEvents} onClose={dismissAudit} />}
-    {deleting && <DeleteCaseDialog item={deleting} busy={busy === 'delete'} onConfirm={deleteCase} onClose={dismissDelete} />}
+    {deleting && <DeleteDialog what="caso" title={`nº ${deleting.number} · ${deleting.title}`} busy={busy === 'delete'} onConfirm={deleteCase} onClose={dismissDelete}>
+      Isso apaga de vez os documentos, as perguntas, as leis salvas e o perfil deste caso, para todos que têm acesso. Não dá para desfazer.
+    </DeleteDialog>}
+    {deletingChat && <DeleteDialog what="chat" title={deletingChat.title} busy={busy === 'delete-chat'} onConfirm={deleteChat} onClose={dismissDelete}>
+      Isso apaga de vez as perguntas, as respostas e as citações deste chat. Os documentos e as leis salvas do caso continuam. Não dá para desfazer.
+    </DeleteDialog>}
   </div>
 }

@@ -23,11 +23,13 @@ from nomos.retrieval.public_candidates import transition_rules
 from nomos.security.auth import current_context
 from nomos.security.context import RequestContext, audit, require_case, transaction
 from nomos.security.crypto import decrypt, encrypt
+from nomos.security.delete import CHAT_GONE, delete_chat
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/v1/cases/{case_id}/chat", tags=["chat"])
 SCOPE_TYPES = {"all": {"legislation", "case_document"}, "public": {"legislation"}, "case": {"case_document"}}
 HISTORY_TURNS = 10
+TITLE_LENGTH = 120
 TRIMMED_NOTICE = ("O caso excede o limite enviado ao modelo: só parte das páginas dos documentos está aqui, "
                   "escolhidas pela relevância para a pergunta. Não conclua que algo está ausente dos documentos; "
                   "diga que pode estar em páginas não enviadas.")
@@ -38,10 +40,17 @@ class Ask(BaseModel):
     scope: str = Field(default="all", pattern="^(all|public|case)$")
     mode: str = Field(default="pergunta", pattern="^(pergunta|situacao)$")
     thinking: str | None = Field(default=None, pattern="^(low|medium|high)$")
+    chat_id: UUID | None = None  # none: the answer starts a new chat
 
 
 class Feedback(BaseModel):
     vote: str = Field(pattern="^(useful|not_useful)$")
+
+
+def _require_chat(conn, case_id: UUID, chat_id: UUID | None) -> None:
+    if chat_id and conn.execute(text("SELECT id FROM chat WHERE id=:chat AND case_id=:case"),
+                                {"chat": chat_id, "case": case_id}).scalar_one_or_none() is None:
+        raise HTTPException(404, CHAT_GONE)
 
 
 def _citation(item: Candidate) -> dict:
@@ -137,8 +146,9 @@ def _fit(context: RequestContext, case_id: UUID, question: str, built: CaseConte
     return len(kept)
 
 
-def _case_context(conn, context: RequestContext, case_id: UUID, scope: str, question: str) -> tuple[CaseContext, dict]:
-    """Documents, saved laws and recent history; whole when they fit NOMOS_CONTEXT_TOKENS, trimmed otherwise.
+def _case_context(conn, context: RequestContext, case_id: UUID, scope: str, question: str,
+                  chat_id: UUID | None) -> tuple[CaseContext, dict]:
+    """Documents, saved laws and the chat's recent history; whole when they fit NOMOS_CONTEXT_TOKENS, else trimmed.
 
     The budget covers the case; a search round later adds up to ten short law excerpts on top.
     """
@@ -155,7 +165,7 @@ def _case_context(conn, context: RequestContext, case_id: UUID, scope: str, ques
     built.documents = {item.id: item for item in documents}
     built.sources.update({item.id: item.source for item in documents})
     built.sources.update({law.id: law for law, _, _ in laws})
-    history = load_history(conn, case_id, types, limit=HISTORY_TURNS)
+    history = load_history(conn, case_id, chat_id, types, limit=HISTORY_TURNS) if chat_id else []
     for _, prior in history:
         for key, citation in prior.items():
             built.frozen[key] = citation
@@ -197,12 +207,13 @@ def _resolve(conn, case_id: UUID, built: CaseContext, source_id: str, quote: str
 
 
 def _contextual(conn, context: RequestContext, case_id: UUID, scope: str, question: str,
-                thinking: str | None = None) -> tuple:
+                thinking: str | None = None, chat_id: UUID | None = None) -> tuple:
     policy = EgressPolicy(confidential=False, approved=True)
-    built, context_meta = _case_context(conn, context, case_id, scope, question)
+    built, context_meta = _case_context(conn, context, case_id, scope, question, chat_id)
     allow_search = "legislation" in SCOPE_TYPES[scope]
     laws = [item for item in built.sources.values() if item.source_type == "legislation"]
     _add_transitions(conn, built, laws)
+    _require_chat(conn, case_id, chat_id)  # deleted since the history was read: do not send it
     reply = hosted_answer(question, built.payload, policy, allow_search=allow_search, thinking=thinking)
     queries: list[str] = []
     found: list[Candidate] = []
@@ -216,6 +227,7 @@ def _contextual(conn, context: RequestContext, case_id: UUID, scope: str, questi
         found = sorted(merged.values(), key=lambda item: -item.score)[:10]
         built.payload["resultados_busca"] = _excerpts("busca", found, built)
         _add_transitions(conn, built, laws + found)
+        _require_chat(conn, case_id, chat_id)
         reply = hosted_answer(question, built.payload, policy, allow_search=False, thinking=thinking)
     problems: list[str] = []
     marked = paragraph_claims(reply, built.sources)
@@ -227,6 +239,7 @@ def _contextual(conn, context: RequestContext, case_id: UUID, scope: str, questi
         # An answer carrying an injected instruction is not sent back for a second try.
         built.payload["revisao"] = {"resposta_descartada": reply.get("resposta"), "citacoes": reply.get("citacoes"),
                                     "problemas": problems[:6] or ["nenhum parágrafo tem marcador [n] de uma citação"]}
+        _require_chat(conn, case_id, chat_id)
         reply = hosted_answer(question, built.payload, policy, allow_search=False, thinking=thinking)
         marked = paragraph_claims(reply, built.sources)
         claims = verified_claims(marked, list(built.sources.values()))
@@ -277,12 +290,14 @@ def _ask(case_id: UUID, payload: Ask, context: RequestContext) -> dict:
             "SELECT is_confidential FROM legal_case WHERE id=:id FOR SHARE"), {"id": case_id}).scalar_one_or_none()
         if confidential_row is None:
             raise HTTPException(404, "Case not found")
+        _require_chat(conn, case_id, payload.chat_id)
         confidential = bool(confidential_row)
         generator_status = "local_only" if confidential else "unconfigured"
         # Confidential cases never build or send the case context.
         if not confidential and os.environ.get("NOMOS_HOSTED_EGRESS_APPROVED") == "true":
             try:
-                generated = _contextual(conn, context, case_id, payload.scope, prompt, payload.thinking)
+                generated = _contextual(conn, context, case_id, payload.scope, prompt, payload.thinking,
+                                        payload.chat_id)
             except HTTPException:
                 raise
             except RuntimeError:
@@ -309,8 +324,8 @@ def _ask(case_id: UUID, payload: Ask, context: RequestContext) -> dict:
     if shown.get("pages_sent", 0) < shown.get("pages_total", 0):
         notice = (f"Caso grande: foram enviadas {shown['pages_sent']} de {shown['pages_total']} páginas, "
                   f"escolhidas pela relevância para a pergunta. {notice}")
-    message_id = uuid4()
-    result = {"id": str(message_id), "status": status, "scope": payload.scope,
+    message_id, chat_id = uuid4(), payload.chat_id or uuid4()
+    result = {"id": str(message_id), "chat_id": str(chat_id), "status": status, "scope": payload.scope,
               "mode": payload.mode, "nearest_topics": nearest_topics,
               "claims": safe_claims, "citations": citations, "retrieval": meta,
               "generator_status": generator_status, "generator_error": generator_error,
@@ -318,9 +333,16 @@ def _ask(case_id: UUID, payload: Ask, context: RequestContext) -> dict:
               "notice": notice}
     with transaction(context=context, case_id=case_id) as conn:
         require_case(conn, case_id, "editor")
-        conn.execute(text("""INSERT INTO chat_message(id,case_id,actor_id,mode,status,
-            question_ciphertext,response_ciphertext) VALUES(:id,:case,:actor,:mode,:status,:question,:response)"""),
-            {"id": message_id, "case": case_id, "actor": context.user_id, "status": status,
+        # A chat deleted during generation stays deleted: the update finds no row, and holds the row otherwise.
+        if payload.chat_id is None:
+            conn.execute(text("INSERT INTO chat(id,case_id) VALUES(:chat,:case)"), {"chat": chat_id, "case": case_id})
+        elif conn.execute(text("UPDATE chat SET updated_at=now() WHERE id=:chat AND case_id=:case RETURNING id"),
+                          {"chat": chat_id, "case": case_id}).scalar_one_or_none() is None:
+            raise HTTPException(404, CHAT_GONE)
+        conn.execute(text("""INSERT INTO chat_message(id,case_id,chat_id,actor_id,mode,status,
+            question_ciphertext,response_ciphertext)
+            VALUES(:id,:case,:chat,:actor,:mode,:status,:question,:response)"""),
+            {"id": message_id, "case": case_id, "chat": chat_id, "actor": context.user_id, "status": status,
              "mode": payload.mode,
              "question": encrypt(payload.question.encode(), str(message_id).encode()),
              "response": encrypt(json.dumps({k: v for k, v in result.items() if k != "citations"}).encode(),
@@ -353,23 +375,48 @@ def ask_stream(case_id: UUID, payload: Ask, context: RequestContext = Depends(cu
 
 
 @router.get("")
-def history(case_id: UUID, context: RequestContext = Depends(current_context)) -> list[dict]:
+def list_chats(case_id: UUID, context: RequestContext = Depends(current_context)) -> list[dict]:
+    # shortcut: every chat of the case, and history() every message; paginate when a case nears a few hundred.
     with transaction(context=context, case_id=case_id) as conn:
         require_case(conn, case_id)
+        rows = conn.execute(text("""SELECT c.id,c.updated_at,m.id AS message_id,m.question_ciphertext
+            FROM chat c JOIN LATERAL (SELECT id,question_ciphertext FROM chat_message
+                WHERE chat_id=c.id ORDER BY created_at,id LIMIT 1) m ON true
+            WHERE c.case_id=:case ORDER BY c.updated_at DESC,c.id"""), {"case": case_id}).mappings().all()
+        audit(conn, context, case_id, "chat.list")
+        # The first question names the chat, so no title is stored outside the ciphertext.
+        questions = [decrypt(row.question_ciphertext, str(row.message_id).encode()).decode() for row in rows]
+        return [{"id": row.id, "updated_at": row.updated_at,
+                 "title": question if len(question) <= TITLE_LENGTH else question[:TITLE_LENGTH - 1] + "…"}
+                for row, question in zip(rows, questions, strict=True)]
+
+
+@router.get("/{chat_id}")
+def history(case_id: UUID, chat_id: UUID, context: RequestContext = Depends(current_context)) -> list[dict]:
+    with transaction(context=context, case_id=case_id) as conn:
+        require_case(conn, case_id)
+        _require_chat(conn, case_id, chat_id)
         rows = conn.execute(text("""SELECT id,question_ciphertext,response_ciphertext,created_at
-            FROM chat_message WHERE case_id=:case ORDER BY created_at DESC LIMIT 50"""),
-            {"case": case_id}).mappings().all()
+            FROM chat_message WHERE case_id=:case AND chat_id=:chat ORDER BY created_at DESC,id DESC"""),
+            {"case": case_id, "chat": chat_id}).mappings().all()
+        cited: dict[UUID, list] = {row.id: [] for row in rows}
+        for item in conn.execute(text("""SELECT id,message_id,citation_ciphertext FROM chat_citation
+            WHERE message_id = ANY(:ids)"""), {"ids": list(cited)}).mappings():
+            cited[item.message_id].append(item)
         results = []
         for row in rows:
-            citations = conn.execute(text("SELECT id,citation_ciphertext FROM chat_citation WHERE message_id=:id"),
-                                     {"id": row.id}).mappings().all()
             response = json.loads(decrypt(row.response_ciphertext, str(row.id).encode()))
-            response["citations"] = [stored_citation(item) for item in citations]
+            response["citations"] = [stored_citation(item) for item in cited[row.id]]
             _without_stored_headers(response.get("claims", []), response["citations"])
             results.append({"question": decrypt(row.question_ciphertext, str(row.id).encode()).decode(),
                             "created_at": row.created_at, **response})
         audit(conn, context, case_id, "chat.history")
         return results
+
+
+@router.delete("/{chat_id}", status_code=204)
+def remove_chat(case_id: UUID, chat_id: UUID, context: RequestContext = Depends(current_context)) -> None:
+    delete_chat(context, case_id, chat_id)
 
 
 @router.get("/citations/{citation_id}")

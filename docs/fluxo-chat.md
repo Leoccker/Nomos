@@ -22,14 +22,17 @@ código atual, e cada etapa indica o arquivo e a função onde está implementad
 
 ## 1. Visão geral
 
-O router `backend/src/nomos/api/chat.py` expõe duas variantes do mesmo fluxo:
+Um caso pode ter vários chats salvos, e cada mensagem pertence a um só. O router `backend/src/nomos/api/chat.py` expõe duas variantes da pergunta e as rotas dos chats:
 
 | Rota | Função | Uso |
 |---|---|---|
 | `POST /api/v1/cases/{id}/chat` | `ask` | Devolve o JSON da resposta direto. |
 | `POST /api/v1/cases/{id}/chat/stream` | `ask_stream` | SSE: `progress`, depois `result` ou `error`. **É a rota usada pelo frontend.** |
+| `GET /api/v1/cases/{id}/chat` | `list_chats` | Chats salvos do caso, do mais recente para o mais antigo: `id`, `title` (a primeira pergunta, até 120 caracteres) e `updated_at`. |
+| `GET /api/v1/cases/{id}/chat/{chat_id}` | `history` | Todas as mensagens do chat, com as citações congeladas. |
+| `DELETE /api/v1/cases/{id}/chat/{chat_id}` | `remove_chat` | Apaga o chat de vez (seção 9). |
 
-As duas chamam `_ask(case_id, payload, context)`, que segue um de dois caminhos:
+As duas primeiras chamam `_ask(case_id, payload, context)`, que segue um de dois caminhos:
 
 1. **Autorização**: sessão válida e papel `editor` ou superior no caso (hoje só o dono, que tem `owner`), com RLS ativo em toda transação.
 2. **Caminho com contexto** (caso não confidencial e `NOMOS_HOSTED_EGRESS_APPROVED=true`): o backend monta o contexto do caso (documentos inteiros, leis salvas, notas e histórico), e o modelo responde ou pede uma busca na legislação. Cada trecho citado é conferido literalmente na fonte indicada.
@@ -43,6 +46,7 @@ Payload de entrada (`Ask`):
 | `question` | 3 a 2000 caracteres | Pergunta ou descrição dos fatos. |
 | `scope` | `all` \| `public` \| `case` | Todas as fontes, só a legislação ou só documentos do caso. |
 | `mode` | `pergunta` \| `situacao` | RF01 (pergunta) ou RF02 (enquadramento de fatos). |
+| `chat_id` | UUID ou ausente | Chat que a pergunta continua. Sem ele, a resposta abre um chat novo, criado só ao gravar; o id volta em `chat_id`. |
 
 ## 2. Componentes e arquivos
 
@@ -52,12 +56,15 @@ Payload de entrada (`Ask`):
 | UI | `frontend/src/features/workspace/CopilotPanel.tsx` | `CopilotPanel`, `ModeSwitch` |
 | UI | `frontend/src/features/workspace/WorkspacePage.tsx` | `ask`, `run` |
 | UI | `frontend/src/features/workspace/ChatMessage.tsx` | `ChatMessage`, `Answer`, `ClaimLine`, `SourceList` |
+| UI | `frontend/src/features/workspace/ChatList.tsx`, `DeleteDialog.tsx` | `ChatList`, `DeleteDialog` |
+| UI | `frontend/src/features/workspace/useCaseData.ts` | `useCaseData` (chats do caso e mensagens do chat aberto) |
 | UI | `frontend/src/lib/citations.ts` | `splitCitations`, `citationNumbers` |
 | Cliente HTTP | `frontend/src/lib/api.ts` | `streamQuestion` |
-| API | `backend/src/nomos/api/chat.py` | `ask_stream`, `ask`, `_ask`, `_contextual`, `_case_context`, `_resolve`, `_citation` |
+| API | `backend/src/nomos/api/chat.py` | `ask_stream`, `ask`, `_ask`, `_require_chat`, `_contextual`, `_case_context`, `_resolve`, `_citation`, `list_chats`, `history`, `remove_chat` |
 | Contexto do caso | `backend/src/nomos/api/chat_context.py` | `load_documents`, `load_laws`, `load_history`, `chunk_for` |
 | Autenticação | `backend/src/nomos/security/auth.py` | `current_context` |
 | RLS e auditoria | `backend/src/nomos/security/context.py` | `transaction`, `require_case`, `audit` |
+| Exclusão | `backend/src/nomos/security/delete.py`, `reconcile.py` | `delete_chat`, `delete_case`, `main` |
 | Criptografia | `backend/src/nomos/security/crypto.py` | `encrypt` (AES-GCM, `NOMOS_DATA_KEY`) |
 | Busca híbrida | `backend/src/nomos/retrieval/hybrid.py` | `retrieve`, `_ensure_private_vectors` |
 | Termos e cobertura | `backend/src/nomos/retrieval/query.py` | `_terms`, `article_reference`, `coverage` |
@@ -140,7 +147,7 @@ sequenceDiagram
     alt sucesso
         R-->>API: event result
         API-->>WP: devolve a mensagem
-        WP->>WP: descarta se trocou de caso
+        WP->>WP: não exibe se trocou de caso ou de chat
         WP->>CP: anexa mensagem à conversa
         CP-->>U: exibe claims e fontes
     else erro 403, 404 ou 503
@@ -160,7 +167,8 @@ sequenceDiagram
 Pontos relevantes:
 
 - O HTTP 200 do SSE é enviado antes de `_ask` rodar. Por isso, erros de autorização e de recuperação chegam como `event: error` no corpo, e não como status HTTP. A exceção é o 401, que acontece no `Depends` antes do stream abrir.
-- `WorkspacePage.ask` captura `targetCase` e testa `isActive(targetCase)` para não exibir a resposta de um caso em outro, se o usuário trocar de caso durante a consulta.
+- O chat aberto fica no endereço: `#/casos/{id}/{seção}/{chat_id}`, ou `novo` para um chat em branco. Sem chat no endereço, abre o mais recente. Recarregar a página ou voltar da Legislação mantém o chat.
+- `WorkspacePage.ask` guarda o caso e o chat da pergunta e só exibe a resposta se os dois ainda estiverem abertos. Se não estiverem, a resposta fica salva no chat dela, que sobe na lista.
 - Em `ChatMessage.Answer`, `splitCitations` separa as citações usadas por alguma claim ("Fontes citadas") das que só foram recuperadas ("Também consultadas"). `citationNumbers` numera as fontes por mensagem.
 
 ## 5. Detalhe: contexto do caso
@@ -173,7 +181,7 @@ JSON com **apenas** as fontes abaixo. O resto da legislação só entra se o mod
 | `documentos` | Versão atual de cada documento `ready`/`partial`; texto de `document_version.extracted_ciphertext`, dividido em páginas pelo `char_count` de `document_page` | `doc-<document_id>` | Sim |
 | `leis_salvas` | `case_law.source_version_id` → `provision_version.text`, com `aviso` quando o texto difere do corpus atual (`text_changed`) | `lei-<provision_id>` | Sim |
 | `notas_do_advogado_nao_citaveis` | `case_law.note_ciphertext` | — | Não: são hipóteses do usuário |
-| `historico` | Até 50 mensagens do caso (`chat_message` + `chat_citation`), em ordem cronológica: pergunta, texto da resposta e os trechos que ela citou | `cit-<citation_id>` | Sim, contra o `quoted_text` congelado |
+| `historico` | As 10 últimas mensagens do **chat aberto** (`chat_message` + `chat_citation`), nunca de outro chat do caso, em ordem cronológica: pergunta, texto da resposta e os trechos que ela citou | `cit-<citation_id>` | Sim, contra o `quoted_text` congelado |
 | `resultados_busca` | Só na chamada 2 (seção 7) | `busca-<n>` | Sim |
 
 O escopo da pergunta filtra as fontes: `case` não envia leis nem permite busca; `public` não envia documentos;
@@ -193,12 +201,12 @@ sequenceDiagram
     CC-->>R: texto decifrado por página
     R->>CC: leis salvas e notas
     CC->>DB: case_law + provision_version
-    R->>CC: histórico do caso
+    R->>CC: histórico do chat aberto
     CC->>DB: chat_message + chat_citation
     R->>R: ordena da mais antiga para a mais recente
 ```
 
-**Teto de tamanho.** Vão as 10 trocas mais recentes do histórico. Se documentos, leis, notas e histórico couberem em
+**Teto de tamanho.** Vão as 10 trocas mais recentes do chat aberto. Se documentos, leis, notas e histórico couberem em
 `NOMOS_CONTEXT_TOKENS` (padrão 100 mil, estimado em 4 caracteres por token), vão inteiros. Se não couberem:
 1. leis e notas sempre vão;
 2. sai o histórico mais antigo até sobrar espaço;
@@ -410,6 +418,7 @@ sequenceDiagram
     R->>AN: calcula status final
     AN-->>R: status da resposta
     R->>DB: confere acesso ao caso
+    R->>DB: cria o chat ou trava o existente (404 se foi apagado)
     R->>CR: cifra pergunta e resposta
     R->>DB: grava mensagem
     loop cada citação
@@ -423,7 +432,8 @@ sequenceDiagram
 
 | Tabela | Colunas | Cifrado (AAD) |
 |---|---|---|
-| `chat_message` | `id`, `case_id`, `actor_id`, `mode`, `status`, `question_ciphertext`, `response_ciphertext` | Pergunta e resposta sem citações (id da mensagem). |
+| `chat` | `id`, `case_id`, `created_at`, `updated_at` | — (o título é a primeira pergunta, decifrada na leitura). |
+| `chat_message` | `id`, `case_id`, `chat_id`, `actor_id`, `mode`, `status`, `question_ciphertext`, `response_ciphertext` | Pergunta e resposta sem citações (id da mensagem). |
 | `chat_citation` | `id`, `case_id`, `message_id`, `source_type`, `citation_ciphertext` | Citação inteira (id da citação). |
 | `audit_event` | `id`, `case_id`, `actor_id`, `operation = 'chat.ask'`, `outcome = 'ok'` | — |
 
@@ -439,7 +449,23 @@ Campos de cada citação (`_citation`): `id`, `chunk_id`, `source_type`, `source
 
 - **Citação congelada**: cada citação guarda `chunk_id`, `source_version_id`, `content_sha256` e `quoted_text`. Uma reindexação ou emenda posterior não muda a evidência de uma resposta antiga. `citable_text()` remove o cabeçalho de contexto (`<rótulo> — <caminho>`) que só serve para a recuperação.
 - **Criptografia**: AES-GCM com nonce aleatório de 12 bytes e a chave `NOMOS_DATA_KEY`. O id da mensagem (ou da citação) entra como dado associado (AAD), então um ciphertext movido para outra linha não decifra.
-- **Leitura posterior**: `GET /chat` (histórico) e `GET /chat/citations/{id}` decifram os registros com `_stored_citation`. `POST /chat/{message_id}/feedback` registra a avaliação útil/não útil (RF24).
+- **Leitura posterior**: `GET /chat/{chat_id}` e `GET /chat/citations/{id}` decifram os registros com `stored_citation`. `POST /chat/{message_id}/feedback` registra a avaliação útil/não útil (RF24).
+
+### Exclusão de um chat
+
+`delete_chat` roda numa transação só: trava o chat, grava no `deletion_ledger` uma linha `<id da mensagem> message`
+para cada mensagem, apaga o chat e registra `chat.delete` na auditoria.
+
+| Dado | O que acontece |
+|---|---|
+| Mensagens, citações e avaliações (`chat_feedback`) | Somem junto, por `ON DELETE CASCADE`. |
+| Auditoria | Fica: guarda só operação, autor e horário, sem conteúdo nem id do chat. |
+| Documentos, trechos e leis salvas | Ficam: pertencem ao caso, não ao chat. |
+
+- **Isolamento**: a tabela `chat` tem RLS por usuário e caso, como as mensagens. A chave estrangeira `(chat_id, case_id)` impede que uma mensagem entre no chat de outro caso. Um id de outro caso ou usuário devolve 404.
+- **Backup restaurado**: o `reconcile` apaga de novo as mensagens do ledger antes de a API subir, e depois os chats vazios. O ledger guarda ids de mensagens, e não o do chat, para valer também em backups anteriores à migração `0016`, que não têm a tabela `chat`.
+- **Exclusão durante uma resposta**: a exclusão não espera o modelo. `_ask` confere o chat antes de cada chamada ao modelo e outra vez ao gravar; se ele sumiu, a resposta é descartada com 404. O que já tinha sido enviado na chamada em andamento não pode ser recolhido.
+- **Conversas antigas**: a migração `0016_case_chats` pôs as mensagens de cada caso no primeiro chat dele.
 
 ## 10. Estados da resposta
 
@@ -459,6 +485,7 @@ Os três estados retornam HTTP 200. A abstenção é um resultado válido, não 
 |---|---|---|
 | Token ausente, inválido ou expirado | `HTTPException(401)` em `current_context` | HTTP 401, antes do stream abrir. |
 | Sem acesso ao caso | `require_case` | `event: error` com 404 (caso invisível) ou 403 (papel insuficiente). A negação é registrada em uma transação separada (`log_case_denial`). |
+| Chat inexistente, de outro caso ou apagado durante a consulta | `_require_chat` / `UPDATE chat` sem linha | `event: error`, 404 "Este chat não existe mais."; nada é gravado. |
 | Índice público ausente ou de outro modelo | `RuntimeError` em `retrieve` (também na busca pedida pelo modelo) | `event: error`, 503 com a mensagem. |
 | Google indisponível (429/5xx após duas novas tentativas) ou resposta inválida dos embeddings | `httpx.HTTPError` / `ValueError` | `event: error`, 503 "Local retrieval is temporarily unavailable". |
 | Egress não aprovado | `NOMOS_HOSTED_EGRESS_APPROVED` ≠ `true` | Sem chamada; `generator_status = unconfigured`, caminho local. |

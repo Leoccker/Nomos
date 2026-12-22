@@ -19,3 +19,6 @@ export const articleLines = (text: string) => text.split('\n').filter(line => li
 
 // Incisos, parágrafos e alíneas ganham recuo pendente.
 export const hangs = (line: string) => /^(§|Parágrafo único|[IVXLC]+\s*[-–—]|[a-z]\))/.test(line)
+
+// O mesmo corte que o backend faz na lista de chats.
+export const chatTitle = (question: string) => question.length > 120 ? `${question.slice(0, 119)}…` : question
