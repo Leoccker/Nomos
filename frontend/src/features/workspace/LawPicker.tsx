@@ -1,14 +1,13 @@
 import { useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
-import { readJson } from '../../lib/api'
+import { loadNorms, readJson } from '../../lib/api'
 import { lawKey } from '../../lib/citations'
-import { normLabel } from '../../lib/labels'
 import { parseLawQuery } from '../../lib/lawQuery'
-import type { Article, CaseLaw, Norm } from '../../lib/types'
+import type { Article, CaseLaw } from '../../lib/types'
 
 type Props = { laws: CaseLaw[]; onAdd: (article: Article) => void; onClose: () => void }
 
-async function findArticle(ref: string, norm: Norm): Promise<Article[]> {
-  try { return [await readJson<Article>(`/api/v1/corpus/articles/${encodeURIComponent(ref)}?norm=${norm}`)] }
+async function findArticle(ref: string, norm: string): Promise<Article[]> {
+  try { return [await readJson<Article>(`/api/v1/corpus/articles/${encodeURIComponent(ref)}?norm=${encodeURIComponent(norm)}`)] }
   catch (cause) { if ((cause as Error).message.includes('HTTP 404')) return []; throw cause }
 }
 
@@ -27,9 +26,10 @@ export function LawPicker({ laws, onAdd, onClose }: Props) {
     const run = ++latest.current
     setMessage(''); setLoading(true)
     try {
-      const { ref, norm } = parseLawQuery(term)
+      const norms = await loadNorms()
+      const { ref, norm } = parseLawQuery(term, norms)
       const found = ref
-        ? (await Promise.all((norm ? [norm] : (['cf', 'adct'] as Norm[])).map(item => findArticle(ref, item)))).flat()
+        ? (await Promise.all((norm ? [norm] : norms.map(item => item.key)).map(item => findArticle(ref, item)))).flat()
         : await readJson<Article[]>(`/api/v1/corpus/search?q=${encodeURIComponent(term)}&norm=all&limit=20`)
       if (run === latest.current) setResults(found)
     } catch (cause) {
@@ -56,11 +56,11 @@ export function LawPicker({ laws, onAdd, onClose }: Props) {
         const isSaved = saved.has(lawKey(article))
         return <li key={article.urn} className="flex min-w-0 items-start gap-2 rounded-md border border-border bg-white p-2.5">
           <div className="flex min-w-0 flex-1 flex-col gap-[3px]">
-            <strong className="text-12 text-navy-dark">{normLabel[article.norm]} · Art. {article.article_ref}{article.source_status === 'revogado' && <span className="ml-2 rounded-lg bg-amber-bg px-2 py-0.5 text-amber">Revogado</span>}</strong>
+            <strong className="text-12 text-navy-dark">{article.norm_label} · Art. {article.article_ref}{article.source_status === 'revogado' && <span className="ml-2 rounded-lg bg-amber-bg px-2 py-0.5 text-amber">Revogado</span>}</strong>
             <small className="text-12 wrap-anywhere text-muted">{article.heading_path}</small>
             <small className="line-clamp-2 text-12 leading-[1.5] wrap-anywhere text-muted">{article.excerpt}</small>
           </div>
-          <button type="button" aria-disabled={isSaved} aria-label={`${isSaved ? 'Adicionada' : 'Adicionar'}: ${normLabel[article.norm]} Art. ${article.article_ref}`} className="min-h-6 shrink-0 rounded-md border border-border-strong bg-white px-2 text-12 text-navy-dark aria-disabled:text-muted" onClick={() => { if (!isSaved) onAdd(article) }}>{isSaved ? 'Adicionada ✓' : 'Adicionar'}</button>
+          <button type="button" aria-disabled={isSaved} aria-label={`${isSaved ? 'Adicionada' : 'Adicionar'}: ${article.norm_label} Art. ${article.article_ref}`} className="min-h-6 shrink-0 rounded-md border border-border-strong bg-white px-2 text-12 text-navy-dark aria-disabled:text-muted" onClick={() => { if (!isSaved) onAdd(article) }}>{isSaved ? 'Adicionada ✓' : 'Adicionar'}</button>
         </li>
       })}</ul>
     </>}

@@ -29,7 +29,7 @@ export function LoginPage({ onLogin }: { onLogin: (token: string) => void }) {
       </div>
       <Overline>ACESSO AO ESPAÇO DE TRABALHO</Overline>
       <h1 className="my-2 font-serif text-28">Entrar</h1>
-      <p className="mb-[27px] text-14 leading-normal text-muted">Consulte a Constituição e trabalhe em casos privados com fontes rastreáveis.</p>
+      <p className="mb-[27px] text-14 leading-normal text-muted">Consulte a legislação e trabalhe em casos privados com fontes rastreáveis.</p>
       <label className="my-4 block text-14 font-bold">E-mail<input className={input} type="email" autoComplete="off" required value={email} onChange={event => setEmail(event.target.value)} /></label>
       <label className="my-4 block text-14 font-bold">Senha<input className={input} type={showPassword ? 'text' : 'password'} autoComplete="off" required value={password} onChange={event => setPassword(event.target.value)} /></label>
       <label className="-mt-2 mb-4 flex items-center gap-2 text-14 text-muted"><input type="checkbox" checked={showPassword} onChange={event => setShowPassword(event.target.checked)} />Mostrar senha</label>

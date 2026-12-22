@@ -145,6 +145,22 @@ services:
       migrate:
         condition: service_completed_successfully
 
+  # Checks Planalto when it starts and once a day; publishes the text and index of every law together.
+  atualizador:
+    build:
+      context: ./backend
+      target: base
+    restart: unless-stopped
+    init: true
+    environment:
+      DATABASE_URL: postgresql+psycopg://nomos_admin:${NOMOS_DB_PASSWORD:?Set NOMOS_DB_PASSWORD in .env}@db:5432/nomos
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      NOMOS_HOSTED_EGRESS_APPROVED: ${NOMOS_HOSTED_EGRESS_APPROVED:-false}
+    entrypoint: ["python", "-m", "nomos.ingestion.updater"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
   frontend:
     build: ./frontend
     ports:
@@ -163,11 +179,7 @@ services:
     command:
       - python
       - -m
-      - nomos.ingestion.constitution_cli
-      - --manifest
-      - /app/data/manifests/constitution.json
-      - --source
-      - /app/data/raw/constituicao-c7ac5d4894a3f910700f5a0acd0c66c090233ca9008163d88a80da6e6b5464ff.htm
+      - nomos.ingestion.cli
     depends_on:
       migrate:
         condition: service_completed_successfully

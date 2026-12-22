@@ -26,7 +26,7 @@ export function CaseHeader({ selected, auditBusy, section, onAudit, onDelete, on
       </div>}
     </div>
     <p className="mt-[9px] text-12 leading-normal text-muted">
-      {selected ? selected.is_confidential ? 'Evidências locais · Constituição, ADCT e documentos deste caso' : 'Constituição, ADCT e documentos deste caso' : 'Crie um caso para reunir documentos e perguntas.'}
+      {selected ? selected.is_confidential ? 'Evidências locais · Legislação e documentos deste caso' : 'Legislação e documentos deste caso' : 'Crie um caso para reunir documentos e perguntas.'}
     </p>
     <nav className="mt-[18px] flex items-center gap-[25px] overflow-auto border-b border-border max-mobile:mt-[15px]" aria-label="Seções do caso">
       <button className={`${tab} ${section === 'documentos' ? on : off}`} aria-current={section === 'documentos' ? 'page' : undefined} onClick={onDocuments}>Documentos</button>

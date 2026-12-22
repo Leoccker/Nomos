@@ -1,7 +1,8 @@
-export type Norm = 'cf' | 'adct'
+export type Norm = { key: string; label: string; title: string; name: string; aliases: string[]; unchecked_since: string | null }
 
 export type Article = {
-  norm: Norm
+  norm: string
+  norm_label: string
   urn: string
   article_ref: string
   heading_path: string
@@ -11,7 +12,7 @@ export type Article = {
   excerpt: string
 }
 export type CaseLaw = Article & { created_at: string; note: string; current_version_id: number | null; text_changed: boolean }
-export type ArticleDetail = Article & { text: string; source_url: string; source_sha256: string }
+export type ArticleDetail = Article & { text: string; source_url: string; source_sha256: string; transition: Pick<Article, 'norm' | 'norm_label' | 'article_ref'> | null }
 
 export type CaseSection = 'documentos' | 'leis' | 'perfil'
 export type CaseProfile = { client_name: string; opposing_party: string; area: string; process_number: string; notes: string }
@@ -19,7 +20,7 @@ export type Case = { id: string; number: number; title: string; is_confidential:
 export type CaseDocument = { id: string; name: string; current_version_id: string | null; processing_status: string | null; version_no: number | null; latest_processing_status: string | null; latest_version_no: number | null }
 export type Version = { id: string; version_no: number; processing_status: string; failure_code: string | null }
 export type DocumentDetail = CaseDocument & { versions: Version[] }
-export type Citation = { id: string; chunk_id: string; source_type: 'legislation' | 'case_document'; source_version_id: string; content_sha256: string; excerpt: string; label: string; norm: Norm | null; article_ref: string | null; document_id: string | null; document_version_id: string | null; page_no: number | null; source_url: string | null; temporal_status: string }
+export type Citation = { id: string; chunk_id: string; source_type: 'legislation' | 'case_document'; source_version_id: string; content_sha256: string; excerpt: string; label: string; norm: string | null; article_ref: string | null; document_id: string | null; document_version_id: string | null; page_no: number | null; source_url: string | null; temporal_status: string }
 export type ClaimSupport = { citation_id: string; quote: string }
 export type Claim = { text: string; kind?: 'fact' | 'law' | 'analysis' | 'quote'; citation_id?: string; citation_ids?: string[]; supports?: ClaimSupport[] }
 export type ChatMode = 'pergunta' | 'situacao'

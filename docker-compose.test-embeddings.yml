@@ -14,3 +14,6 @@ services:
   index-public:
     environment:
       NOMOS_EMBEDDING_URL: http://embeddings:8001
+  atualizador:
+    environment:
+      NOMOS_EMBEDDING_URL: http://embeddings:8001

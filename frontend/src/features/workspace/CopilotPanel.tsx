@@ -132,7 +132,7 @@ export function CopilotPanel(props: Props) {
             Crie ou selecione um caso para conversar. Cada conversa fica dentro do seu caso.
           </EmptyState>
           : messages.length === 0 && !pending
-            ? <EmptyState className="my-auto" icon="§" heading="h3" title="Comece com uma pergunta">Consulte a Constituição, o ADCT ou documentos prontos deste caso.</EmptyState>
+            ? <EmptyState className="my-auto" icon="§" heading="h3" title="Comece com uma pergunta">Consulte a legislação ou documentos prontos deste caso.</EmptyState>
             : messages.map(message => <ChatMessage
               key={message.id}
               message={message}

@@ -13,6 +13,8 @@ from nomos.retrieval.query import article_reference, contains_expression, covera
 
 
 ALL_SCOPES = frozenset({"public", "case", "all"})
+# Measured on 209 questions over the whole corpus: 92% of the answerable and 10% of the others pass (word coverage: 74%, 36%).
+LAW_SIMILARITY = {"gemini-embedding-2@768d": 0.70}
 
 
 @dataclass(frozen=True)
@@ -25,6 +27,8 @@ class RetrievalConfig:
     lexical_threshold: float = 0.60
     lexical_floor: float = 0.10
     semantic_thresholds: dict[str, dict[str, float]] = field(default_factory=dict)
+    # Laws pass by similarity under a measured model; case documents and other models keep word coverage.
+    law_similarity: dict[str, float] = field(default_factory=lambda: dict(LAW_SIMILARITY))
     passage_gate: bool = False
     reranker_enabled: bool = False
     # Numeric profiles serve the legacy candidate gate; the passage gate needs {"threshold", "policy"}.
@@ -115,6 +119,8 @@ class RetrievalConfig:
         enabled, weight = fields.pop("glossary_enabled"), fields.pop("glossary_weight")
         pin, meaning = fields.pop("glossary_pin"), fields.pop("glossary_meaning")
         approval = fields.pop("glossary_approval")
+        if not fields["law_similarity"]:
+            fields.pop("law_similarity")
         if fields.pop("quote_rule"):
             fields["quote_rule"] = "quoted-expression-v1"
         if enabled:
@@ -131,7 +137,7 @@ class RetrievalConfig:
 def gate_policy(config: RetrievalConfig) -> str:
     """Identity of the passage decision a threshold was calibrated for; thresholds never transfer across it."""
     neutral = replace(config, reranker_enabled=True, passage_gate=True, reranker_thresholds={},
-                      semantic_thresholds={}, reranker_scopes=ALL_SCOPES)
+                      semantic_thresholds={}, law_similarity={}, reranker_scopes=ALL_SCOPES)
     return neutral.identity()["sha256"][:16]
 
 
@@ -230,9 +236,20 @@ def sufficiency(query: str, candidates: list[Candidate], *, model: str, revision
                 "gate": "reranker-passage-v1", "reranker_score": max(
                     (item.rerank_score for item in scored), default=None),
                 "sufficient": bool(matched and passed)}
-    similarities = [item.similarity for item in evidence if item.similarity is not None
+    laws = [item for item in evidence if item.source_type == "legislation"]
+    law_threshold = config.law_similarity.get(f"{model}@{revision}")
+    by_similarity = law_threshold is not None and laws and not required
+    similarities = [item.similarity for item in (laws if by_similarity else evidence) if item.similarity is not None
                     and math.isfinite(item.similarity)]
     similarity = max(similarities, default=None)
+    if by_similarity:
+        # With thousands of articles some always share words with the question, so words no longer show support.
+        documents = [item for item in evidence if item.source_type != "legislation"]
+        approved = [source for source, passed in (
+            ("legislation", similarity is not None and similarity >= law_threshold),
+            ("case_document", documents and coverage(query, documents, window=5) >= config.lexical_threshold)) if passed]
+        return {"coverage": lexical, "semantic_similarity": similarity, "semantic_threshold": law_threshold,
+                "explicit_article_match": True, "approved_sources": approved, "sufficient": bool(approved)}
     threshold = config.semantic_thresholds.get(f"{model}@{revision}", {}).get(scope)
     semantic = (threshold is not None and similarity is not None and similarity >= threshold
                 and lexical >= config.lexical_floor)

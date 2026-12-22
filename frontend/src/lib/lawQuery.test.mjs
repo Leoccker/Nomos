@@ -1,9 +1,18 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { parseLawQuery } from './lawQuery.ts'
+import { parseLawQuery as parse } from './lawQuery.ts'
+
+const norms = [
+  { key: 'cf', aliases: ['constituição', 'constituição federal', 'cf', 'cf/88', 'cf/1988'] },
+  { key: 'adct', aliases: ['adct', 'disposições transitórias'] },
+  { key: 'cdc', aliases: ['cdc', 'código de defesa do consumidor', '8.078'] },
+  { key: 'cp', aliases: ['código penal'] },
+  { key: 'cpm', aliases: ['código penal militar'] },
+]
+const parseLawQuery = input => parse(input, norms)
 
 test('article references in the usual spellings', () => {
-  for (const [input, ref] of [['art. 5º', '5'], ['Art 5º, XI', '5'], ['art. 5, inciso XI', '5'], ['artigo 121-a', '121-A'], ['5', '5'], ['5º', '5'], ['art. 121-A', '121-A']])
+  for (const [input, ref] of [['art. 5º', '5'], ['Art 5º, XI', '5'], ['art. 5, inciso XI', '5'], ['artigo 121-a', '121-A'], ['5', '5'], ['5º', '5'], ['art. 121-A', '121-A'], ['1.338', '1338'], ['art. 1.338-A', '1338-A']])
     assert.equal(parseLawQuery(input).ref, ref, input)
 })
 
@@ -21,4 +30,27 @@ test('norm hint comes from adct, cf or constituição', () => {
   assert.deepEqual(parseLawQuery('ADCT art. 2'), { ref: '2', norm: 'adct' })
   assert.deepEqual(parseLawQuery('art. 5º, XI da CF'), { ref: '5', norm: 'cf' })
   assert.deepEqual(parseLawQuery('art. 10 do ADCT'), { ref: '10', norm: 'adct' })
+})
+
+test('any published norm is recognised by its aliases', () => {
+  for (const input of ['art. 57 do CDC', 'CDC 57', 'lei 8.078 art. 57', 'Lei nº 8078/90, art. 57', 'art. 57 da Lei 8.078/1990', '57 do codigo de defesa do consumidor'])
+    assert.deepEqual(parseLawQuery(input), { ref: '57', norm: 'cdc' }, input)
+  assert.deepEqual(parseLawQuery('Constituição Federal de 1988, art. 5º'), { ref: '5', norm: 'cf' })
+})
+
+test('the longest alias wins and only whole words count', () => {
+  assert.deepEqual(parseLawQuery('art. 9 do Código Penal Militar'), { ref: '9', norm: 'cpm' })
+  assert.deepEqual(parseLawQuery('art. 9 do código penal'), { ref: '9', norm: 'cp' })
+  assert.equal(parseLawQuery('cfem').norm, null)
+})
+
+test('double suffix, as in CP art. 359-M-A', () => {
+  assert.equal(parseLawQuery('art. 359-M-A').ref, '359-M-A')
+  assert.equal(parseLawQuery('359-m, i').ref, '359-M')
+})
+
+test('without a norms list the reference still works', () => {
+  assert.deepEqual(parse('art. 5º', []), { ref: '5', norm: null })
+  // The number of an unknown law is not an article.
+  assert.deepEqual(parse('lei 8078', []), { ref: null, norm: null })
 })

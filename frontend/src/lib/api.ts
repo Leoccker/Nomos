@@ -6,12 +6,16 @@ export async function readJson<T>(url: string, signal?: AbortSignal): Promise<T>
   return response.json() as Promise<T>
 }
 
-export async function loadArticles(norm: Norm, signal: AbortSignal): Promise<Article[]> {
+// A lista não muda durante a sessão; só a falha não fica guardada, para dar para tentar de novo.
+let norms: Promise<Norm[]> | null = null
+export const loadNorms = () => norms ??= readJson<Norm[]>('/api/v1/corpus/norms').catch(cause => { norms = null; throw cause })
+
+export async function loadArticles(norm: string, signal: AbortSignal): Promise<Article[]> {
   const items: Article[] = []
-  for (let offset = 0; ; offset += 200) {
-    const page = await readJson<Article[]>(`/api/v1/corpus/articles?norm=${norm}&limit=200&offset=${offset}`, signal)
+  for (let offset = 0; ; offset += 1000) {
+    const page = await readJson<Article[]>(`/api/v1/corpus/articles?norm=${encodeURIComponent(norm)}&limit=1000&offset=${offset}`, signal)
     items.push(...page)
-    if (page.length < 200) return items
+    if (page.length < 1000) return items
   }
 }
 

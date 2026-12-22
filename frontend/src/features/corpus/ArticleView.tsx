@@ -1,4 +1,4 @@
-import { articleLines, hangs, normShort } from '../../lib/labels'
+import { articleLines, effectiveDateNotice, hangs, hasEffectiveDate } from '../../lib/labels'
 import type { Article, ArticleDetail } from '../../lib/types'
 
 type Props = { detail: ArticleDetail; previous?: Article; next?: Article; onGo: (ref: string) => void; onAdd: (fragment?: number) => void }
@@ -13,9 +13,11 @@ export function ArticleView({ detail, previous, next, onGo, onAdd }: Props) {
     <div className="rounded-md border border-border bg-surface px-7 py-6 shadow-[0_3px_10px_rgba(21,38,64,.04)] max-phone:px-4 max-phone:py-[17px]">
       <div className="mb-[13px] flex flex-wrap items-center gap-2.5">
         <h3 className="text-16">Art. {detail.article_ref}</h3>
-        <button className={addButton} title="Adicionar a um caso" aria-label={`Adicionar ${normShort[detail.norm]}, Art. ${detail.article_ref}, a um caso`} onClick={() => onAdd()}><span aria-hidden="true">+</span></button>
+        <button className={addButton} title="Adicionar a um caso" aria-label={`Adicionar ${detail.norm_label}, Art. ${detail.article_ref}, a um caso`} onClick={() => onAdd()}><span aria-hidden="true">+</span></button>
         <span className={`rounded-lg px-2.5 py-1 text-12 font-bold ${revoked ? 'bg-red-bg text-red' : 'bg-blue-bg text-blue-tag'}`}>{revoked ? 'Revogado' : 'Texto consolidado'}</span>
       </div>
+      {hasEffectiveDate(detail.text) && <p className="mb-3 rounded-md bg-amber-bg px-3 py-2 text-12 leading-normal text-amber">{effectiveDateNotice}</p>}
+      {detail.transition && <p className="mb-3 rounded-md bg-amber-bg px-3 py-2 text-12 leading-normal text-amber">Este artigo tem regra de transição: a redação abaixo ainda não vale por inteiro. Veja <a className="font-bold underline" href={`#/lei/${detail.transition.norm}/${detail.transition.article_ref}`}>{detail.transition.norm_label}, Art. {detail.transition.article_ref}</a>.</p>}
       <div className="font-serif text-16 leading-[1.75] wrap-anywhere text-ink max-phone:text-14">
         {articleLines(detail.text).map((line, index) => hangs(line)
           ? <div key={index} className="flex items-start gap-2">
@@ -32,7 +34,7 @@ export function ArticleView({ detail, previous, next, onGo, onAdd }: Props) {
     </nav>
     <details className="mt-3.5 text-12 text-muted [&_code]:wrap-anywhere [&_p]:my-3">
       <summary className="min-h-6 cursor-pointer font-semibold">Origem e identificação deste artigo</summary>
-      <p>Referência: {normShort[detail.norm]}, Art. {detail.article_ref} · versão #{detail.source_version_id}</p>
+      <p>Referência: {detail.norm_label}, Art. {detail.article_ref} · versão #{detail.source_version_id}</p>
       <p>URN: <code>{detail.urn}</code></p>
       <p>SHA-256 do conteúdo: <code>{detail.content_sha256}</code></p>
       <p>SHA-256 da fonte: <code>{detail.source_sha256}</code></p>
@@ -46,6 +48,6 @@ export function ArticleEmpty() {
   return <div className="rounded-md border border-border bg-surface px-5 py-10 text-center">
     <span className="font-serif text-28 text-navy-2">§</span>
     <h3 className="my-4 text-16">Selecione um artigo</h3>
-    <p className="my-3.5 text-14 text-muted">Use o índice para navegar pelo texto da Constituição e do ADCT.</p>
+    <p className="my-3.5 text-14 text-muted">Use o índice para navegar pelo texto da norma.</p>
   </div>
 }

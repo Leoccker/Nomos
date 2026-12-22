@@ -8,6 +8,8 @@ from pathlib import Path
 import re
 import unicodedata
 
+from nomos.ingestion.norms import norms
+
 
 def default_path() -> Path:
     packaged = Path(os.environ.get("NOMOS_GLOSSARY_PATH", "/app/data/glossary/cf.json"))
@@ -50,7 +52,7 @@ def parse_glossary(raw: bytes) -> Glossary:
         entry = Entry(row["term"], tuple(row.get("variants", ())), provisions, row.get("source", ""), row["review_status"])
         if (not normalize(entry.term) or not provisions or entry.review_status not in {"draft", "reviewed"}
                 or entry.review_status == "reviewed" and not entry.source.strip()
-                or any(item.norm not in {"cf", "adct"} or not item.article_ref or not item.anchor.strip()
+                or any(item.norm not in norms() or not item.article_ref or not item.anchor.strip()
                        for item in provisions)):
             raise ValueError(f"Invalid glossary entry: {row.get('term')!r}")
         entries.append(entry)

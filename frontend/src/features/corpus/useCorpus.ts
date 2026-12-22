@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
-import { loadArticles, readJson } from '../../lib/api'
+import { loadArticles, loadNorms, readJson } from '../../lib/api'
 import type { Article, ArticleDetail, Norm } from '../../lib/types'
 
 const isAbort = (cause: Error) => cause.name === 'AbortError'
 
-// Lista, artigo aberto e busca de uma norma; `retry` recarrega tudo após um erro.
-export function useCorpus(norm: Norm, selectedRef: string, search: string) {
+// Normas publicadas e, da norma aberta, lista, artigo e busca; `retry` recarrega tudo após um erro.
+export function useCorpus(norm: string, selectedRef: string, search: string) {
+  const [norms, setNorms] = useState<Norm[]>([])
   const [articles, setArticles] = useState<Article[]>([])
   const [results, setResults] = useState<Article[] | null>(null)
   const [detail, setDetail] = useState<ArticleDetail | null>(null)
@@ -20,6 +21,7 @@ export function useCorpus(norm: Norm, selectedRef: string, search: string) {
     setLoadingList(true)
     setError('')
     setArticles([])
+    loadNorms().then(setNorms).catch((cause: Error) => { if (!controller.signal.aborted) setError(cause.message) })
     loadArticles(norm, controller.signal)
       .then(setArticles)
       .catch((cause: Error) => { if (!isAbort(cause)) setError(cause.message) })
@@ -31,7 +33,7 @@ export function useCorpus(norm: Norm, selectedRef: string, search: string) {
     const controller = new AbortController()
     setLoadingDetail(true)
     setDetail(null)
-    readJson<ArticleDetail>(`/api/v1/corpus/articles/${encodeURIComponent(selectedRef)}?norm=${norm}`, controller.signal)
+    readJson<ArticleDetail>(`/api/v1/corpus/articles/${encodeURIComponent(selectedRef)}?norm=${encodeURIComponent(norm)}`, controller.signal)
       .then(setDetail)
       .catch((cause: Error) => { if (!isAbort(cause) && !cause.message.includes('404')) setError(cause.message) })
       .finally(() => { if (!controller.signal.aborted) setLoadingDetail(false) })
@@ -43,7 +45,7 @@ export function useCorpus(norm: Norm, selectedRef: string, search: string) {
     const controller = new AbortController()
     setSearching(true)
     setError('')
-    readJson<Article[]>(`/api/v1/corpus/search?q=${encodeURIComponent(search)}&norm=${norm}&limit=50`, controller.signal)
+    readJson<Article[]>(`/api/v1/corpus/search?q=${encodeURIComponent(search)}&norm=${encodeURIComponent(norm)}&limit=50`, controller.signal)
       .then(setResults)
       .catch((cause: Error) => { if (!isAbort(cause)) setError(cause.message) })
       .finally(() => { if (!controller.signal.aborted) setSearching(false) })
@@ -51,5 +53,5 @@ export function useCorpus(norm: Norm, selectedRef: string, search: string) {
   }, [norm, search, retry])
 
   const reload = () => { setError(''); setRetry(count => count + 1) }
-  return { articles, results, detail, loadingList, loadingDetail, searching, error, setError, reload }
+  return { norms, articles, results, detail, loadingList, loadingDetail, searching, error, setError, reload }
 }

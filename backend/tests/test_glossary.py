@@ -4,7 +4,8 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from nomos.ingestion.constitution import CF_URN, parse_constitution
+from nomos.ingestion.norms import norms
+from nomos.ingestion.parser import parse_page
 from nomos.retrieval.glossary import expand_for_scoring, load_glossary, match_terms, parse_glossary, validate_against
 from nomos.retrieval.models import Candidate
 from nomos.retrieval.public_candidates import collect_public
@@ -46,7 +47,7 @@ class SnapshotTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         manifest = json.loads((ROOT / 'data/manifests/constitution.json').read_text())
-        cls.parsed = parse_constitution((ROOT / 'data/raw' / manifest['source_file']).read_bytes())
+        cls.parsed = parse_page((ROOT / 'data/raw' / manifest['source_file']).read_bytes(), manifest)
 
     def test_packaged_glossary_anchors_exist_in_snapshot(self):
         validate_against(load_glossary(), self.parsed)
@@ -62,7 +63,7 @@ class IntegrationTests(unittest.TestCase):
     def collect(self, question, config):
         statements = []
         row = SimpleNamespace(id='g', source_version_id='v', content_sha256='h', text='literal', urn='urn',
-                              norm_urn=CF_URN, article_ref='60', source_url='official', similarity=.5)
+                              norm_urn=norms()['cf'].urn, article_ref='60', source_url='official', similarity=.5)
         class Connection:
             def execute(self, query, params):
                 statements.append((str(query), params)); return self
@@ -82,7 +83,7 @@ class IntegrationTests(unittest.TestCase):
         sql, params = statements[-1]
         self.assertIn('strpos(pc.text,:anchor)', sql)
         self.assertIn('ns.active', sql)
-        self.assertEqual((params['ref'], params['norm_urn']), ('60', CF_URN))
+        self.assertEqual((params['ref'], params['norm_urn']), ('60', norms()['cf'].urn))
         self.assertEqual([item.id for item in result.glossary], ['g'])
         self.assertIn('g', [item.id for item in result.union()])
 

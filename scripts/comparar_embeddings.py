@@ -23,7 +23,7 @@ import httpx
 from sqlalchemy import text
 
 from nomos.db import get_engine
-from nomos.ingestion.constitution import ADCT_URN, CF_URN
+from nomos.ingestion.norms import norms
 from nomos.retrieval.answer import literal_options
 from nomos.retrieval.embedding_client import embed
 from nomos.retrieval.hybrid import _public_candidate, _vector
@@ -97,7 +97,7 @@ def lexical(conn, params, question):
     reference = article_reference(question)
     if reference:
         ref, norm = reference
-        extra = {"ref": ref, **({"norm_urn": CF_URN if norm == "cf" else ADCT_URN} if norm else {})}
+        extra = {"ref": ref, **({"norm_urn": norms()[norm].urn} if norm else {})}
         exact = conn.execute(text(FIELDS + " " + BASE + " AND p.article_ref=:ref" +
                                   (" AND n.urn=:norm_urn" if norm else "") + " ORDER BY pc.chunk_no,pc.id LIMIT 8"),
                              {**params, **extra}).mappings().all()
@@ -181,7 +181,7 @@ def main():
         index = conn.execute(text("""SELECT id FROM retrieval_index WHERE active
             AND embedding_model=:model AND embedding_revision=:revision"""),
             {"model": e5.model, "revision": e5.revision}).scalar_one()
-        params = {"index": index, "cf": CF_URN, "adct": ADCT_URN}
+        params = {"index": index, "cf": norms()["cf"].urn, "adct": norms()["adct"].urn}
         chunks = conn.execute(text(FIELDS + " " + BASE + " ORDER BY pc.id"), params).mappings().all()
         by_id = {str(row.id): row for row in chunks}
         hosted = index_corpus(gemini, chunks) if gemini else {}

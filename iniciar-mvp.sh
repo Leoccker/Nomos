@@ -143,11 +143,8 @@ request = urllib.request.Request("http://127.0.0.1:8002/rerank", data=body, head
 urllib.request.urlopen(request, timeout=600)' >/dev/null || die 'O reranker não carregou o modelo. Confira: docker compose --profile reranker logs reranker'
 fi
 
-echo 'Importando a Constituição e o ADCT...'
-docker compose run --build -T --rm ingest
-
-echo 'Indexando com gemini-embedding-2 e pgvector...'
-docker compose run --build -T --rm index-public
+echo 'Conferindo o Planalto, importando CF/ADCT e indexando...'
+docker compose run --build -T --rm atualizador --once
 
 docker compose --progress plain build admin
 account_state=$(docker compose run -T --rm --entrypoint python admin -c '

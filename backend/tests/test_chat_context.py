@@ -1,5 +1,6 @@
 """Hosted chat over the whole case: documents, saved laws, notes and history, with a mocked generator."""
 import base64
+from datetime import date
 import httpx
 from contextlib import nullcontext
 from hashlib import sha256
@@ -14,6 +15,7 @@ os.environ.setdefault("NOMOS_DATA_KEY", base64.b64encode(b"k" * 32).decode())
 
 import nomos.api.chat as chat
 from nomos.api.laws import _note_context
+from nomos.ingestion.norms import norms
 from nomos.retrieval.chunking import split_text
 from nomos.retrieval.models import Candidate
 from nomos.security.context import RequestContext
@@ -27,6 +29,8 @@ ART150 = ("Sem prejuízo de outras garantias asseguradas ao contribuinte, é ved
           "I - exigir ou aumentar tributo sem lei que o estabeleça;")
 ART145 = "Art. 145. Os Municípios poderão instituir taxas, em razão do exercício do poder de polícia."
 
+EC141 = "Art. 6º I - 2 (dois) meses após a publicação, a duração não excederá a 42 (quarenta e duas) horas semanais;"
+
 
 class Result:
     def __init__(self, rows=(), scalar=None):
@@ -34,6 +38,9 @@ class Result:
 
     def mappings(self):
         return self
+
+    def __iter__(self):
+        return iter(self.rows)
 
     def all(self):
         return self.rows
@@ -62,7 +69,7 @@ class Store:
 
     def add_law(self, case, provision_id, ref, value, note=""):
         self.laws.append(Row(case=case, provision_id=provision_id, source_version_id=100 + provision_id,
-                             content_sha256="c" * 64, norm="cf", urn=f"urn:cf!art{ref}", article_ref=ref,
+                             content_sha256="c" * 64, norm_urn=norms()["cf"].urn, urn=f"urn:cf!art{ref}", article_ref=ref,
                              text=value, source_url="https://planalto.gov.br", text_changed=False,
                              note_ciphertext=encrypt(note.encode(), _note_context(case, provision_id)) if note else None))
 
@@ -92,6 +99,9 @@ class Store:
             return Result([row for row in reversed(self.messages) if row.case == case][:params["limit"]])
         if "FROM chat_citation" in sql:
             return Result(row for row in self.citations if row.case == case and same(row.message_id, "id"))
+        if "FROM public_chunk" in sql:
+            return Result([Row(id="ec-6", text=EC141, content_sha256="e" * 64, source_version_id=7, urn="urn:ec!art6",
+                               article_ref="6", norm_urn=params["urn"], source_url="https://planalto.gov.br")])
         if "FROM private_chunk" in sql:
             return Result(row for row in self.chunks if row.case == case and same(row.version_id, "version"))
         raise AssertionError(sql)
@@ -151,6 +161,20 @@ class CaseContextChatTests(unittest.TestCase):
                 self.assertEqual(result["status"], "answered")
                 self.assertEqual([claim["kind"] for claim in result["claims"]], ["fact", "law"])
                 self.assertEqual(result["generator_status"], "validated")
+
+    def test_article_in_transition_brings_the_rule_in_force(self):
+        self.store.add_law(CASE, 7, "7", "XIII - duração do trabalho não superior a 40 (quarenta) horas semanais;")
+        reply = answer("Hoje a jornada máxima é de 42 horas semanais [1].",
+                       (1, "transicao-1", "não excederá a 42 (quarenta e duas) horas semanais"))
+        with patch("nomos.ingestion.norms.date") as today:
+            today.today.return_value = date(2026, 12, 21)
+            result, generator, _ = self.ask("Qual a jornada máxima?", reply)
+            rule, = self.sent(generator)["regras_de_transicao"]
+            self.assertIn("16 de outubro de 2026", rule["norma"])
+            self.assertEqual(result["citations"][0]["label"], "EC 141/2026, Art. 6")
+            today.today.return_value = date(2027, 12, 16)
+            _, generator, _ = self.ask("Qual a jornada máxima?", self.good)
+            self.assertNotIn("regras_de_transicao", self.sent(generator))
 
     def test_follow_up_sees_previous_answer_and_can_recite_its_search_excerpt(self):
         found = [public("chunk-145", "CF/1988, Art. 145 — Título VI\n" + ART145, "145")]
@@ -279,6 +303,18 @@ class CaseContextChatTests(unittest.TestCase):
         self.assertEqual(retrieval.call_args.args[2:4], ("resuma o caso", "all"))
         self.assertFalse(any("FROM chat_message" in sql or "FROM document d" in sql for sql, _ in self.store.log))
         self.assertEqual((result["generator_status"], result["status"]), ("local_only", "evidence_only"))
+
+    def test_local_answer_shows_only_the_source_that_passed(self):
+        self.store.confidential[CASE] = True
+        document = Candidate(id="d1", source_type="case_document", source_version_id="1", content_sha256="d" * 64,
+                             text=PAGES[0], label="notificacao.txt, p. 1", score=0.4)
+        decision = {"sufficient": True, "counts": {}, "approved_sources": ["case_document"]}
+        with patch.dict(os.environ, {"NOMOS_HOSTED_EGRESS_APPROVED": "true"}), \
+             patch.object(chat, "transaction", lambda **kwargs: nullcontext(self.store)), \
+             patch.object(chat, "require_case"), patch.object(chat, "audit"), \
+             patch.object(chat, "retrieve", return_value=([public("c1", ART145, "145"), document], decision)):
+            result = chat._ask(CASE, chat.Ask(question="Quem notificou?", scope="all"), USER)
+        self.assertEqual([item["source_type"] for item in result["citations"]], ["case_document"])
 
     def test_context_never_includes_another_case(self):
         self.ask("Pergunta no outro caso sobre partilha", answer(), case=OTHER)

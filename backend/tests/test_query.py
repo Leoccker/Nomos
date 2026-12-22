@@ -1,7 +1,7 @@
 import unittest
 
 from nomos.retrieval.models import Candidate
-from nomos.retrieval.query import article_reference, coverage
+from nomos.retrieval.query import article_reference, coverage, named_laws
 
 
 class QueryReferenceTests(unittest.TestCase):
@@ -31,6 +31,39 @@ class QueryReferenceTests(unittest.TestCase):
     def test_reference_keeps_suffix_and_norm(self):
         self.assertEqual(article_reference("Art. 5-A do ADCT"), ("5-A", "adct"))
         self.assertEqual(article_reference("Art. 5º da CF/1988"), ("5", "cf"))
+
+    def test_law_is_recognised_by_any_alias_near_the_article(self):
+        for question, expected in (
+            ("O que diz o art. 57 do CDC?", ("57", "cdc")),
+            ("art. 49 do Código de Defesa do Consumidor", ("49", "cdc")),
+            ("art. 57, § 1º, da Lei nº 8.078/90", ("57", "cdc")),
+            ("Pela Lei 8.078, o art. 6 garante o quê?", ("6", "cdc")),
+            ("Na Constituição, art. 5 do ADCT", ("5", "adct")),
+            ("art. 5º, XI, da Constituição Federal", ("5", "cf")),
+            ("No CDC, art. 57 prevalece sobre a CF?", ("57", "cdc")),
+            ("art. 1.638 do Código Civil", ("1638", "cc")),
+            ("art. 1638 do CC/2002", ("1638", "cc")),
+            ("art. 359-M-A do CP", ("359-M-A", "cp")),
+            ("art. 300 do Código de Processo Civil", ("300", "cpc")),
+            ("art. 477, § 8º, da CLT", ("477", "clt")),
+            ("art. 121 do Decreto-Lei nº 2.848/1940", ("121", "cp")),
+            ("art. 57 do contrato", ("57", None))):
+            self.assertEqual(article_reference(question), expected, question)
+
+    def test_named_law_without_an_article(self):
+        for question, expected in (
+            ("Como a Constituição protege a família?", {"cf", "adct"}),
+            ("O que a Constituição da República diz sobre greve?", {"cf", "adct"}),
+            ("O Código Civil e o CDC tratam de vício do produto?", {"cc", "cdc"}),
+            ("Quando ocorre a constituição em mora do devedor?", set()),
+            ("Requisitos da constituição de usufruto no Código Civil", {"cc"}),
+            ("Qual a pena para feminicídio?", set())):
+            self.assertEqual(named_laws(question), expected, question)
+
+    def test_law_number_is_not_a_missing_topic(self):
+        cdc = self.source("cdc", "49", "CDC, Art. 49 — O consumidor pode desistir do contrato.")
+        self.assertEqual(coverage("O art. 49 da Lei 8.078/1990 permite desistir do contrato?", [cdc]),
+                         coverage("O art. 49 do CDC permite desistir do contrato?", [cdc]))
 
     def test_non_reference_question_still_requires_textual_overlap(self):
         cf = self.source("cf", "5", "Todos são iguais perante a lei.")

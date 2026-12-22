@@ -68,7 +68,7 @@ export function CaseSidebar({ cases, caseId, open, onClose, onNewCase, onSelect,
         {cases.length === 0 && <p className="px-[9px] text-12 leading-normal text-on-dark-muted">Nenhum caso ainda. Crie o primeiro para começar.</p>}
       </nav>
       <div className="flex-1" />
-      <button className={`${sideLink} mt-2.5`} onClick={onCorpus}><span className="inline-grid w-[22px] place-items-center font-serif text-16" aria-hidden="true">§</span> Constituição e ADCT</button>
+      <button className={`${sideLink} mt-2.5`} onClick={onCorpus}><span className="inline-grid w-[22px] place-items-center font-serif text-16" aria-hidden="true">§</span> Legislação</button>
       <button className={`${sideLink} mb-5`} onClick={onLogout}>Sair da conta</button>
     </aside>
     {open && <button className="fixed inset-0 z-24 hidden bg-scrim max-mobile:block" aria-label="Fechar menu" onClick={onClose} />}

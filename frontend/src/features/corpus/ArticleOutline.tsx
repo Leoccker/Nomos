@@ -1,5 +1,6 @@
+import { useEffect, useRef } from 'react'
 import { Skeleton } from '../../components/Skeleton'
-import { normLabel, sectionName } from '../../lib/labels'
+import { sectionName } from '../../lib/labels'
 import type { Article, Norm } from '../../lib/types'
 
 type Props = {
@@ -42,9 +43,17 @@ function ArticleLink({ article, selected, withExcerpt, onOpen }: { article: Arti
 
 export function ArticleOutline({ norm, articles, results, selectedRef, search, loading, searching, open, onClose, onClearSearch, onOpen }: Props) {
   const visible = results ?? articles
+  const panel = useRef<HTMLElement>(null)
+  // Leis com milhares de artigos: leva o índice até o artigo aberto por link, busca ou "seguinte".
+  useEffect(() => {
+    const box = panel.current?.getBoundingClientRect()
+    const link = panel.current?.querySelector('[aria-current="page"]')?.getBoundingClientRect()
+    if (box && link && (link.top < box.top || link.bottom > box.bottom)) panel.current!.scrollTop += link.top - box.top - box.height / 3
+  }, [selectedRef, visible])
   const message = 'my-3.5 p-2 text-14 leading-normal text-muted'
   return <>
     <aside
+      ref={panel}
       className={`min-h-0 overflow-y-auto border-r border-border bg-surface px-3 py-[18px]
         max-tablet:drawer max-tablet:absolute max-tablet:inset-y-0 max-tablet:left-0 max-tablet:z-25 max-tablet:w-[min(84vw,320px)] max-tablet:shadow-[8px_0_20px_rgba(0,0,0,.08)]
         ${open ? 'max-tablet:delay-0' : 'max-tablet:invisible max-tablet:-translate-x-[102%]'}`}
@@ -53,8 +62,8 @@ export function ArticleOutline({ norm, articles, results, selectedRef, search, l
       <button className="absolute top-2 right-2 hidden size-10 text-20 text-muted max-tablet:block" onClick={onClose} aria-label="Fechar índice">×</button>
       <div className="px-1">
         <span className="text-12 font-bold tracking-[.09em] text-navy-2">CORPUS PÚBLICO</span>
-        <h2 className="mt-1.5 mb-0.5 text-14">{normLabel[norm]}</h2>
-        <p className="mb-[17px] text-12 leading-[1.45] text-muted">{norm === 'cf' ? 'CF/1988' : 'Ato das Disposições Constitucionais Transitórias'}</p>
+        <h2 className="mt-1.5 mb-0.5 text-14">{norm.title}</h2>
+        <p className="mb-[17px] text-12 leading-[1.45] text-muted">{norm.name}</p>
       </div>
       {search && <button className="mb-[13px] p-1 text-left text-12 font-semibold text-navy-2 max-tablet:min-h-11" onClick={onClearSearch}>← Voltar a todos os artigos</button>}
       {loading && !results ? <Skeleton variant="list" label="Carregando lista de artigos" />

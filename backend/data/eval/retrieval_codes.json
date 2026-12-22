@@ -1,0 +1,386 @@
+{
+  "development": [
+    {
+      "question": "Em quantos dias posso desistir de uma compra feita pela internet?",
+      "norm": "cdc",
+      "article_ref": "49",
+      "evidence_anchor": "prazo de 7 dias"
+    },
+    {
+      "question": "Qual o prazo para reclamar de defeito aparente em um eletrodoméstico?",
+      "norm": "cdc",
+      "article_ref": "26",
+      "evidence_anchor": "noventa dias"
+    },
+    {
+      "question": "Paguei uma cobrança indevida; tenho direito a receber em dobro?",
+      "norm": "cdc",
+      "article_ref": "42",
+      "evidence_anchor": "valor igual ao dobro"
+    },
+    {
+      "question": "Propaganda que engana o cliente é permitida?",
+      "norm": "cdc",
+      "article_ref": "37",
+      "evidence_anchor": "publicidade enganosa"
+    },
+    {
+      "question": "Quando o juiz pode inverter o ônus da prova a favor do consumidor?",
+      "norm": "cdc",
+      "article_ref": "6",
+      "evidence_anchor": "inversão do ônus da prova"
+    },
+    {
+      "question": "Por quanto tempo meu nome pode ficar no cadastro de inadimplentes?",
+      "norm": "cdc",
+      "article_ref": "43",
+      "evidence_anchor": "cinco anos"
+    },
+    {
+      "question": "A loja pode obrigar a levar um segundo produto para vender o primeiro?",
+      "norm": "cdc",
+      "article_ref": "39",
+      "evidence_anchor": "condicionar o fornecimento"
+    },
+    {
+      "question": "Em quanto tempo prescreve o pedido de reparação por acidente causado por produto?",
+      "norm": "cdc",
+      "article_ref": "27",
+      "evidence_anchor": "Prescreve em cinco anos"
+    },
+    {
+      "question": "O que é superendividamento?",
+      "norm": "cdc",
+      "article_ref": "54-A",
+      "evidence_anchor": "superendividamento"
+    },
+    {
+      "question": "A multa por atraso no pagamento de um financiamento tem limite?",
+      "norm": "cdc",
+      "article_ref": "52",
+      "evidence_anchor": "dois por cento"
+    },
+    {
+      "question": "Qual a pena para feminicídio?",
+      "norm": "cp",
+      "article_ref": "121-A",
+      "evidence_anchor": "Feminicídio"
+    },
+    {
+      "question": "Subtrair coisa alheia móvel é qual crime?",
+      "norm": "cp",
+      "article_ref": "155",
+      "evidence_anchor": "coisa alheia móvel"
+    },
+    {
+      "question": "Funcionário público que se apropria de dinheiro do cargo comete qual crime?",
+      "norm": "cp",
+      "article_ref": "312",
+      "evidence_anchor": "Peculato"
+    },
+    {
+      "question": "Quando se configura a legítima defesa?",
+      "norm": "cp",
+      "article_ref": "25",
+      "evidence_anchor": "usando moderadamente dos meios necessários"
+    },
+    {
+      "question": "Obter vantagem ilícita enganando alguém é crime?",
+      "norm": "cp",
+      "article_ref": "171",
+      "evidence_anchor": "vantagem ilícita"
+    },
+    {
+      "question": "Imputar falsamente a alguém um crime tem qual pena?",
+      "norm": "cp",
+      "article_ref": "138",
+      "evidence_anchor": "Caluniar alguém"
+    },
+    {
+      "question": "Menor de dezoito anos responde pelo Código Penal?",
+      "norm": "cp",
+      "article_ref": "27",
+      "evidence_anchor": "penalmente inimputáveis"
+    },
+    {
+      "question": "Perseguir alguém repetidamente é crime?",
+      "norm": "cp",
+      "article_ref": "147-A",
+      "evidence_anchor": "Perseguir alguém"
+    },
+    {
+      "question": "Qual a pena de roubo com violência?",
+      "norm": "cp",
+      "article_ref": "157",
+      "evidence_anchor": "mediante grave ameaça ou violência"
+    },
+    {
+      "question": "Funcionário que pede propina comete qual crime?",
+      "norm": "cp",
+      "article_ref": "317",
+      "evidence_anchor": "vantagem indevida"
+    },
+    {
+      "question": "Quais os requisitos da tutela de urgência?",
+      "norm": "cpc",
+      "article_ref": "300",
+      "evidence_anchor": "probabilidade do direito"
+    },
+    {
+      "question": "Qual o prazo para o réu contestar?",
+      "norm": "cpc",
+      "article_ref": "335",
+      "evidence_anchor": "contestação"
+    },
+    {
+      "question": "Quem tem direito à gratuidade da justiça?",
+      "norm": "cpc",
+      "article_ref": "98",
+      "evidence_anchor": "insuficiência de recursos"
+    },
+    {
+      "question": "Como o juiz fixa os honorários de sucumbência?",
+      "norm": "cpc",
+      "article_ref": "85",
+      "evidence_anchor": "mínimo de dez e o máximo de vinte por cento"
+    },
+    {
+      "question": "Contra quais decisões cabe agravo de instrumento?",
+      "norm": "cpc",
+      "article_ref": "1015",
+      "evidence_anchor": "agravo de instrumento"
+    },
+    {
+      "question": "Quando cabem embargos de declaração?",
+      "norm": "cpc",
+      "article_ref": "1022",
+      "evidence_anchor": "embargos de declaração"
+    },
+    {
+      "question": "Qual o prazo para propor ação rescisória?",
+      "norm": "cpc",
+      "article_ref": "975",
+      "evidence_anchor": "2 (dois) anos"
+    },
+    {
+      "question": "Em que momento o réu pode apresentar reconvenção?",
+      "norm": "cpc",
+      "article_ref": "343",
+      "evidence_anchor": "reconvenção"
+    },
+    {
+      "question": "Quais bens são impenhoráveis?",
+      "norm": "cpc",
+      "article_ref": "833",
+      "evidence_anchor": "impenhoráveis"
+    },
+    {
+      "question": "A quem cabe o ônus da prova?",
+      "norm": "cpc",
+      "article_ref": "373",
+      "evidence_anchor": "ônus da prova"
+    },
+    {
+      "question": "Quem causa dano por ato ilícito tem de indenizar?",
+      "norm": "cc",
+      "article_ref": "927",
+      "evidence_anchor": "fica obrigado a repará-lo"
+    },
+    {
+      "question": "Quantos anos de posse são necessários para a usucapião extraordinária?",
+      "norm": "cc",
+      "article_ref": "1238",
+      "evidence_anchor": "quinze anos"
+    },
+    {
+      "question": "Qual o prazo geral de prescrição?",
+      "norm": "cc",
+      "article_ref": "205",
+      "evidence_anchor": "dez anos"
+    },
+    {
+      "question": "Qual regime de bens vale quando o casal não escolhe nenhum?",
+      "norm": "cc",
+      "article_ref": "1640",
+      "evidence_anchor": "comunhão parcial"
+    },
+    {
+      "question": "Quem são os herdeiros necessários?",
+      "norm": "cc",
+      "article_ref": "1845",
+      "evidence_anchor": "herdeiros necessários"
+    },
+    {
+      "question": "O que é vício redibitório?",
+      "norm": "cc",
+      "article_ref": "441",
+      "evidence_anchor": "vícios ou defeitos ocultos"
+    },
+    {
+      "question": "As partes devem agir com boa-fé no contrato?",
+      "norm": "cc",
+      "article_ref": "422",
+      "evidence_anchor": "boa-fé"
+    },
+    {
+      "question": "Em que casos o pai ou a mãe perde o poder familiar?",
+      "norm": "cc",
+      "article_ref": "1638",
+      "evidence_anchor": "poder familiar"
+    },
+    {
+      "question": "Parentes podem pedir pensão alimentícia uns aos outros?",
+      "norm": "cc",
+      "article_ref": "1694",
+      "evidence_anchor": "alimentos"
+    },
+    {
+      "question": "Quais são os deveres do condômino?",
+      "norm": "cc",
+      "article_ref": "1336",
+      "evidence_anchor": "deveres do condômino"
+    },
+    {
+      "question": "Quantas horas extras por dia o empregado pode fazer?",
+      "norm": "clt",
+      "article_ref": "59",
+      "evidence_anchor": "horas extras"
+    },
+    {
+      "question": "Quais motivos permitem demissão por justa causa?",
+      "norm": "clt",
+      "article_ref": "482",
+      "evidence_anchor": "justa causa"
+    },
+    {
+      "question": "Qual o adicional do trabalho noturno?",
+      "norm": "clt",
+      "article_ref": "73",
+      "evidence_anchor": "20 % (vinte por cento)"
+    },
+    {
+      "question": "Qual o intervalo mínimo para refeição na jornada de oito horas?",
+      "norm": "clt",
+      "article_ref": "71",
+      "evidence_anchor": "repouso ou alimentação"
+    },
+    {
+      "question": "Qual o percentual do adicional de insalubridade?",
+      "norm": "clt",
+      "article_ref": "192",
+      "evidence_anchor": "insalubres"
+    },
+    {
+      "question": "Em quanto tempo a empresa deve pagar as verbas da rescisão?",
+      "norm": "clt",
+      "article_ref": "477",
+      "evidence_anchor": "dez dias"
+    },
+    {
+      "question": "O que é teletrabalho?",
+      "norm": "clt",
+      "article_ref": "75-B",
+      "evidence_anchor": "teletrabalho"
+    },
+    {
+      "question": "Quando o empregado pode rescindir o contrato por culpa do patrão?",
+      "norm": "clt",
+      "article_ref": "483",
+      "evidence_anchor": "rescindido o contrato"
+    },
+    {
+      "question": "Funções idênticas dão direito ao mesmo salário?",
+      "norm": "clt",
+      "article_ref": "461",
+      "evidence_anchor": "Sendo idêntica a função"
+    },
+    {
+      "question": "Em quanto tempo prescreve o direito de cobrar verbas trabalhistas?",
+      "norm": "clt",
+      "article_ref": "11",
+      "evidence_anchor": "prescreve em cinco anos"
+    }
+  ],
+  "calibration": [
+    {
+      "question": "Em quantos dias posso desistir de uma compra feita pela internet?",
+      "supported": true
+    },
+    {
+      "question": "Por quanto tempo meu nome pode ficar no cadastro de inadimplentes?",
+      "supported": true
+    },
+    {
+      "question": "Qual a pena para feminicídio?",
+      "supported": true
+    },
+    {
+      "question": "Imputar falsamente a alguém um crime tem qual pena?",
+      "supported": true
+    },
+    {
+      "question": "Quais os requisitos da tutela de urgência?",
+      "supported": true
+    },
+    {
+      "question": "Quando cabem embargos de declaração?",
+      "supported": true
+    },
+    {
+      "question": "Quem causa dano por ato ilícito tem de indenizar?",
+      "supported": true
+    },
+    {
+      "question": "O que é vício redibitório?",
+      "supported": true
+    },
+    {
+      "question": "Quantas horas extras por dia o empregado pode fazer?",
+      "supported": true
+    },
+    {
+      "question": "Em quanto tempo a empresa deve pagar as verbas da rescisão?",
+      "supported": true
+    },
+    {
+      "question": "Quais os requisitos para decretar a prisão preventiva no processo penal?",
+      "supported": false
+    },
+    {
+      "question": "Qual o fato gerador do IPTU?",
+      "supported": false
+    },
+    {
+      "question": "Quais medidas socioeducativas podem ser aplicadas ao adolescente?",
+      "supported": false
+    },
+    {
+      "question": "Qual a carência da aposentadoria por idade no INSS?",
+      "supported": false
+    },
+    {
+      "question": "Até que valor a licitação pode ser dispensada?",
+      "supported": false
+    },
+    {
+      "question": "Qual a pena do tráfico de drogas?",
+      "supported": false
+    },
+    {
+      "question": "Quantos pontos na carteira suspendem a habilitação?",
+      "supported": false
+    },
+    {
+      "question": "Por quanto tempo vale o registro de uma marca?",
+      "supported": false
+    },
+    {
+      "question": "Como pedir recuperação judicial de uma empresa?",
+      "supported": false
+    },
+    {
+      "question": "Qual o prazo do inquilino para desocupar o imóvel no despejo?",
+      "supported": false
+    }
+  ]
+}

@@ -6,7 +6,7 @@ import { useEscape, useTitle } from '../../hooks/a11y'
 import { json, mediaType, request, streamQuestion } from '../../lib/api'
 import { goLaws, goProfile } from '../../hooks/useHash'
 import { lawKey } from '../../lib/citations'
-import { answerLabel, normLabel, statusLabel } from '../../lib/labels'
+import { answerLabel, statusLabel } from '../../lib/labels'
 import type { AuditEvent, Case, CaseDocument, CaseSection, ChatMode, Citation, CaseLaw, DocumentDetail, Reader, Vote } from '../../lib/types'
 import type { Question } from './AskForm'
 import { AuditDialog } from './AuditDialog'
@@ -158,7 +158,7 @@ export function WorkspacePage({ token, caseId: requestedId, section, onSelectCas
       const updated = await request<CaseLaw>(token, `/api/v1/cases/${targetCase}/laws/${law.source_version_id}`, { method: 'PATCH', ...json({ note }) })
       if (isActive(targetCase)) {
         setLaws(current => current.map(item => item.source_version_id === updated.source_version_id ? updated : item))
-        setAnnounce(`Nota de ${normLabel[law.norm]} · Art. ${law.article_ref} salva`)
+        setAnnounce(`Nota de ${law.norm_label} · Art. ${law.article_ref} salva`)
       }
       return true
     } catch (cause) { setError((cause as Error).message); return false }
@@ -172,7 +172,7 @@ export function WorkspacePage({ token, caseId: requestedId, section, onSelectCas
       await request(token, `/api/v1/cases/${targetCase}/laws/${law.source_version_id}`, { method: 'DELETE' })
       if (isActive(targetCase)) {
         setLaws(current => current.filter(item => item.source_version_id !== law.source_version_id))
-        setAnnounce(`${normLabel[law.norm]} · Art. ${law.article_ref} removido das leis aplicáveis`)
+        setAnnounce(`${law.norm_label} · Art. ${law.article_ref} removido das leis aplicáveis`)
       }
     } catch (cause) { setError((cause as Error).message) }
   }
@@ -187,7 +187,7 @@ export function WorkspacePage({ token, caseId: requestedId, section, onSelectCas
     const targetCase = caseId
     remember()
     run('reader', async () => {
-      const value = await legislationReader(law.source_version_id, `${normLabel[law.norm]} · Art. ${law.article_ref}`, '')
+      const value = await legislationReader(law.source_version_id, `${law.norm_label} · Art. ${law.article_ref}`, '')
       if (isActive(targetCase)) showReader(value)
     })
   }
@@ -196,7 +196,7 @@ export function WorkspacePage({ token, caseId: requestedId, section, onSelectCas
     const targetCase = caseId
     remember()
     run('reader', async () => {
-      const value = await legislationReader(law.current_version_id!, `${normLabel[law.norm]} · Art. ${law.article_ref} · texto atual`, '')
+      const value = await legislationReader(law.current_version_id!, `${law.norm_label} · Art. ${law.article_ref} · texto atual`, '')
       if (isActive(targetCase)) showReader(value)
     })
   }
@@ -272,12 +272,12 @@ export function WorkspacePage({ token, caseId: requestedId, section, onSelectCas
             {section === 'perfil'
               ? <ProfilePanel key={selected.id} token={token} caseId={selected.id} canEdit={selected.is_owner} onError={setError} />
               : section === 'leis'
-              ? <LawsPanel laws={laws} onOpen={openLaw} onRemove={removeLaw} onOpenCurrent={openCurrentLaw} onSaveNote={saveNote} onAdd={article => saveLaw(article.source_version_id, `${normLabel[article.norm]} · Art. ${article.article_ref}`)} />
+              ? <LawsPanel laws={laws} onOpen={openLaw} onRemove={removeLaw} onOpenCurrent={openCurrentLaw} onSaveNote={saveNote} onAdd={article => saveLaw(article.source_version_id, `${article.norm_label} · Art. ${article.article_ref}`)} />
               : <DocumentsPanel documents={documents} uploading={busy === 'upload'} onUpload={upload} onOpen={openDocument} />}
             {reader && <SourceReader reader={reader} onClose={dismissReader} />}
             <div className="mt-[18px] flex gap-2 rounded-md bg-amber-bg p-[11px] text-amber">
               <span className="text-16" aria-hidden="true">ℹ</span>
-              <p className="text-12 leading-[1.55]">O texto consolidado da Constituição e do ADCT não confirma vigência em uma data específica. Confira a versão e a origem ao usar uma citação.</p>
+              <p className="text-12 leading-[1.55]">O texto consolidado da legislação não confirma vigência em uma data específica. Confira a versão e a origem ao usar uma citação.</p>
             </div>
           </>}
       </div>

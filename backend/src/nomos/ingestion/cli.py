@@ -1,40 +1,13 @@
-"""Validate and publish the pinned CDC snapshot without fetching during import."""
+"""Validate and publish every pinned law without fetching during import."""
 
-import argparse
-from hashlib import sha256
 import json
 import os
 from pathlib import Path
 
 from sqlalchemy import create_engine, text
 
-from nomos.ingestion.cdc import NORM_URN, Article, parse_cdc
-
-
-def validate(raw: bytes, manifest: dict) -> list[Article]:
-    digest = sha256(raw).hexdigest()
-    if digest != manifest["source_sha256"]:
-        raise ValueError(f"Snapshot SHA-256 differs from manifest: {digest}")
-    decoded = raw.decode(manifest["encoding"])
-    for marker in manifest["required_text"]:
-        if marker not in decoded:
-            raise ValueError(f"Snapshot lacks required marker: {marker}")
-    if manifest["norm_urn"] != NORM_URN:
-        raise ValueError("Manifest norm URN differs from the parser")
-
-    articles = parse_cdc(raw)
-    actual = [article.ref for article in articles]
-    first, last = manifest["base_article_range"]
-    expected = {str(number) for number in range(first, last + 1)}
-    expected.update(manifest["suffixed_articles"])
-    if len(actual) != len(set(actual)):
-        raise ValueError("Parser produced duplicate article identifiers")
-    if set(actual) != expected or len(actual) != manifest["expected_article_count"]:
-        raise ValueError(
-            f"Article manifest differs: missing={sorted(expected - set(actual))}, "
-            f"unexpected={sorted(set(actual) - expected)}"
-        )
-    return articles
+from nomos.ingestion.norms import manifest_paths
+from nomos.ingestion.parser import Article, validate
 
 
 def publish_in_connection(connection, articles: list[Article], manifest: dict) -> str:
@@ -80,7 +53,7 @@ def publish_in_connection(connection, articles: list[Article], manifest: dict) -
             {"provision_id": provision_id, "snapshot_id": snapshot_id,
              "heading_path": article.heading_path, "text": article.text,
              "content_sha256": article.content_sha256,
-             "source_status": getattr(article, "source_status", "texto_consolidado")},
+             "source_status": article.source_status},
         )
         stored = connection.execute(
             text("""
@@ -91,7 +64,7 @@ def publish_in_connection(connection, articles: list[Article], manifest: dict) -
             {"provision_id": provision_id, "snapshot_id": snapshot_id},
         ).one()
         if (stored.content_sha256 != article.content_sha256 or stored.heading_path != article.heading_path
-            or stored.source_status != getattr(article, "source_status", "texto_consolidado")):
+            or stored.source_status != article.source_status):
             raise ValueError("Existing snapshot differs; increment parser_version before reimport")
 
     connection.execute(
@@ -105,27 +78,20 @@ def publish_in_connection(connection, articles: list[Article], manifest: dict) -
     return str(snapshot_id)
 
 
-def publish(articles: list[Article], manifest: dict) -> str:
-    engine = create_engine(os.environ["DATABASE_URL"])
-    try:
-        with engine.begin() as connection:
-            return publish_in_connection(connection, articles, manifest)
-    finally:
-        engine.dispose()
+def publish_page(connection, path: Path) -> str:
+    """Publish every norm of a manifest's page."""
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    parsed = validate((path.parents[1] / "raw" / manifest["source_file"]).read_bytes(), manifest)
+    for key, articles in parsed.items():
+        publish_in_connection(connection, articles, {**manifest, **manifest["norms"][key]})
+    counts = ", ".join(f"{key.upper()} ({len(articles)} articles)" for key, articles in parsed.items())
+    return f"Published {counts}; SHA-256 {manifest['source_sha256']}"
 
 
 def main() -> None:
-    arguments = argparse.ArgumentParser(description=__doc__)
-    arguments.add_argument("--manifest", type=Path, required=True)
-    arguments.add_argument("--source", type=Path, required=True)
-    args = arguments.parse_args()
-
-    manifest = json.loads(args.manifest.read_text(encoding="utf-8"))
-    if args.source.name != manifest["source_file"]:
-        raise ValueError("Snapshot filename differs from manifest")
-    articles = validate(args.source.read_bytes(), manifest)
-    snapshot_id = publish(articles, manifest)
-    print(f"Published CDC snapshot {snapshot_id}: {len(articles)} articles, SHA-256 {manifest['source_sha256']}")
+    with create_engine(os.environ["DATABASE_URL"]).begin() as connection:
+        for path in manifest_paths():
+            print(publish_page(connection, path))
 
 
 if __name__ == "__main__":

@@ -1,5 +1,7 @@
-"""Read-only article navigation and lexical search for CF/1988 and ADCT."""
+"""Read-only article navigation and lexical search for the laws of the public corpus."""
 
+from dataclasses import asdict
+from datetime import date
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Query
@@ -7,16 +9,23 @@ from pydantic import BaseModel
 from sqlalchemy import text
 
 from nomos.db import get_engine
-from nomos.ingestion.constitution import ADCT_URN, CF_URN
+from nomos.ingestion.norms import norm_of, norms, transition_rule, urns
 
 router = APIRouter(prefix="/api/v1/corpus", tags=["corpus"])
-NormKey = Literal["cf", "adct"]
-SearchNormKey = Literal["cf", "adct", "all"]
-URNS = {"cf": CF_URN, "adct": ADCT_URN}
+
+
+class NormSummary(BaseModel):
+    key: str
+    label: str
+    title: str
+    name: str
+    aliases: list[str]
+    unchecked_since: date | None
 
 
 class ArticleSummary(BaseModel):
-    norm: NormKey
+    norm: str
+    norm_label: str
     urn: str
     article_ref: str
     heading_path: str
@@ -26,22 +35,51 @@ class ArticleSummary(BaseModel):
     excerpt: str
 
 
+class Transition(BaseModel):
+    norm: str
+    norm_label: str
+    article_ref: str
+
+
 class ArticleDetail(ArticleSummary):
     text: str
     source_url: str
     source_sha256: str
+    transition: Transition | None = None
+
+
+def _urn(key: str) -> str:
+    if key not in norms():
+        raise HTTPException(status_code=404, detail="Unknown norm")
+    return norms()[key].urn
+
+
+def _article(row) -> dict:
+    norm = norm_of(row["norm_urn"])
+    rule = transition_rule(norm.key, row["article_ref"])
+    return {**row, "norm": norm.key, "norm_label": norm.label, "transition": rule and {
+        "norm": rule[0].key, "norm_label": rule[0].label, "article_ref": rule[1]}}
+
+
+@router.get("/norms", response_model=list[NormSummary])
+def list_norms() -> list[dict]:
+    with get_engine().connect() as connection:
+        published = dict(connection.execute(text(
+            "SELECT n.urn,n.unchecked_since FROM norm n JOIN norm_snapshot ns ON ns.norm_id=n.id AND ns.active"
+        )).tuples().all())
+    return [{**asdict(norm), "unchecked_since": published[norm.urn]} for norm in norms().values() if norm.urn in published]
 
 
 @router.get("/articles", response_model=list[ArticleSummary])
 def list_articles(
-    norm: NormKey = "cf",
-    limit: int = Query(default=50, ge=1, le=200),
+    norm: str = "cf",
+    limit: int = Query(default=50, ge=1, le=1000),
     offset: int = Query(default=0, ge=0),
 ) -> list[dict]:
     with get_engine().connect() as connection:
         rows = connection.execute(
             text("""
-                SELECT :norm AS norm, p.urn, p.article_ref, pv.heading_path,
+                SELECT n.urn AS norm_urn, p.urn, p.article_ref, pv.heading_path,
                        pv.id AS source_version_id, pv.content_sha256, pv.source_status,
                        left(pv.text, 320) AS excerpt
                 FROM provision AS p
@@ -52,17 +90,17 @@ def list_articles(
                 ORDER BY CAST(split_part(p.article_ref, '-', 1) AS integer), p.article_ref
                 LIMIT :limit OFFSET :offset
             """),
-            {"norm": norm, "norm_urn": URNS[norm], "limit": limit, "offset": offset},
+            {"norm_urn": _urn(norm), "limit": limit, "offset": offset},
         ).mappings().all()
-    return [dict(row) for row in rows]
+    return [_article(row) for row in rows]
 
 
 @router.get("/articles/{article_ref}", response_model=ArticleDetail)
-def get_article(article_ref: str, norm: NormKey = "cf") -> dict:
+def get_article(article_ref: str, norm: str = "cf") -> dict:
     with get_engine().connect() as connection:
         row = connection.execute(
             text("""
-                SELECT :norm AS norm, p.urn, p.article_ref, pv.heading_path,
+                SELECT n.urn AS norm_urn, p.urn, p.article_ref, pv.heading_path,
                        pv.id AS source_version_id, pv.content_sha256, pv.source_status,
                        left(pv.text, 320) AS excerpt, pv.text,
                        ns.source_url, ns.source_sha256
@@ -72,32 +110,30 @@ def get_article(article_ref: str, norm: NormKey = "cf") -> dict:
                 JOIN norm AS n ON n.id = p.norm_id
                 WHERE n.urn = :norm_urn AND p.article_ref = :article_ref
             """),
-            {"norm": norm, "norm_urn": URNS[norm], "article_ref": article_ref.upper()},
+            {"norm_urn": _urn(norm), "article_ref": article_ref.upper()},
         ).mappings().one_or_none()
     if row is None:
         raise HTTPException(status_code=404, detail="Article not found")
-    return dict(row)
+    return _article(row)
 
 
 @router.get("/search", response_model=list[ArticleSummary])
 def search_articles(
     q: str = Query(min_length=2, max_length=200),
-    norm: SearchNormKey = "all",
+    norm: str = "all",
     limit: int = Query(default=10, ge=1, le=50),
 ) -> list[dict]:
     with get_engine().connect() as connection:
         rows = connection.execute(
             text("""
-                SELECT CASE n.urn WHEN :cf_urn THEN 'cf' ELSE 'adct' END AS norm,
-                       p.urn, p.article_ref, pv.heading_path,
+                SELECT n.urn AS norm_urn, p.urn, p.article_ref, pv.heading_path,
                        pv.id AS source_version_id, pv.content_sha256, pv.source_status,
                        left(pv.text, 320) AS excerpt
                 FROM provision AS p
                 JOIN norm_snapshot AS ns ON ns.norm_id = p.norm_id AND ns.active
                 JOIN provision_version AS pv ON pv.provision_id = p.id AND pv.snapshot_id = ns.id
                 JOIN norm AS n ON n.id = p.norm_id
-                WHERE n.urn IN (:cf_urn, :adct_urn)
-                  AND (CAST(:selected_urn AS text) IS NULL OR n.urn = :selected_urn)
+                WHERE n.urn = ANY(:urns)
                   AND pv.source_status = 'texto_consolidado'
                   AND to_tsvector('portuguese', pv.text) @@ websearch_to_tsquery('portuguese', :query)
                 ORDER BY ts_rank_cd(
@@ -106,10 +142,9 @@ def search_articles(
                 ) DESC, p.article_ref
                 LIMIT :limit
             """),
-            {"cf_urn": CF_URN, "adct_urn": ADCT_URN,
-             "selected_urn": URNS.get(norm), "query": q, "limit": limit},
+            {"urns": urns() if norm == "all" else [_urn(norm)], "query": q, "limit": limit},
         ).mappings().all()
-    return [dict(row) for row in rows]
+    return [_article(row) for row in rows]
 
 
 @router.get("/versions/{version_id}", response_model=ArticleDetail)
@@ -117,14 +152,13 @@ def get_article_version(version_id: int) -> dict:
     """Read the immutable version named by a citation, even after a new import."""
     with get_engine().connect() as connection:
         row = connection.execute(text("""
-            SELECT CASE n.urn WHEN :cf_urn THEN 'cf' ELSE 'adct' END AS norm,
-                p.urn,p.article_ref,pv.heading_path,pv.id AS source_version_id,
+            SELECT n.urn AS norm_urn,p.urn,p.article_ref,pv.heading_path,pv.id AS source_version_id,
                 pv.content_sha256,pv.source_status,LEFT(pv.text,320) AS excerpt,
                 pv.text,ns.source_url,ns.source_sha256
             FROM provision_version pv JOIN provision p ON p.id=pv.provision_id
             JOIN norm n ON n.id=p.norm_id JOIN norm_snapshot ns ON ns.id=pv.snapshot_id
-            WHERE pv.id=:id AND n.urn IN (:cf_urn,:adct_urn)
-        """), {"id": version_id, "cf_urn": CF_URN, "adct_urn": ADCT_URN}).mappings().one_or_none()
+            WHERE pv.id=:id AND n.urn=ANY(:urns)
+        """), {"id": version_id, "urns": urns()}).mappings().one_or_none()
     if row is None:
         raise HTTPException(404, "Article version not found")
-    return dict(row)
+    return _article(row)

@@ -1,5 +1,7 @@
 # Fusão e portão de suficiência — implementação e medição
 
+> **Atualização de 21/12/2026:** com o `gemini-embedding-2`, as leis passam pelo portão por similaridade, não mais por cobertura. Ver o [plano do corpus](superpowers/plans/2026-12-21-corpus-outras-legislacoes.md). O texto abaixo registra o experimento anterior.
+
 ## Estado em 02/10/2026
 
 Implementados RRF ponderado, controle da FTS conjuntiva, diversidade por artigo e portão lexical/semântico compartilhado pelo chat e pela verificação rápida. **A ativação da fusão experimental e do resgate semântico continua pendente de uma avaliação representativa.** Não foi adicionado reranker.

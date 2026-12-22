@@ -1,5 +1,4 @@
 import type { FormEvent } from 'react'
-import { normLabel, normShort } from '../../lib/labels'
 import type { Article, Norm } from '../../lib/types'
 
 type Props = {
@@ -15,7 +14,7 @@ type Props = {
 
 export function LawSearch({ norm, query, validation, results, searching, onQuery, onSubmit, onShowResults }: Props) {
   return <form onSubmit={onSubmit} role="search">
-    <label className="mb-[7px] block text-12 font-semibold" htmlFor="law-query">Buscar no texto integral de {normShort[norm]}</label>
+    <label className="mb-[7px] block text-12 font-semibold" htmlFor="law-query">Buscar no texto integral de {norm.label}</label>
     <div className="flex min-h-[42px] max-w-[520px] items-center overflow-hidden rounded-md border border-border-strong bg-surface focus-within:outline-3 focus-within:outline-offset-2 focus-within:outline-navy-2 max-tablet:min-h-11">
       <span className="pr-2.5 pl-[13px] text-20 leading-none text-muted" aria-hidden="true">⌕</span>
       <input
@@ -36,6 +35,6 @@ export function LawSearch({ norm, query, validation, results, searching, onQuery
         <button type="button" className="hidden p-1 font-bold text-navy-2 underline max-tablet:inline" onClick={onShowResults}>Ver lista</button>
       </> : ''}
     </p>
-    <p className="mt-[7px] mb-6 text-12 leading-normal text-muted">Busca textual em {normLabel[norm]}. Artigos revogados não aparecem nos resultados.</p>
+    <p className="mt-[7px] mb-6 text-12 leading-normal text-muted">Busca textual em {norm.title}. Artigos revogados não aparecem nos resultados.</p>
   </form>
 }

@@ -2,20 +2,20 @@
 from dataclasses import dataclass, field
 from sqlalchemy import text
 from sqlalchemy.engine import Connection
-from nomos.ingestion.constitution import CF_URN, ADCT_URN
+from nomos.ingestion.norms import article_label, norm_of, norms, transition_rule, urns
 from nomos.retrieval.glossary import load_glossary, match_terms
 from nomos.retrieval.models import Candidate
-from nomos.retrieval.query import _terms, article_reference
+from nomos.retrieval.query import QUOTED_RE, _terms, article_reference, named_laws
 from nomos.retrieval.ranking import RetrievalConfig
 
 def _public_candidate(row) -> Candidate:
     if isinstance(row, Candidate):
         return row
-    norm = "cf" if row.norm_urn == CF_URN else "adct"
+    norm = norm_of(row.norm_urn)
     return Candidate(id=str(row.id), source_type="legislation", source_version_id=str(row.source_version_id),
                      content_sha256=row.content_sha256, text=row.text,
-                     label=f"{'CF/1988' if norm == 'cf' else 'ADCT'}, Art. {row.article_ref}",
-                     urn=row.urn, norm=norm, article_ref=row.article_ref, source_url=row.source_url)
+                     label=article_label(norm, row.article_ref),
+                     urn=row.urn, norm=norm.key, article_ref=row.article_ref, source_url=row.source_url)
 
 
 @dataclass
@@ -31,31 +31,46 @@ class PublicCandidates:
                      for item in values}.values())
 
 
+_FIELDS = """SELECT pc.id,pc.text,pc.content_sha256,pv.id AS source_version_id,
+        p.urn,p.article_ref,n.urn AS norm_urn,ns.source_url"""
+_BASE = """FROM public_chunk pc JOIN retrieval_index ri ON ri.id=pc.index_id AND ri.active
+        JOIN provision_version pv ON pv.id=pc.provision_version_id
+        JOIN provision p ON p.id=pv.provision_id JOIN norm n ON n.id=p.norm_id
+        JOIN norm_snapshot ns ON ns.id=pv.snapshot_id AND ns.active
+        WHERE pv.source_status='texto_consolidado'"""
+
+
+def transition_rules(conn, items: list[Candidate]) -> list[Candidate]:
+    """Rules that say how the cited articles apply today, unless they are already among the items."""
+    present = {(item.norm, item.article_ref) for item in items}
+    rules = {(norm.urn, ref) for item in items if (rule := transition_rule(item.norm, item.article_ref))
+             for norm, ref in [rule] if (norm.key, ref) not in present}
+    return [_public_candidate(row) for urn, ref in sorted(rules) for row in conn.execute(text(
+        f"{_FIELDS} {_BASE} AND n.urn=:urn AND p.article_ref=:ref ORDER BY pc.chunk_no,pc.id"),
+        {"urn": urn, "ref": ref}).mappings()]
+
+
 def collect_public(conn: Connection, question: str, *, index_id: str,
                    vector: list[float], config: RetrievalConfig) -> PublicCandidates:
     index = index_id
     vector = '[' + ','.join(f'{value:.8g}' for value in vector) + ']'
     terms = sorted(_terms(question))
     lexical_query = ' OR '.join(terms) or question
-    conjunctive_query = ' '.join(terms) or question
+    # Someone quoting a passage wants that passage, not every article that uses its words.
+    phrases = QUOTED_RE.findall(question)
+    conjunctive_query = ' '.join(f'"{phrase}"' for phrase in phrases) or ' '.join(terms) or question
     reference = article_reference(question)
-    base = """FROM public_chunk pc JOIN retrieval_index ri ON ri.id=pc.index_id AND ri.active
-        JOIN provision_version pv ON pv.id=pc.provision_version_id
-        JOIN provision p ON p.id=pv.provision_id JOIN norm n ON n.id=p.norm_id
-        JOIN norm_snapshot ns ON ns.id=pv.snapshot_id AND ns.active
-        WHERE ri.id=:index AND pv.source_status='texto_consolidado'
-          AND n.urn IN (:cf,:adct)"""
-    fields = """SELECT pc.id,pc.text,pc.content_sha256,pv.id AS source_version_id,
-        p.urn,p.article_ref,n.urn AS norm_urn,ns.source_url"""
-    params = {"index": index, "cf": CF_URN, "adct": ADCT_URN,
+    base = _BASE + " AND ri.id=:index AND n.urn=ANY(:urns)"
+    fields = _FIELDS
+    # A question that names its law is not answered by the others, which would crowd it out of the short lists.
+    params = {"index": index, "urns": [norms()[key].urn for key in named_laws(question)] or urns(),
               "query": lexical_query, "conjunctive": conjunctive_query, "vector": vector}
     if reference is not None:
         ref, norm = reference
         norm_filter = " AND n.urn=:norm_urn" if norm else ""
         exact = conn.execute(text(fields + " " + base +
             " AND p.article_ref=:ref" + norm_filter + " ORDER BY pc.chunk_no,pc.id LIMIT 8"),
-            {**params, "ref": ref, **({"norm_urn": CF_URN if norm == "cf" else ADCT_URN}
-                                     if norm else {})}).mappings().all()
+            {**params, "urns": urns(), "ref": ref, **({"norm_urn": norms()[norm].urn} if norm else {})}).mappings().all()
         
     else:
         exact = []
@@ -63,8 +78,9 @@ def collect_public(conn: Connection, question: str, *, index_id: str,
         "@@ websearch_to_tsquery('portuguese',:conjunctive) ORDER BY ts_rank_cd("
         "to_tsvector('portuguese',pc.text),websearch_to_tsquery('portuguese',:conjunctive)) DESC,pc.id LIMIT 30"),
         params).mappings().all() if config.conjunctive else []
+    # ts_rank, not ts_rank_cd: with any-term matching, _cd puts an article repeating one word above one that has them all.
     lexical = conn.execute(text(fields + " " + base + " AND to_tsvector('portuguese',pc.text) "
-        "@@ websearch_to_tsquery('portuguese',:query) ORDER BY ts_rank_cd(" 
+        "@@ websearch_to_tsquery('portuguese',:query) ORDER BY ts_rank("
         "to_tsvector('portuguese',pc.text),websearch_to_tsquery('portuguese',:query)) DESC,pc.id LIMIT 30"),
         params).mappings().all()
     dense = conn.execute(text(fields + ",1 - (pc.embedding <=> CAST(:vector AS vector)) AS similarity " + base +
@@ -79,7 +95,7 @@ def collect_public(conn: Connection, question: str, *, index_id: str,
                 glossary.extend(conn.execute(text(fields + " " + base +
                     " AND n.urn=:norm_urn AND p.article_ref=:ref AND strpos(pc.text,:anchor)>0"
                     " ORDER BY pc.chunk_no,pc.id LIMIT 2"),
-                    {**params, "norm_urn": CF_URN if provision.norm == "cf" else ADCT_URN,
+                    {**params, "urns": urns(), "norm_urn": norms()[provision.norm].urn,
                      "ref": provision.article_ref, "anchor": provision.anchor}).mappings().all())
     return PublicCandidates([_public_candidate(row) for row in exact],
                             [_public_candidate(row) for row in precise],

@@ -1,7 +1,7 @@
 # Fluxo do chat do caso (`/api/v1/cases/{id}/chat`)
 
 Este documento descreve o caminho de uma pergunta no copiloto: da tela até o PostgreSQL. Ele inclui a montagem
-do contexto do caso, a chamada ao Gemini, a busca híbrida na CF/ADCT e a validação das citações. O fluxo foi mapeado com o CodeGraph a partir do
+do contexto do caso, a chamada ao Gemini, a busca híbrida na legislação e a validação das citações. O fluxo foi mapeado com o CodeGraph a partir do
 código atual, e cada etapa indica o arquivo e a função onde está implementada.
 
 ## Sumário
@@ -32,7 +32,7 @@ O router `backend/src/nomos/api/chat.py` expõe duas variantes do mesmo fluxo:
 As duas chamam `_ask(case_id, payload, context)`, que segue um de dois caminhos:
 
 1. **Autorização**: sessão válida e papel `editor` ou superior no caso (hoje só o dono, que tem `owner`), com RLS ativo em toda transação.
-2. **Caminho com contexto** (caso não confidencial e `NOMOS_HOSTED_EGRESS_APPROVED=true`): o backend monta o contexto do caso (documentos inteiros, leis salvas, notas e histórico), e o modelo responde ou pede uma busca na CF/ADCT. Cada trecho citado é conferido literalmente na fonte indicada.
+2. **Caminho com contexto** (caso não confidencial e `NOMOS_HOSTED_EGRESS_APPROVED=true`): o backend monta o contexto do caso (documentos inteiros, leis salvas, notas e histórico), e o modelo responde ou pede uma busca na legislação. Cada trecho citado é conferido literalmente na fonte indicada.
 3. **Caminho local** (caso confidencial, egress não aprovado ou falha do gerador): busca híbrida e gate de cobertura; a resposta traz só trechos (`evidence_only`) ou `insufficient_basis`.
 4. **Persistência**: mensagem e citações cifradas com AES-GCM, mais um evento de auditoria.
 
@@ -41,7 +41,7 @@ Payload de entrada (`Ask`):
 | Campo | Validação | Significado |
 |---|---|---|
 | `question` | 3 a 2000 caracteres | Pergunta ou descrição dos fatos. |
-| `scope` | `all` \| `public` \| `case` | Todas as fontes, só CF/ADCT ou só documentos do caso. |
+| `scope` | `all` \| `public` \| `case` | Todas as fontes, só a legislação ou só documentos do caso. |
 | `mode` | `pergunta` \| `situacao` | RF01 (pergunta) ou RF02 (enquadramento de fatos). |
 
 ## 2. Componentes e arquivos
@@ -84,7 +84,7 @@ flowchart TD
     GATE -- "não: insufficient_basis" --> BUILD
     CONF -- não --> CTX["Contexto: documentos, leis, notas, histórico"]
     CTX --> GEN1["Chamada 1 ao Gemini"]
-    GEN1 -- search --> SR["Busca na CF/ADCT, até 3 consultas"]
+    GEN1 -- search --> SR["Busca na legislação, até 3 consultas"]
     SR --> GEN2["Chamada 2 ao Gemini: só answer"]
     GEN1 -- answer --> VAL{"Algum parágrafo passou na validação?"}
     GEN2 --> VAL
@@ -166,7 +166,7 @@ Pontos relevantes:
 ## 5. Detalhe: contexto do caso
 
 No caminho com contexto, `_case_context` monta, na mesma transação RLS que segura o `FOR SHARE` do caso, um
-JSON com **apenas** as fontes abaixo. O resto da CF/ADCT só entra se o modelo pedir uma busca (seção 7).
+JSON com **apenas** as fontes abaixo. O resto da legislação só entra se o modelo pedir uma busca (seção 7).
 
 | Bloco | Origem | Id no contexto | Citável? |
 |---|---|---|---|
@@ -208,7 +208,7 @@ sequenceDiagram
 5. a resposta mostra "Caso grande: foram enviadas X de Y páginas…", e `retrieval.context` registra `trimmed`,
    `pages_sent`, `pages_total` e `estimated_tokens`.
 
-A rodada de busca na CF/ADCT soma até cinco trechos curtos por cima do orçamento. Perguntas que dependem do caso
+A rodada de busca na legislação soma até dez trechos curtos por cima do orçamento. Perguntas que dependem do caso
 inteiro ("resuma o caso") veem só parte dele num caso grande; resumos por documento ficam para quando fizer falta.
 
 **Casos confidenciais** nunca chegam aqui: o contexto não é montado e nada do histórico é lido para envio.
@@ -244,9 +244,9 @@ sequenceDiagram
     HY->>Q: extrai termos e artigo citado
     opt escopo inclui legislação
         HY->>DB: artigo exato, se citado
-        HY->>DB: FTS conjuntiva na CF/ADCT
-        HY->>DB: FTS disjuntiva na CF/ADCT
-        HY->>DB: busca vetorial na CF/ADCT
+        HY->>DB: FTS conjuntiva na legislação
+        HY->>DB: FTS disjuntiva na legislação
+        HY->>DB: busca vetorial na legislação
     end
     opt escopo inclui o caso
         HY->>DB: FTS conjuntiva nos documentos
@@ -260,11 +260,11 @@ sequenceDiagram
 
 | Consulta | Fonte | Critério | Limite |
 |---|---|---|---|
-| Índice público | CF/ADCT | `retrieval_index` ativo com o mesmo `embedding_model`/`embedding_revision` | 1 |
+| Índice público | Legislação | `retrieval_index` ativo com o mesmo `embedding_model`/`embedding_revision` | 1 |
 | Vetores pendentes | Caso | `private_chunk` da versão atual sem `private_vector` para o modelo | 128 por rodada, 16 por chamada a `/embed` |
-| Artigo exato | CF/ADCT | `p.article_ref = ref` (e a norma, se citada), +1,0 no score | 8 |
+| Artigo exato | Legislação | `p.article_ref = ref` (e a norma, se citada), +1,0 no score | 8 |
 | FTS conjuntiva | Ambas | `websearch_to_tsquery('portuguese', termos)`, ordenada por `ts_rank_cd` | 30 |
-| FTS disjuntiva | Ambas | Termos unidos por `OR`, ordenada por `ts_rank_cd` | 30 |
+| FTS disjuntiva | Ambas | Termos unidos por `OR`, ordenada por `ts_rank` na legislação e `ts_rank_cd` nos documentos | 30 |
 | Densa | Ambas | `embedding <=> vetor` (768 dimensões) | 30 |
 | Resultado | Ambas | RRF com `k = 60`, ordenado por `(-score, id)` | `limit` (padrão 8) |
 
@@ -274,10 +274,12 @@ Detalhes de cada etapa:
 
 - **Isolamento**: o filtro por caso acontece no SQL (`pc.case_id = :case`) e no RLS (`nomos.case_id`), antes de qualquer ranqueamento. Só a versão atual de cada documento entra (`d.current_version_id = pc.version_id`), e só se o processamento terminou em `ready` ou `partial`.
 - **Três listas por fonte**: FTS conjuntiva (precisão), FTS disjuntiva (revocação) e vizinhos densos por distância de cosseno (`<=>`). A fusão por RRF com `k = 60` dispensa normalizar escalas de score diferentes.
-- **Referência explícita a artigo**: `article_reference` reconhece "art. 5º", "artigo 37", "art. 121-A" e a norma ("ADCT", "CF/88"). O artigo exato recebe bônus de 1,0, que fica acima de qualquer soma de RRF.
+- **Referência explícita a artigo**: `article_reference` reconhece "art. 5º", "artigo 37", "art. 121-A" e a norma pelos apelidos do manifesto ("ADCT", "CF/88", "Código Civil"). O artigo exato recebe bônus de 1,0, que fica acima de qualquer soma de RRF.
 - **Cobertura** (`query.coverage`): fração dos termos da pergunta que aparecem nos 3 primeiros candidatos. Se a pergunta cita um artigo e ele não está entre os 3 primeiros, a cobertura é 0. Isso impede que outro artigo responda no lugar.
-- **Gate de cobertura, só no caminho local**: `supported = bool(found) and coverage >= NOMOS_COVERAGE_THRESHOLD` (padrão 0,60). Se `supported`, as citações são `found[:5]`. Senão, não há citações, e `nearest_topics` recebe os rótulos dos 3 primeiros candidatos. No caminho com contexto o gate não bloqueia: quem decide se há base é o modelo, e a validação literal decide o que sobrevive.
-- **Busca pedida pelo modelo**: cada consulta roda `retrieve(consulta, scope="public")`; os resultados são deduplicados pelo id do chunk (fica o maior score) e os 5 melhores entram no contexto como `busca-1` … `busca-5`.
+- **Gate de suficiência, só no caminho local**: cada fonte é julgada nos 5 primeiros candidatos. Lei passa com similaridade do vetor ≥ 0,70 (`LAW_SIMILARITY`, medido só para o `gemini-embedding-2`); documento do caso passa com `coverage >= NOMOS_COVERAGE_THRESHOLD` (padrão 0,60). Pergunta que cita um artigo e outros modelos de embeddings usam só a cobertura. Se alguma fonte passa, as citações são os trechos dela em `found[:5]`. Senão, não há citações, e `nearest_topics` recebe os rótulos dos 3 primeiros candidatos. No caminho com contexto o gate não bloqueia: quem decide se há base é o modelo, e a validação literal decide o que sobrevive.
+- **Busca pedida pelo modelo**: cada consulta roda `retrieve(consulta, scope="public")`; os resultados são deduplicados pelo id do chunk (fica o maior score) e os 10 melhores entram no contexto como `busca-1` … `busca-10`.
+- **Lei citada na pergunta** (`named_laws`): se a pergunta nomeia uma ou mais leis, as listas só trazem trechos delas; citar a Constituição inclui o ADCT. Um trecho entre aspas é buscado como frase.
+- **Regra de transição** (`transition_rules`): se um artigo do contexto ainda se aplica por etapas (art. 7º da CF, pela EC 141/2026), a regra entra como `transicao-1`, com a data de hoje, e pode ser citada.
 
 ## 7. Detalhe: geração com o Gemini
 
@@ -296,9 +298,9 @@ sequenceDiagram
     GM-->>AN: answer ou search
     opt action search
         loop até 3 consultas
-            R->>HY: retrieve na CF/ADCT
+            R->>HY: retrieve na legislação
         end
-        R->>R: deduplica, 5 melhores trechos
+        R->>R: deduplica, 10 melhores trechos
         R->>AN: hosted_answer, só answer
         AN->>GM: contexto + resultados_busca
         GM-->>AN: answer
@@ -470,7 +472,7 @@ Os três estados retornam HTTP 200. A abstenção é um resultado válido, não 
 | Variável | Padrão | Efeito no fluxo |
 |---|---|---|
 | `NOMOS_EMBEDDING_URL` | vazio | Vazio usa o `gemini-embedding-2` (exige `GEMINI_API_KEY` e `NOMOS_HOSTED_EGRESS_APPROVED=true`). Preenchido aponta para o adaptador determinístico dos testes. Timeout fixo de 60 s. |
-| `NOMOS_COVERAGE_THRESHOLD` | `0.60` | Limiar do gate de recuperação no caminho local (deve ser calibrado só na partição de calibração). |
+| `NOMOS_COVERAGE_THRESHOLD` | `0.60` | Limiar de palavras em comum no caminho local, para documentos do caso e perguntas que citam um artigo (deve ser calibrado só na partição de calibração). |
 | `NOMOS_HOSTED_EGRESS_APPROVED` | `false` | Sem `true`, nenhuma chamada sai para o modelo hospedado. |
 | `NOMOS_LLM_PROVIDER` | `gemini` se houver `GEMINI_API_KEY`, senão `openai` | Escolhe o gerador. |
 | `GEMINI_API_KEY` | — | Chave da API do Gemini. |

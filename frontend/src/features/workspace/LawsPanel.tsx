@@ -1,5 +1,4 @@
 import { useRef, useState } from 'react'
-import { normLabel } from '../../lib/labels'
 import type { Article, CaseLaw } from '../../lib/types'
 import { LawPicker } from './LawPicker'
 
@@ -51,10 +50,10 @@ export function LawsPanel({ laws, onOpen, onRemove, onOpenCurrent, onSaveNote, o
     {laws.length === 0
       ? <p className="mx-0.5 my-3 text-12 leading-[1.6] text-muted">Nenhuma lei salva ainda. Use “Adicionar leis” ou, no copiloto, abra o menu ⋯ de uma fonte da legislação e escolha “Adicionar às leis aplicáveis”.</p>
       : <ul className="flex flex-col gap-2">{laws.map((law, index) => {
-        const name = `${normLabel[law.norm]} Art. ${law.article_ref}`
+        const name = `${law.norm_label} Art. ${law.article_ref}`
         return <li key={law.urn} className="min-w-0 rounded-md border border-border bg-surface-2">
           <button data-open className="flex min-h-[62px] w-full flex-col gap-[3px] rounded-md py-3 pr-3.5 pl-3.5 text-left hover:bg-paper" onClick={() => onOpen(law)}>
-            <strong className="text-12 text-navy-dark">{normLabel[law.norm]} · Art. {law.article_ref}{law.source_status === 'revogado' && <span className="ml-2 rounded-lg bg-amber-bg px-2 py-0.5 text-amber">Revogado</span>}</strong>
+            <strong className="text-12 text-navy-dark">{law.norm_label} · Art. {law.article_ref}{law.source_status === 'revogado' && <span className="ml-2 rounded-lg bg-amber-bg px-2 py-0.5 text-amber">Revogado</span>}</strong>
             <small className="text-12 wrap-anywhere text-muted">{law.heading_path}</small>
             <small className="line-clamp-2 text-12 leading-[1.5] wrap-anywhere text-muted">{law.excerpt}</small>
             {law.note && <small className="text-12 leading-[1.5] whitespace-pre-wrap wrap-anywhere text-navy-dark">Nota: {law.note}</small>}

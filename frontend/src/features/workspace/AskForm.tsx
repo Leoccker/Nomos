@@ -40,7 +40,7 @@ export function AskForm({ caseId, mode, busy, confidential, onAsk }: Props) {
       id="question"
       className="block max-h-40 w-full resize-y rounded-md border border-border-strong bg-surface-2 px-[11px] py-2.5 text-12 leading-normal text-ink"
       rows={3} required minLength={3} maxLength={2000}
-      placeholder={mode === 'pergunta' ? 'Pergunte sobre a Constituição, o ADCT ou o caso...' : 'Descreva a situação para localizar dispositivos...'}
+      placeholder={mode === 'pergunta' ? 'Pergunte sobre a legislação ou o caso...' : 'Descreva a situação para localizar dispositivos...'}
       value={question}
       onChange={event => setQuestion(event.target.value)}
       onKeyDown={event => handleChatKeyDown(event, busy)}
@@ -49,7 +49,7 @@ export function AskForm({ caseId, mode, busy, confidential, onAsk }: Props) {
       <label className="sr-only" htmlFor="scope">Fontes consultadas</label>
       <select id="scope" className="min-w-0 flex-1 rounded-sm border border-border-strong bg-white px-1.5 py-2 text-12 text-ink" value={scope} onChange={event => setScope(event.target.value)}>
         <option value="all">Todas as fontes</option>
-        <option value="public">Constituição e ADCT</option>
+        <option value="public">Legislação</option>
         <option value="case">Documentos do caso</option>
       </select>
       {!confidential && <>
