@@ -4,7 +4,7 @@
 
 ## Context
 
-O MVP do Nomos está implementado sobre a CF/1988 e o ADCT. Ele tem contas, casos isolados, documentos com OCR e versões, recuperação híbrida com pgvector, chat com respostas fundamentadas, modo confidencial, auditoria e interface React. Os requisitos estão em `../requisitos.md` (22 RFs ativos, 9 RNFs e 3 RNs). O recorte e os portões do MVP estão em [`docs/mvp.md`](docs/mvp.md), e a evidência por requisito está na [matriz de aceite](matriz-aceite.md). Depois do MVP, o corpus recebeu CC, CDC, CLT, CP, CPC e a EC 141/2026.
+O MVP do Nomos está implementado sobre a CF/1988 e o ADCT. Ele tem contas, casos isolados, documentos com OCR e versões, recuperação híbrida com pgvector, chat com respostas fundamentadas, modo confidencial, auditoria e interface React. Os requisitos (22 RFs ativos, 9 RNFs e 3 RNs) foram definidos no TCC, em documento que não está neste repositório. O recorte e os portões do MVP estão em [`docs/mvp.md`](docs/mvp.md), e a evidência por requisito está na [matriz de aceite](matriz-aceite.md). Depois do MVP, o corpus recebeu CC, CDC, CLT, CP, CPC e a EC 141/2026.
 
 Este plano descreve o projeto completo. Cada seção separa o que já existe no código do que continua planejado; tudo o que não aparece como implementado continua no escopo. Ainda não foram iniciados:
 - a jurisprudência;
@@ -440,7 +440,7 @@ Mais: zero `provision` órfã, `urn` única, `urn.parse(urn.build(x)) == x`.
 
 **R8 — Fragilidade do Planalto.** Mitigação: asserção do artigo terminal no `fetch` e manifesto completo no `parse`; HTML cru versionado por checksum em `data/raw/` como insumo reproduzível (**nunca re-baixar em CI**); `parser_version` gravado na norma.
 
-**R9 — Volume de escopo.** Mitigação: se apertar, cortar nesta ordem — RF17 → RF18, registrando explicitamente a alteração em `requisitos.md` e na matriz de aceite. **Nunca cortar RF03/RF11/RF12/RF13/RF14, RN01 ou controles mínimos de segurança.** Se o RF17 cair, cai **inteiro**: não entregar o modal do mockup, que promete uma peça pronta e não sustenta iteração (I8).
+**R9 — Volume de escopo.** Mitigação: se apertar, cortar nesta ordem — RF17 → RF18, registrando explicitamente a alteração na matriz de aceite. **Nunca cortar RF03/RF11/RF12/RF13/RF14, RN01 ou controles mínimos de segurança.** Se o RF17 cair, cai **inteiro**: não entregar o modal do mockup, que promete uma peça pronta e não sustenta iteração (I8).
 
 **R10 — PDF escaneado sem camada de texto.** Procurações, comprovantes e peças antigas podem chegar como imagem. Mitigação: status de processamento, método, qualidade por página e revisão de amostra; OCR offline com Tesseract + `por`, ainda sujeito a acesso, retenção e criptografia locais; badge “texto obtido por OCR — confira antes de citar”; erro visível quando nem o OCR produz texto aproveitável. Fixture escaneada no aceite J.
 

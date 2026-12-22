@@ -1,6 +1,6 @@
 # Matriz de aceite — Nomos
 
-Esta matriz traduz [`requisitos.md`](../requisitos.md) em evidências observáveis. O requisito continua sendo a fonte de verdade de escopo; o [plano](plano-implementacao.md) detalha a implementação e os ensaios A–L. Uma linha só fica concluída com demonstração e registro do resultado, não pela existência de uma tela. RF16 e RF19 continuam fora do escopo.
+Esta matriz traduz os requisitos definidos no TCC (documento que não está neste repositório) em evidências observáveis. O escopo do produto está em [caminho para produto](docs/caminho-para-produto.md); o [plano](plano-implementacao.md) detalha a implementação e os ensaios A–L. Uma linha só fica concluída com demonstração e registro do resultado, não pela existência de uma tela. RF16 e RF19 continuam fora do escopo.
 
 A coluna **Estado** vale para 30/11/2026, com o recorte CF/ADCT:
 - **Implementado:** existe e passa no ensaio automático indicado, mas ainda depende da avaliação final e humana.
