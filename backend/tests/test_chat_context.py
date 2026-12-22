@@ -213,6 +213,46 @@ class CaseContextChatTests(unittest.TestCase):
             _, generator, _ = self.ask("Qual a jornada máxima?", self.good)
             self.assertNotIn("regras_de_transicao", self.sent(generator))
 
+    def test_answer_quoting_the_changed_passage_never_omits_the_rule_in_force(self):
+        spec = norms()["ec141"].transition
+        self.store.add_law(CASE, 7, "7", f"XIII - {spec['passage']}, facultada a compensação;\n"
+                                         "XVI - remuneração do serviço extraordinário superior em cinquenta por cento;")
+        limit = "A Constituição limita o trabalho a 40 horas semanais [1]."
+        tail = "\n\nA Constituição veda exigir tributo sem lei que o estabeleça [2]."
+        tax = (2, "lei-150", "exigir ou aumentar tributo sem lei que o estabeleça")
+        with patch("nomos.ingestion.norms.date") as today:
+            today.today.return_value = date(2026, 12, 22)
+            result, generator, _ = self.ask("Qual a jornada?", answer(
+                limit + tail, (1, "lei-7", "40 (quarenta) horas semanais, facultada a compensação"), tax))
+            generator.assert_called_once()
+            self.assertEqual([claim["text"] for claim in result["claims"]][1], spec["notice"])
+            self.assertEqual(len(result["claims"]), 3)
+            notice, = [item for item in result["citations"] if item["label"] == "EC 141/2026, Art. 6"]
+            self.assertEqual(result["claims"][1]["supports"], [{"citation_id": notice["id"], "quote": EC141}])
+            # The next question reads article 7 and the rule from the history, without the saved law.
+            history = {item["label"]: f"cit-{item['id']}" for item in result["citations"]}
+            self.store.laws = [row for row in self.store.laws if row.article_ref != "7"]
+            quoted = (1, history["CF/1988, Art. 7"], "40 (quarenta) horas semanais")
+            result, generator, _ = self.ask("explique melhor", answer(limit, quoted))
+            self.assertIn("hoje", self.sent(generator))
+            self.assertIn(spec["notice"], [claim["text"] for claim in result["claims"]])
+            # Citing the rule without saying what is in force today is not enough.
+            result, _, _ = self.ask("e agora?", answer(
+                limit + "\n\nA redução da jornada é progressiva, por etapas [2].", quoted,
+                (2, history["EC 141/2026, Art. 6"], "após a publicação, a duração não excederá")))
+            self.assertEqual(result["claims"][1]["text"], spec["notice"])
+            # The rule cited from the history is enough, and other parts of the article are not in transition.
+            self.store.add_law(CASE, 7, "7", f"XIII - {spec['passage']};\nXVI - serviço extraordinário em dobro;")
+            for reply in (answer(limit + "\n\nHoje valem 42 horas semanais [2].", quoted,
+                                 (2, history["EC 141/2026, Art. 6"], "não excederá a 42 (quarenta e duas) horas semanais")),
+                          answer("O serviço extraordinário é pago em dobro [1].",
+                                 (1, "lei-7", "serviço extraordinário em dobro"))):
+                result, _, _ = self.ask("e agora?", reply)
+                self.assertNotIn(spec["notice"], [claim["text"] for claim in result["claims"]])
+            today.today.return_value = date(2027, 12, 16)
+            result, _, _ = self.ask("Qual a jornada?", answer(limit, quoted))
+            self.assertEqual(len(result["claims"]), 1)
+
     def test_follow_up_sees_previous_answer_and_can_recite_its_search_excerpt(self):
         found = [public("chunk-145", "CF/1988, Art. 145 — Título VI\n" + ART145, "145")]
         first, _, retrieval = self.ask(

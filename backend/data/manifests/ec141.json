@@ -23,7 +23,10 @@
         "norm": "cf",
         "article_ref": "7",
         "rule": "6",
-        "until": "2027-12-16"
+        "until": "2027-12-16",
+        "passage": "duração do trabalho normal não superior a 8 (oito) horas diárias e 40 (quarenta) horas semanais",
+        "in_force": "42",
+        "notice": "Atenção à regra de transição: até 15/12/2027, o limite é de 42 horas semanais. O de 40 horas só vale a partir de 16/12/2027."
       },
       "base_article_range": [
         1,
