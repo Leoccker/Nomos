@@ -97,7 +97,7 @@ function ResizeHandle({ width, onResize }: { width: number | null; onResize: (va
     onPointerMove={drag}
     onDoubleClick={() => onResize(null)}
     onKeyDown={keys}
-  ><span className="mx-auto block h-full w-0.5 bg-transparent group-hover:bg-navy-2 group-focus-visible:bg-navy-2 group-active:bg-navy-2" /></div>
+  ><span className="block h-full w-0.5 bg-transparent group-hover:bg-navy-2 group-focus-visible:bg-navy-2 group-active:bg-navy-2" /></div>
 }
 
 export function CopilotPanel(props: Props) {
