@@ -399,12 +399,14 @@ def history(case_id: UUID, chat_id: UUID, context: RequestContext = Depends(curr
         rows = conn.execute(text("""SELECT id,question_ciphertext,response_ciphertext,created_at
             FROM chat_message WHERE case_id=:case AND chat_id=:chat ORDER BY created_at DESC,id DESC"""),
             {"case": case_id, "chat": chat_id}).mappings().all()
+        cited: dict[UUID, list] = {row.id: [] for row in rows}
+        for item in conn.execute(text("""SELECT id,message_id,citation_ciphertext FROM chat_citation
+            WHERE message_id = ANY(:ids)"""), {"ids": list(cited)}).mappings():
+            cited[item.message_id].append(item)
         results = []
         for row in rows:
-            citations = conn.execute(text("SELECT id,citation_ciphertext FROM chat_citation WHERE message_id=:id"),
-                                     {"id": row.id}).mappings().all()
             response = json.loads(decrypt(row.response_ciphertext, str(row.id).encode()))
-            response["citations"] = [stored_citation(item) for item in citations]
+            response["citations"] = [stored_citation(item) for item in cited[row.id]]
             _without_stored_headers(response.get("claims", []), response["citations"])
             results.append({"question": decrypt(row.question_ciphertext, str(row.id).encode()).decode(),
                             "created_at": row.created_at, **response})

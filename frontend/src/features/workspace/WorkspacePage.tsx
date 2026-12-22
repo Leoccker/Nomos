@@ -38,6 +38,8 @@ export function WorkspacePage({ token, caseId: requestedId, section, requestedCh
   // Pergunta em andamento; só aparece no chat em que foi feita.
   const [pending, setPending] = useState<(Question & { caseId: string; chatId: string | null }) | null>(null)
   const answering = useRef<AbortController | null>(null)
+  // Chat ou caso em exclusão: o servidor pode interromper a resposta dele antes de confirmar a exclusão.
+  const removing = useRef('')
   const [announce, setAnnounce] = useState('')
   const [reader, setReader] = useState<Reader | null>(null)
   const [caseMenu, setCaseMenu] = useState(false)
@@ -85,8 +87,10 @@ export function WorkspacePage({ token, caseId: requestedId, section, requestedCh
   async function deleteCase() {
     if (!deleting) return
     const target = deleting.id
+    removing.current = target
     await run('delete', async () => {
       await request(token, `/api/v1/cases/${target}`, { method: 'DELETE' })
+      if (pending?.caseId === target) answering.current?.abort()
       setCases(current => current.filter(item => item.id !== target))
       // Só sai do caso aberto se foi ele o excluído.
       if (target === caseId) {
@@ -94,6 +98,7 @@ export function WorkspacePage({ token, caseId: requestedId, section, requestedCh
         setReader(null); if (next) onSelectCase(next.id); else location.hash = ''
       }
     })
+    removing.current = ''
     // Fecha também na falha (e a gaveta do celular), para o aviso de erro da página ficar visível.
     // O foco volta depois que o diálogo sai: enquanto ele está aberto, o resto da página é inerte.
     setCaseMenu(false); setDeleting(null); setTimeout(restore)
@@ -120,8 +125,8 @@ export function WorkspacePage({ token, caseId: requestedId, section, requestedCh
     let settled = false
     await run('chat', async () => {
       const response = await streamQuestion(token, targetCase, { ...payload, chat_id: targetChat }, () => undefined, controller.signal)
-        // Interrompida porque o chat foi excluído: não é erro.
-        .catch(cause => { if (controller.signal.aborted) return null; throw cause })
+        // Interrompida porque o chat ou o caso foi excluído: não é erro.
+        .catch(cause => { if (controller.signal.aborted || [targetCase, targetChat].includes(removing.current)) return null; throw cause })
       settled = true
       if (!response) return
       const shown = isActive(targetCase, targetChat)
@@ -140,7 +145,7 @@ export function WorkspacePage({ token, caseId: requestedId, section, requestedCh
 
   async function deleteChat() {
     if (!deletingChat || !caseId) return
-    const target = deletingChat.id
+    const target = removing.current = deletingChat.id
     await run('delete-chat', async () => {
       await request(token, `/api/v1/cases/${caseId}/chat/${target}`, { method: 'DELETE' })
       if (pending?.chatId === target) answering.current?.abort()
@@ -150,6 +155,7 @@ export function WorkspacePage({ token, caseId: requestedId, section, requestedCh
       // O botão que abriu o diálogo sumiu com o chat.
       opener.current = copilot.current
     })
+    removing.current = ''
     setDeletingChat(null); setTimeout(restore)
   }
 

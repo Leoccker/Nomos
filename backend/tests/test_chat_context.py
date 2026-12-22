@@ -99,11 +99,15 @@ class Store:
         if "DELETE FROM chat " in sql:
             self.drop_chat(params["chat"])
             return Result()
+        if "JOIN LATERAL" in sql:
+            first = {row.chat: row for row in reversed(self.messages) if row.case == case}
+            return Result(Row(id=key, updated_at=None, message_id=row.id, question_ciphertext=row.question_ciphertext)
+                          for key, row in first.items())
         if "FROM chat " in sql or "UPDATE chat " in sql:
             return Result(scalar=params["chat"] if self.chats.get(params["chat"]) == case else None)
         if "INSERT INTO chat_message" in sql:
             self.messages.append(Row(case=case, chat=params["chat"], id=params["id"], question_ciphertext=params["question"],
-                                     response_ciphertext=params["response"]))
+                                     created_at=None, response_ciphertext=params["response"]))
             return Result()
         if "INSERT INTO chat_citation" in sql:
             self.citations.append(Row(case=case, message_id=params["message"], id=params["id"],
@@ -119,6 +123,8 @@ class Store:
         if "FROM chat_message" in sql:
             rows = [row for row in reversed(self.messages) if row.case == case and row.chat == params["chat"]]
             return Result(rows[:params.get("limit")])
+        if "FROM chat_citation" in sql and "ids" in params:
+            return Result(row for row in self.citations if row.message_id in params["ids"])
         if "FROM chat_citation" in sql:
             return Result(row for row in self.citations if row.case == case and same(row.message_id, "id"))
         if "FROM public_chunk" in sql:
@@ -441,10 +447,51 @@ class CaseContextChatTests(unittest.TestCase):
                  patch.object(reconcile, "create_engine") as engine:
                 engine.return_value.begin.return_value.__enter__.return_value = conn
                 reconcile.main()
+                calls = conn.execute.call_args_list[:]
+                conn.execute.return_value.scalar_one.return_value = None  # a restored backup without the chat table
+                conn.execute.reset_mock()
+                reconcile.main()
+            self.assertTrue(any("DELETE FROM chat c" in str(call.args[0]) for call in calls))
+            self.assertFalse(any("DELETE FROM chat c" in str(call.args[0]) for call in conn.execute.call_args_list))
             replayed = {str(call.args[0]): call.args[1] for call in conn.execute.call_args_list if len(call.args) > 1}
             self.assertEqual(replayed["DELETE FROM legal_case WHERE id=:id"], {"id": case_id})
             self.assertEqual({f"{item} message" for item in
                               replayed["DELETE FROM chat_message WHERE id = ANY(:ids)"]["ids"]}, wanted)
+
+    def test_failed_ledger_write_leaves_no_broken_line(self):
+        write, calls = os.write, []
+
+        def full_disk(fd, data):
+            calls.append(data)
+            if len(calls) > 1:
+                raise OSError(28, "No space left on device")
+            return write(fd, data[:20])
+        with TemporaryDirectory() as directory, \
+             patch.dict(os.environ, {"NOMOS_LEDGER_PATH": str(Path(directory) / "deletions.log")}):
+            delete._append_tombstone("antes\n")
+            with patch.object(delete.os, "write", full_disk), self.assertRaises(OSError):
+                delete._append_tombstone(f"{uuid4()} message\n")
+            delete._append_tombstone("depois\n")
+            self.assertEqual((Path(directory) / "deletions.log").read_text(), "antes\ndepois\n")
+
+    def test_saved_chats_are_listed_by_their_first_question_and_reopened_whole(self):
+        self.ask("pergunta longa " * 20, self.good)
+        self.ask("segunda", self.good)
+        with patch.object(chat, "transaction", lambda **kwargs: nullcontext(self.store)), \
+             patch.object(chat, "require_case"), patch.object(chat, "audit"):
+            (listed,) = chat.list_chats(CASE, USER)
+            self.assertEqual((len(listed["title"]), listed["title"][:14], listed["title"][-1]), (120, "pergunta longa", "…"))
+            self.store.log.clear()
+            messages = chat.history(CASE, listed["id"], USER)
+            self.assertEqual([item["question"][:8] for item in messages], ["segunda", "pergunta"])
+            for item in messages:
+                self.assertEqual({citation["id"] for citation in item["citations"]},
+                                 {str(row.id) for row in self.store.citations if str(row.message_id) == str(item["id"])})
+                self.assertEqual(len(item["citations"]), 2)
+            self.assertEqual(sum("FROM chat_citation" in sql for sql, _ in self.store.log), 1)
+            with self.assertRaises(HTTPException) as refused:
+                chat.history(OTHER, listed["id"], USER)
+            self.assertEqual(refused.exception.status_code, 404)
 
     def test_scope_limits_the_sources_in_context(self):
         _, generator, _ = self.ask("resuma", answer(), scope="case")

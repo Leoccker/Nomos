@@ -1,5 +1,6 @@
 """Case and chat deletion: persist the tombstone before removing the rows, so no backup brings them back."""
 
+import fcntl
 import os
 from pathlib import Path
 import shutil
@@ -18,11 +19,19 @@ def _append_tombstone(lines: str) -> None:
     path = Path(os.environ.get("NOMOS_LEDGER_PATH", "/app/deletion_ledger/deletions.log"))
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
-    # A file object writes everything or raises; a bare os.write may stop halfway on a full disk.
-    with os.fdopen(fd, "w") as ledger:
-        ledger.write(lines)
-        ledger.flush()
-        os.fsync(fd)
+    try:
+        # A broken line would stop reconcile, and with it the API: one writer at a time, all of it or nothing.
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        size, data = os.fstat(fd).st_size, lines.encode()
+        try:
+            while data:
+                data = data[os.write(fd, data):]
+            os.fsync(fd)
+        except OSError:
+            os.ftruncate(fd, size)
+            raise
+    finally:
+        os.close(fd)
 
 
 def delete_case(context: RequestContext, case_id: UUID) -> None:
