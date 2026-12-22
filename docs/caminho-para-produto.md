@@ -8,7 +8,7 @@ O repositório ainda não resolve estes pontos:
 
 - revisar com o provedor o tratamento dos dados enviados ao Gemini (seção “Requisitos de produto além do corpus”);
 - cifrar os volumes do banco e dos backups e definir a política de backup, retenção e rotação de chaves;
-- trocar o servidor de desenvolvimento do frontend por um de produção, com HTTPS e limite de uso;
+- limitar a taxa de requisições no proxy reverso (o site já usa HTTPS e servidor de produção, e o chat já tem cota por usuário);
 - concluir a revisão jurídica das perguntas e das respostas ([avaliação do MVP](avaliacao-mvp.md)).
 
 ## Quais fontes do Planalto entram
@@ -48,7 +48,8 @@ A premissa do corpus continua a mesma: cobertura útil, **curada e verificável*
 ## Requisitos de produto além do corpus
 
 - **Geração hospedada com contrato adequado:** a API já é de plano pago ([ADR-003](adr/003-geracao-hospedada.md)). Falta confirmar em contrato que os dados não são usados para treinamento e que a retenção é mínima ou nula, por sigilo profissional e LGPD. Isso vale também para os casos confidenciais, cujas perguntas e trechos vão ao Google para gerar os embeddings ([ADR-002](adr/002-embeddings-mvp.md)).
-- **Segurança de produção:** criptografia dos volumes do banco e de backups, política de retenção e rotação de chaves, limites de uso por usuário, servidor web de produção no lugar do servidor de desenvolvimento e proxy reverso com limite de taxa.
+- **Segurança de produção:** criptografia dos volumes do banco e de backups, política de retenção e rotação de chaves e proxy reverso com limite de taxa.
+- **Planos: revisar os limites depois de decidir os preços.** Desde 22/12/2026, cada usuário tem um plano com cota de perguntas: Essencial 25 por dia e 300 por mês, Profissional 70 e 1.000, Escritório 180 e 3.000. Os números são provisórios. Na revisão, considerar o custo real por pergunta (cerca de US$ 0,007 no comum; estimativa de até US$ 0,45 num caso enorme), se casos grandes devem gastar mais cota, se uma resposta que falhou deve devolver a pergunta e se a tela deve mostrar quanto resta.
 - **Conformidade:** contrato de tratamento de dados com os escritórios, encarregado de dados (DPO), registro das operações de tratamento e procedimento de resposta a incidentes.
 - **Responsabilidade:** deixar explícito que a ferramenta apoia a pesquisa e não substitui parecer jurídico; verificar as normas da OAB sobre uso de IA e publicidade.
 

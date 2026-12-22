@@ -1,6 +1,7 @@
 """Measure SSE progress and validated local response with 1 and 5 clients.
 
-Use a disposable confidential case with an indexed CF/ADCT corpus. The token is
+Use a disposable confidential case with an indexed CF/ADCT corpus, owned by a user whose
+plan allows two questions per sample today (admin set-plan). The token is
 read only from NOMOS_BENCH_TOKEN and never printed.
 """
 

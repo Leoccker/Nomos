@@ -53,6 +53,14 @@ def _require_chat(conn, case_id: UUID, chat_id: UUID | None) -> None:
         raise HTTPException(404, CHAT_GONE)
 
 
+def _spend_question(conn) -> None:
+    spent = conn.execute(text("SELECT plan_name,period,quota FROM spend_question()")).one_or_none()
+    if spent:
+        period, renewal = (("deste mês", "no dia 1º") if spent.period == "month" else ("de hoje", "amanhã"))
+        raise HTTPException(429, f"Você já usou as {spent.quota} perguntas {period} do plano {spent.plan_name}. "
+                                 f"A cota volta {renewal}.")
+
+
 def _citation(item: Candidate) -> dict:
     return {"id": str(uuid4()), "chunk_id": item.id, "source_type": item.source_type,
             "source_version_id": item.source_version_id, "content_sha256": item.content_sha256,
@@ -282,6 +290,12 @@ def _ask(case_id: UUID, payload: Ask, context: RequestContext) -> dict:
               if payload.mode == "situacao" else question)
     generated = None
     generator_error = None
+    # Committed before the long transaction below: the question counts even if the answer fails later, since the
+    # model may have been paid, and a burst does not hold every pooled connection while waiting to count.
+    with transaction(context=context, case_id=case_id) as conn:
+        require_case(conn, case_id, "editor")
+        _require_chat(conn, case_id, payload.chat_id)
+        _spend_question(conn)
     # Hold the case row through hosted generation. A concurrent confidentiality update
     # must commit before this read or wait until the external call has finished.
     with transaction(context=context, case_id=case_id) as conn:

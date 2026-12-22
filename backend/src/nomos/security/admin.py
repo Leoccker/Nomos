@@ -1,4 +1,4 @@
-"""Operator-only user creation and one-time account recovery."""
+"""Operator-only user creation, plan change and one-time account recovery."""
 
 import argparse
 from datetime import datetime, timedelta, timezone
@@ -16,11 +16,13 @@ from nomos.security.auth import hash_password, hash_secret
 def main() -> None:
     parser = argparse.ArgumentParser()
     commands = parser.add_subparsers(dest="command", required=True)
-    for command in ("create-user", "issue-reset"):
+    for command in ("create-user", "issue-reset", "set-plan"):
         sub = commands.add_parser(command)
         sub.add_argument("--email", required=True)
         if command == "create-user":
             sub.add_argument("--password-stdin", action="store_true")
+        if command == "set-plan":
+            sub.add_argument("--plan", required=True)
     args = parser.parse_args()
     email = args.email.strip().lower()
     if not email or "@" not in email:
@@ -33,6 +35,14 @@ def main() -> None:
             conn.execute(text("INSERT INTO app_user(id,email,password_hash) VALUES(:id,:email,:hash)"),
                          {"id": uuid4(), "email": email, "hash": password_hash})
         print("User created")
+    elif args.command == "set-plan":
+        with engine.begin() as conn:
+            changed = conn.execute(text("UPDATE app_user SET plan=:plan WHERE email=:email "
+                                        "AND EXISTS (SELECT 1 FROM plan WHERE key=:plan)"),
+                                   {"plan": args.plan, "email": email}).rowcount
+        if not changed:
+            parser.error("user or plan not found")
+        print("Plan changed")
     else:
         token = secrets.token_urlsafe(36)
         with engine.begin() as conn:

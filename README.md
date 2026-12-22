@@ -75,7 +75,21 @@ O primeiro comando também serve, sem a opção, para trazer ao repositório a v
 docker compose run --rm admin issue-reset --email pessoa@example.org   # token de recuperação
 ```
 
-Entregue o token por um canal seguro. A pessoa usa o token em `POST /api/v1/auth/reset-password` em até 30 minutos. Ele vale uma vez e encerra as sessões anteriores.
+Entregue o token de recuperação por um canal seguro. A pessoa usa o token em `POST /api/v1/auth/reset-password` em até 30 minutos. Ele vale uma vez e encerra as sessões anteriores.
+
+O plano define quantas perguntas cada pessoa pode fazer no chat, por dia e por mês. Contas novas começam no `essencial`:
+
+| Plano | Por dia | Por mês |
+|---|---|---|
+| `essencial` | 25 | 300 |
+| `profissional` | 70 | 1.000 |
+| `escritorio` | 180 | 3.000 |
+
+```sh
+docker compose run --build --rm admin set-plan --email pessoa@example.org --plan profissional
+```
+
+Os limites ficam na tabela `plan` e podem ser alterados no banco sem novo deploy.
 
 Para inspecionar o banco, use DBeaver ou pgAdmin em `127.0.0.1:5432`, banco `nomos`, usuário `nomos_admin`, com a senha `NOMOS_DB_PASSWORD` do `.env`. Esse usuário pode alterar dados, então prefira o modo somente leitura.
 
