@@ -10,7 +10,7 @@ export function ChatList({ chats, chatId, canDelete, onOpen, onDelete }: Props) 
         <strong className="line-clamp-2 text-14 leading-[1.4] font-semibold wrap-anywhere text-navy-dark">{chat.title}</strong>
         <small className="mt-[3px] block text-12 text-muted">{new Date(chat.updated_at).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</small>
       </button>
-      {canDelete && <button className="min-w-11 flex-none px-3 text-12 font-semibold text-red hover:bg-red-bg" aria-label={`Excluir chat: ${chat.title}`} onClick={() => onDelete(chat)}>Excluir</button>}
+      {canDelete && <button className="min-w-11 flex-none rounded-r-[7px] px-3 text-12 font-semibold text-red hover:bg-red-bg" aria-label={`Excluir chat: ${chat.title}`} onClick={() => onDelete(chat)}>Excluir</button>}
     </li>)}
   </ul>
 }
