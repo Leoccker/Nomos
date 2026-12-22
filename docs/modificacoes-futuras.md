@@ -1,8 +1,8 @@
 # Modificações futuras — corpus jurídico e divisão dos textos
 
-**Estado:** propostas para depois do MVP. O corpus público atual continua limitado à Constituição Federal de 1988 e ao ADCT. Este arquivo registra decisões de expansão; não declara que as novas fontes já foram importadas ou validadas.
+**Estado:** propostas para depois do MVP. CC, CDC, CLT, CP, CPC e a EC 141/2026 já entraram no corpus; o restante deste arquivo registra decisões de expansão e não declara que outras fontes já foram importadas ou validadas.
 
-Este documento complementa o [plano de implementação](../plano-implementacao.md). Os [requisitos](../../requisitos.md) continuam definindo o escopo, e a [matriz de aceite](../matriz-aceite.md) define as evidências de conclusão. As propostas de contexto, remissões e revisão de atualizações abaixo detalham a evolução do corpus; os compromissos trazidos do plano devem ser preservados em cada expansão. O estado do MVP e as escolhas técnicas já realizadas devem ser conferidos em [mvp.md](mvp.md) e nos ADRs. O que mudaria num produto comercial para escritórios está em [caminho para produto](caminho-para-produto.md).
+Este documento complementa o [plano de implementação](../plano-implementacao.md). O escopo segue o [caminho para produto](caminho-para-produto.md), e a [matriz de aceite](../matriz-aceite.md) define as evidências de conclusão de cada requisito. As propostas de contexto, remissões e revisão de atualizações abaixo detalham a evolução do corpus; os compromissos trazidos do plano devem ser preservados em cada expansão. O estado do MVP e as escolhas técnicas já realizadas devem ser conferidos em [mvp.md](mvp.md) e nos ADRs. A direção do produto está em [caminho para produto](caminho-para-produto.md).
 
 ## Ampliar a cobertura sem cadastrar todas as leis manualmente
 

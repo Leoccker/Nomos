@@ -1,6 +1,8 @@
 # Caminho até o MVP do Nomos
 
-**Estado em 30/11/2026:** etapas 0 a 5 implementadas; etapa 6 com automação concluída e validação humana pendente. Este documento define um recorte entregável do produto; `../plano-implementacao.md` e `../../requisitos.md` continuam sendo as referências para o projeto completo. Não há datas de calendário nesta sequência.
+> Registro do MVP. A direção atual do projeto está em [caminho para produto](caminho-para-produto.md).
+
+**Estado em 30/11/2026:** etapas 0 a 5 implementadas; etapa 6 com automação concluída e validação humana pendente. Este documento define um recorte entregável do produto; o [plano de implementação](../plano-implementacao.md) e a [matriz de aceite](../matriz-aceite.md) são as referências para o projeto completo. Não há datas de calendário nesta sequência.
 
 ## O que significa “MVP completo”
 
