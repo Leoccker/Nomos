@@ -62,6 +62,9 @@ test('real aliases of laws whose names look alike', () => {
     .map(([key, { aliases }]) => ({ key, aliases })))
   for (const [input, ref, norm] of [['art. 312 do CPP', '312', 'cpp'], ['art. 300 do CPC', '300', 'cpc'], ['art. 121 do código penal', '121', 'cp'],
     ['art. 28-A do código de processo penal', '28-A', 'cpp'], ['Decreto-Lei nº 911/1969, art. 3º', '3', 'dl911'], ['DL 911/69 art. 2', '2', 'dl911'],
-    ['art. 16 da Lei 8.213/91', '16', 'l8213'], ['Lei nº 9.099/1995, art. 61', '61', 'l9099']])
+    ['art. 16 da Lei 8.213/91', '16', 'l8213'], ['Lei nº 9.099/1995, art. 61', '61', 'l9099'],
+    ['art. 174 do código tributário nacional', '174', 'ctn'], ['art. 112 da LEP', '112', 'lep'], ['LEF art. 40', '40', 'l6830'],
+    ['art. 40 da lei de execução fiscal', '40', 'l6830'], ['art. 112 da lei de execução penal', '112', 'lep'],
+    ['ECA art. 121', '121', 'eca'], ['Lei Maria da Penha, art. 22', '22', 'l11340'], ['estatuto do idoso art. 15', '15', 'l10741']])
     assert.deepEqual(parse(input, published), { ref, norm }, input)
 })

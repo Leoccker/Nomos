@@ -52,10 +52,10 @@ def named_laws(query: str) -> set[str]:
 
 
 def article_reference(query: str) -> tuple[str, str | None] | None:
-    match = re.search(r"\bart(?:igo)?\.?\s*(\d{1,4}(?:\.\d{3})*(?:-[a-z]){0,2})(?:º|°)?(?![\w.-])", query.casefold())
+    match = re.search(r"\bart(?:igo)?\.?\s*(\d{1,4}(?:\.\d{3})*)[º°o]?((?:-[a-z]){0,2})[º°]?(?![\w.-])", query.casefold())
     if match is None:
         return None
-    ref = match.group(1).replace(".", "").upper()
+    ref = (match.group(1).replace(".", "") + match.group(2)).upper()
     lowered = query.casefold()
     after = f" {normalize(lowered[match.end():])} "
     named_after, named_before = _law_mentions(after), _law_mentions(lowered[:match.start()])

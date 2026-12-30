@@ -5,16 +5,17 @@ excluded from the current-text index; the original HTML remains the evidence
 for later historical-version work.
 """
 
-from collections.abc import Iterator
+from collections.abc import Collection, Iterator
 from dataclasses import dataclass
 from hashlib import sha256
 from html.parser import HTMLParser
 import re
+from unicodedata import normalize
 
 # Planalto's own spellings: "A rt. 107", "Art 187", "Art. . 154", "Art. 1.072", "Art. 1337", "Art. 401A.", "Art. 359-M-A",
-# "Art. 6o-A.", "Art. 5 7. (VETADO)", "Art. 131.O Ministro".
+# "Art. 6o-A.", "Art. 5 7. (VETADO)", "Art. 131.O Ministro", "Art. 58.Contribuinte".
 ARTICLE_RE = re.compile(r"^A ?rt\b[\s.]*(\d \d(?=\. \()|\d{1,3}(?:\.\d{3})?|\d{4})(?!\d)([º°o]?(?:-[A-Z]\b){1,2}|[A-NP-Z](?=\.))?"
-                        r"\s*[º°o]?(?:[.\-]?\s+(?=\S)|\.(?=\(|[AO] )|-(?=[A-Z]))", re.I)
+                        r"\s*[º°o]?(?:[.\-]?\s+(?=\S)|\.(?=\(|[AO] |Contribuinte )|-(?=[A-Z]))", re.I)
 # "Art. 1.620. a 1.629. (Revogado", "Art. 144. a Art. 147. (Revogado", "Art. 561. e Art. 562. (Revogado".
 RANGE_RE = re.compile(r"([ae]) (?:Art\. )?(\d{1,3}(?:\.\d{3})?)\.? (?=\(Revogad)", re.I)
 LEVELS = ("PARTE", "LIVRO", "TÍTULO", "SUBTÍTULO", "CAPÍTULO", "SEÇÃO", "SUBSEÇÃO")
@@ -30,12 +31,15 @@ FOOTER_RE = re.compile(r"^(Brasília ?,|Rio de Janeiro, (?:em )?\d|Este texto n�
 # Planalto glues emphasized words to their neighbours ("do<b>caput</b>deste"); an emphasis
 # boundary between two letters is a word break, next to punctuation it is not.
 EMPHASIS = {"b", "i", "em", "strong"}
+# Lei 11.343 has its headings, and art. 65-A, in <h4> and <h5>.
+BLOCKS = {"p", "h4", "h5"}
 BOUNDARY = "\x00"
 
 
 def clean(parts: list[str]) -> str:
     joined = re.sub(rf"(?<=\w){BOUNDARY}+(?=\w)", " ", "".join(parts)).replace(BOUNDARY, "")
-    return " ".join(joined.replace("\xa0", " ").split())
+    # Planalto writes some accents as separate characters (Lei 11.101), which neither headings nor the search match.
+    return " ".join(normalize("NFC", joined).replace("\xa0", " ").split())
 
 
 class Paragraphs(HTMLParser):
@@ -51,7 +55,7 @@ class Paragraphs(HTMLParser):
         attributes = dict(attrs)
         crossed = tag in {"strike", "s", "del"} or "line-through" in (attributes.get("style") or "").lower()
         self.tags.append((tag, crossed))
-        if tag == "p":
+        if tag in BLOCKS:
             self._flush()  # Planalto leaves many <p> unclosed; a new one ends the previous, as in browsers.
             self.open = True
         elif tag == "br":
@@ -82,7 +86,7 @@ class Paragraphs(HTMLParser):
     def handle_endtag(self, tag: str) -> None:
         if tag in EMPHASIS:
             self._boundary()
-        if tag == "p":
+        if tag in BLOCKS:
             self._flush()
         for index in range(len(self.tags) - 1, -1, -1):
             if self.tags[index][0] == tag:
@@ -120,6 +124,7 @@ def parse_page(raw: bytes, manifest: dict) -> dict[str, list[Article]]:
 
     `starts_after` is the paragraph just before a norm's body; `ends_before`, the first one of an annex.
     `wrapped_headings` tells that names in capitals may go on in the next paragraph (CPP).
+    `quoted_articles` are struck articles of another law, in the middle of an article of this one (Lei 5.478, art. 19).
     """
     parser = Paragraphs()
     parser.feed(raw.decode(manifest["encoding"]))
@@ -139,7 +144,8 @@ def parse_page(raw: bytes, manifest: dict) -> dict[str, list[Article]]:
         if marker := spec.get("ends_before"):
             end = position(key, marker)
         sections[key] = parse_section(parser.paragraphs[boundary + 1:end], spec["norm_urn"], spec["title"],
-                                      wrapped_headings=spec.get("wrapped_headings", False))
+                                      wrapped_headings=spec.get("wrapped_headings", False),
+                                      quoted_articles=spec.get("quoted_articles", ()))
         end = boundary
     return {key: sections[key] for key in manifest["norms"]}
 
@@ -153,7 +159,7 @@ def split_revoked(paragraphs: list[tuple[str, str]]) -> Iterator[tuple[str, str]
 
 
 def parse_section(paragraphs: list[tuple[str, str]], urn: str, root_name: str, *,
-                  wrapped_headings: bool = False) -> list[Article]:
+                  wrapped_headings: bool = False, quoted_articles: Collection[str] = ()) -> list[Article]:
     headings: dict[str, str] = {}
     selected: dict[str, tuple[int, Article]] = {}
     refs: list[str] = []
@@ -200,7 +206,7 @@ def parse_section(paragraphs: list[tuple[str, str]], urn: str, root_name: str, *
             continue
 
         header = ARTICLE_RE.match(whole)
-        if header:
+        if header and article_ref(header) not in quoted_articles:
             unnamed = wrapped = None
             # "Juiz das Garantias" may have its "(Incluído pela Lei nº 13.964, de 2019)" in the next paragraph.
             note = [lines.pop()] if len(lines) > 1 and not without_notes(lines[-1]) and is_title(lines[-2]) else []

@@ -57,6 +57,19 @@ class QueryReferenceTests(unittest.TestCase):
             ("art. 26 da Lei 9.514/97", ("26", "l9514")),
             ("art. 61 da Lei 9.099/95", ("61", "l9099")),
             ("art. 59 da Lei do Inquilinato", ("59", "l8245")),
+            ("art. 24-A da Lei Maria da Penha", ("24-A", "l11340")),
+            ("art. 121 do ECA", ("121", "eca")),
+            ("art. 19 da Lei de Alimentos", ("19", "l5478")),
+            ("art. 15 do Estatuto do Idoso", ("15", "l10741")),
+            ("art. 174 do CTN", ("174", "ctn")),
+            ("art. 40 da LEF", ("40", "l6830")),
+            ("art. 33 da Lei nº 11.343/2006", ("33", "l11343")),
+            ("art. 112 da LEP", ("112", "lep")),
+            ("art. 2º-A da Lei 7.716/89", ("2-A", "l7716")),
+            ("art. 49 da Lei 11.101/2005", ("49", "l11101")),
+            ("art. 6o-A da Lei 11.101/2005", ("6-A", "l11101")),
+            ("art. 5o da CF", ("5", "cf")),
+            ("art. 10-O do CP", ("10-O", "cp")),
             ("art. 57 do contrato", ("57", None))):
             self.assertEqual(article_reference(question), expected, question)
 
@@ -69,6 +82,8 @@ class QueryReferenceTests(unittest.TestCase):
             ("Requisitos da constituição de usufruto no Código Civil", {"cc"}),
             ("O CPP e o CPC tratam de prazo; e o Código Penal?", {"cpp", "cpc", "cp"}),
             ("Devo R$ 911 de aluguel", set()),
+            ("A Lei de Execução Penal e a Lei de Execução Fiscal", {"lep", "l6830"}),
+            ("Maria da Penha Souza pede pensão", set()),
             ("Qual a pena para feminicídio?", set())):
             self.assertEqual(named_laws(question), expected, question)
 

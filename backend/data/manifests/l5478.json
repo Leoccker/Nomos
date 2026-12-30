@@ -1,0 +1,39 @@
+{
+  "source_url": "https://www.planalto.gov.br/ccivil_03/leis/l5478.htm",
+  "encoding": "cp1252",
+  "required_text": [
+    "Art. 29."
+  ],
+  "parser_version": "l5478-p-1",
+  "norms": {
+    "l5478": {
+      "norm_urn": "urn:lex:br:federal:lei:1968-07-25;5478",
+      "name": "Lei de Alimentos (Lei nº 5.478/1968)",
+      "label": "Lei 5.478/1968",
+      "title": "Lei de Alimentos",
+      "aliases": [
+        "lei de alimentos",
+        "5.478",
+        "5478"
+      ],
+      "quoted_articles": [
+        "921"
+      ],
+      "base_article_range": [
+        1,
+        29
+      ],
+      "suffixed_articles": [],
+      "revoked_articles": [
+        "16",
+        "17",
+        "18"
+      ],
+      "expected_article_count": 29
+    }
+  },
+  "source_file": "l5478-2dfc50abe363ea14dbccf5f136af28807085cae66952d58d4b8b1e441525305a.htm",
+  "source_sha256": "2dfc50abe363ea14dbccf5f136af28807085cae66952d58d4b8b1e441525305a",
+  "retrieved_on": "2026-12-30",
+  "etag": "\"693e-650289debbad3\""
+}

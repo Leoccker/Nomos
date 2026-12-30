@@ -194,10 +194,53 @@ Busca completa com o `gemini-embedding-2`, na mesma configuração:
 - O portão aceita 78 de 86, 46 de 50 e 32 de 37 respondíveis, como antes nas duas primeiras.
 - Em `review_queue.json`, cinco perguntas marcadas como sem resposta passaram pelo portão: quatro agora têm resposta no corpus (carência na 8.213, transação penal, relatório de impacto da LGPD e prazo do inquérito) e precisam de novo gabarito antes do teste final. A quinta é um erro: pede o índice do mês para reajustar aluguel, que nenhuma lei informa.
 
+### 7. Segundo lote de leis avulsas (30/12/2026)
+
+| Lei | Artigos | Destes, revogados |
+|---|---|---|
+| Lei Maria da Penha (11.340/2006) | 57 | 0 |
+| ECA (8.069/1990) | 329 | 2 |
+| Lei de Alimentos (5.478/1968) | 29 | 3 |
+| Estatuto da Pessoa Idosa (10.741/2003) | 119 | 0 |
+| CTN (5.172/1966) | 245 | 22 |
+| Lei de Execução Fiscal (6.830/1980) | 42 | 0 |
+| Lei de Drogas (11.343/2006) | 100 | 0 |
+| LEP (7.210/1984) | 219 | 2 |
+| Lei do Racismo (7.716/1989) | 27 | 0 |
+| Lei de Falências e Recuperação Judicial (11.101/2005) | 261 | 1 |
+
+- O corpus passa a 8.071 artigos e o índice, a 9.147 trechos, dos quais 1.720 são novos. Indexar tudo num banco vazio levou 8 min 12 s.
+- O leitor passou a ler títulos e artigos em `<h4>` e `<h5>` (Lei 11.343), acentos codificados como caractere separado (22 artigos da Lei 11.101), página em UTF-16 (Lei 11.340) e artigo de outra lei citado no meio de um artigo (`quoted_articles`, na Lei 5.478). Nas 16 normas anteriores, as letras ficaram idênticas; cinco artigos (CC 1.783-A, CP 121-A e 339, 8.213 art. 96 e LOAS 23) mudam só a codificação dos acentos, que atrapalhava a busca por palavra. Na CLT, o marcador do anexo passou a ser o título dele, que agora é lido.
+- A pergunta que cita "art. 2º-A" ou "art. 9º-A" passou a ser reconhecida. Antes, só funcionava sem o "º".
+- As listas de artigos e os textos foram comparados com a compilação da Câmara, e as alterações do último ano, com o Senado. As diferenças lidas eram vetos, notas, trechos riscados por inconstitucionalidade ou o art. 258-C do ECA, que falta na Câmara. **Não foi uma revisão jurídica artigo por artigo.**
+- O que o texto publicado mostra hoje:
+  - CTN, art. 9º, IV: já traz a redação da LC 214/2025, em vigor desde 1º/01/2026 segundo a Câmara. As mudanças das LC 227 e 236/2026 também estão no texto.
+  - Lei de Drogas, arts. 63, 63-C e 64: trazem a redação da MP 1.405/2026, que pode perder a vigência ou mudar na conversão.
+  - ECA, art. 10-A (Lei 15.556/2026), e Pessoa Idosa, art. 15, § 8º (Lei 15.582/2026), só entram em vigor 180 dias depois da publicação, em meados de 2027, e ainda não estão no texto.
+  - Nenhuma mudança marcada nessas dez leis começa em 1º/01/2027.
+
+Busca completa com o `gemini-embedding-2`, na mesma configuração. O "antes" é a medição do primeiro lote, feita no mesmo dia com o mesmo texto:
+
+| Artigo certo entre os primeiros | 1º | 5 primeiros | 10 primeiros |
+|---|---|---|---|
+| CF/ADCT antes (86 perguntas) | 74 | 83 | 85 |
+| CF/ADCT depois (86) | 71 | 83 | 85 |
+| Códigos antes (50) | 33 | 47 | 49 |
+| Códigos depois (50) | 32 | 49 | 49 |
+| Primeiro lote antes (37) | 19 | 33 | 36 |
+| Primeiro lote depois (37) | 18 | 32 | 36 |
+| Segundo lote (40, rascunhos sem revisão jurídica) | 24 | 36 | 38 |
+
+- **O 1º lugar da CF cai a cada lote** (76, 74 e agora 71). As perguntas que saíram do 1º ficaram no 2º ou no 3º lugar, atrás de leis que repetem o princípio constitucional, como o ECA em "direito à educação, à saúde e ao trabalho". Vale acompanhar no próximo lote. Duas indexações do mesmo corpus variam em uma ou duas perguntas no 1º lugar, porque o desempate usa o identificador do trecho.
+- Saiu dos 5 primeiros a retomada do veículo pelo cartório (DL 911, art. 8º-B, do 1º para o 6º).
+- Não ficaram entre os 5 primeiros: "O que é tributo?" (CTN, art. 3º), a responsabilidade do sócio (CTN, art. 135), quem pode pedir recuperação judicial (art. 48) e quando se decreta a falência (art. 94).
+- O portão aceita 78 de 86, 47 de 50, 33 de 37 e 37 de 40 respondíveis.
+- Em `review_queue.json`, mais cinco perguntas marcadas como sem resposta passaram pelo portão, de 21 para 26 em 70. Quatro agora têm resposta no corpus (repetição de indébito, ordem de pagamento na falência, tráfico de drogas e denúncia espontânea) e precisam de novo gabarito antes do teste final. A quinta é um erro: o limite de receita do MEI, que nenhuma lei do corpus informa.
+
 ## Decisões tomadas
 
 1. **Regras de transição:** a EC 141 é uma norma própria. O campo `transition` do manifesto liga o art. 7º da CF ao art. 6º da emenda até 16/12/2027. Até lá, a tela avisa e o chat recebe a regra junto, com a data de hoje. Outra emenda com transição custa um manifesto.
-2. **Leis avulsas** ficaram de fora até o primeiro lote (seção 6); outras, como a 7.716/1989, continuam fora. Cada uma custa um manifesto e a conferência da lista de artigos.
+2. **Leis avulsas** ficaram de fora até os dois lotes de 30/12/2026 (seções 6 e 7). Cada uma custa um manifesto e a conferência da lista de artigos.
 
 ## Fora deste plano
 

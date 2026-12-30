@@ -18,8 +18,8 @@ A premissa do corpus continua a mesma: cobertura útil, **curada e verificável*
 | Categoria do Planalto | Decisão | Motivo |
 |---|---|---|
 | Constituição | Incluída | CF, ADCT e as regras de transição da EC 141/2026. |
-| Códigos | Incluídos | CC, CDC, CLT, CP, CPC e CPP; são as fontes mais consultadas. Os demais entram por área. |
-| Leis | Incluir por área | Dezenas de milhares de leis, a maioria irrelevante para a prática (denominações, datas comemorativas). Entram as leis centrais de cada área atendida. Já incluídas: LGPD, Benefícios do INSS (8.213/1991), LOAS (8.742/1993), alienação fiduciária (DL 911/1969 e 9.514/1997), Juizados Especiais (9.099/1995) e Inquilinato (8.245/1991). |
+| Códigos | Incluídos | CC, CDC, CLT, CP, CPC, CPP e CTN; são as fontes mais consultadas. Os demais entram por área. |
+| Leis | Incluir por área | Dezenas de milhares de leis, a maioria irrelevante para a prática (denominações, datas comemorativas). Entram as leis centrais de cada área atendida. Já incluídas: LGPD, Benefícios do INSS (8.213/1991), LOAS (8.742/1993), alienação fiduciária (DL 911/1969 e 9.514/1997), Juizados Especiais (9.099/1995), Inquilinato (8.245/1991), Maria da Penha (11.340/2006), ECA (8.069/1990), Alimentos (5.478/1968), Pessoa Idosa (10.741/2003), Execução Fiscal (6.830/1980), Drogas (11.343/2006), Execução Penal (7.210/1984), Racismo (7.716/1989) e Falências (11.101/2005). |
 | Decretos | Incluir os regulamentares | Apenas os que regulamentam as leis incluídas. |
 | Medidas Provisórias | Incluir com status | Necessárias na prática, mas caducam em até 120 dias. Exibir sempre o estado: em vigor até data, convertida em lei ou caducada. |
 | Projetos de Lei e PECs | Recurso separado | Não são direito vigente. Podem alimentar um acompanhamento legislativo com alertas, nunca fundamentar respostas. |

@@ -1,0 +1,53 @@
+{
+  "source_url": "https://www.planalto.gov.br/ccivil_03/leis/l7210.htm",
+  "encoding": "cp1252",
+  "required_text": [
+    "Art. 204."
+  ],
+  "parser_version": "lep-p-1",
+  "norms": {
+    "lep": {
+      "norm_urn": "urn:lex:br:federal:lei:1984-07-11;7210",
+      "name": "Lei de Execução Penal (Lei nº 7.210/1984)",
+      "label": "LEP",
+      "title": "Lei de Execução Penal",
+      "aliases": [
+        "lep",
+        "lei de execução penal",
+        "lei de execuções penais",
+        "7.210",
+        "7210"
+      ],
+      "base_article_range": [
+        1,
+        204
+      ],
+      "suffixed_articles": [
+        "9-A",
+        "18-A",
+        "21-A",
+        "41-A",
+        "41-B",
+        "81-A",
+        "81-B",
+        "83-A",
+        "83-B",
+        "119-A",
+        "146-A",
+        "146-B",
+        "146-C",
+        "146-D",
+        "146-E"
+      ],
+      "revoked_articles": [
+        "124",
+        "182"
+      ],
+      "expected_article_count": 219
+    }
+  },
+  "source_file": "lep-8b95cead39cedad87abfe1d7314e2ddfef82125d22229a3b7a6ed5aba5c273d6.htm",
+  "source_sha256": "8b95cead39cedad87abfe1d7314e2ddfef82125d22229a3b7a6ed5aba5c273d6",
+  "retrieved_on": "2026-12-30",
+  "etag": "\"4ab17-652a5af76ffc3\""
+}

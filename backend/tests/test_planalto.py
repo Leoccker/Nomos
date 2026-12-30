@@ -43,6 +43,13 @@ class UpdateTests(unittest.TestCase):
         self.assertIsNone(update(self.path, trim(self.page) + SCRIPT + b"outro token</script>", '"novo"'))
         self.assertEqual(self.files(), before)
 
+    def test_spaces_added_after_a_utf16_page_are_cut(self):
+        page = "<p>Lei Maria da Penha</p>".encode("utf-16")
+        self.assertEqual(trim(page + b" " * 1559), page)
+        dash = "Lei \u2013".encode("utf-16-le")  # its last byte is 0x20 too, but belongs to the character
+        self.assertEqual(trim("Lei \u2020".encode("utf-16-be")), "Lei \u2020".encode("utf-16-be"))
+        self.assertEqual(trim(dash), dash)
+
     def test_changed_text_is_pinned_and_reported(self):
         old = self.manifest()
         page = self.edit("mini, pequenos e", "micro, pequenos e")
