@@ -299,6 +299,265 @@
       "norm": "clt",
       "article_ref": "11",
       "evidence_anchor": "prescreve em cinco anos"
+    },
+    {
+      "question": "Em que situações uma empresa pode tratar dados pessoais sem consentimento?",
+      "norm": "lgpd",
+      "article_ref": "7",
+      "evidence_anchor": "interesses legítimos do controlador",
+      "review_status": "draft"
+    },
+    {
+      "question": "O que são dados pessoais sensíveis?",
+      "norm": "lgpd",
+      "article_ref": "5",
+      "evidence_anchor": "dado pessoal sobre origem racial ou étnica",
+      "review_status": "draft"
+    },
+    {
+      "question": "Posso exigir que a empresa apague os meus dados?",
+      "norm": "lgpd",
+      "article_ref": "18",
+      "evidence_anchor": "eliminação dos dados pessoais tratados com o consentimento",
+      "review_status": "draft"
+    },
+    {
+      "question": "Qual a multa para a empresa que descumpre a proteção de dados?",
+      "norm": "lgpd",
+      "article_ref": "52",
+      "evidence_anchor": "2% (dois por cento) do faturamento",
+      "review_status": "draft"
+    },
+    {
+      "question": "Vazaram dados dos clientes; a quem a empresa deve comunicar o incidente?",
+      "norm": "lgpd",
+      "article_ref": "48",
+      "evidence_anchor": "incidente de segurança",
+      "review_status": "draft"
+    },
+    {
+      "question": "Quantas contribuições são exigidas para receber auxílio-doença?",
+      "norm": "l8213",
+      "article_ref": "25",
+      "evidence_anchor": "12 (doze) contribuições mensais",
+      "review_status": "draft"
+    },
+    {
+      "question": "Por quanto tempo o desempregado mantém a qualidade de segurado do INSS?",
+      "norm": "l8213",
+      "article_ref": "15",
+      "evidence_anchor": "até 12 (doze) meses após a cessação das contribuições",
+      "review_status": "draft"
+    },
+    {
+      "question": "Quem são os dependentes do segurado no INSS?",
+      "norm": "l8213",
+      "article_ref": "16",
+      "evidence_anchor": "o cônjuge, a companheira, o companheiro e o filho não emancipado",
+      "review_status": "draft"
+    },
+    {
+      "question": "Quem recebe a pensão por morte e a partir de quando?",
+      "norm": "l8213",
+      "article_ref": "74",
+      "evidence_anchor": "conjunto dos dependentes do segurado que falecer",
+      "review_status": "draft"
+    },
+    {
+      "question": "Quanto tempo dura o salário-maternidade?",
+      "norm": "l8213",
+      "article_ref": "71",
+      "evidence_anchor": "120 (cento e vinte) dias",
+      "review_status": "draft"
+    },
+    {
+      "question": "Idoso que nunca contribuiu para o INSS pode receber um salário mínimo por mês?",
+      "norm": "loas",
+      "article_ref": "20",
+      "evidence_anchor": "65 (sessenta e cinco) anos ou mais",
+      "review_status": "draft"
+    },
+    {
+      "question": "De quanto em quanto tempo o benefício de prestação continuada é revisto?",
+      "norm": "loas",
+      "article_ref": "21",
+      "evidence_anchor": "a cada 2 (dois) anos",
+      "review_status": "draft"
+    },
+    {
+      "question": "Existe auxílio da assistência social para nascimento ou morte na família?",
+      "norm": "loas",
+      "article_ref": "22",
+      "evidence_anchor": "nascimento, morte",
+      "review_status": "draft"
+    },
+    {
+      "question": "Pessoa com deficiência que começa a trabalhar perde o BPC?",
+      "norm": "loas",
+      "article_ref": "21-A",
+      "evidence_anchor": "exercer atividade remunerada",
+      "review_status": "draft"
+    },
+    {
+      "question": "O banco pode tomar o carro financiado por falta de pagamento?",
+      "norm": "dl911",
+      "article_ref": "3",
+      "evidence_anchor": "busca e apreensão do bem alienado fiduciariamente",
+      "review_status": "draft"
+    },
+    {
+      "question": "Como o banco comprova o atraso no financiamento do veículo?",
+      "norm": "dl911",
+      "article_ref": "2",
+      "evidence_anchor": "carta registrada com aviso de recebimento",
+      "review_status": "draft"
+    },
+    {
+      "question": "O que acontece se o carro financiado não for encontrado na busca e apreensão?",
+      "norm": "dl911",
+      "article_ref": "4",
+      "evidence_anchor": "ação executiva",
+      "review_status": "draft"
+    },
+    {
+      "question": "O credor pode retomar o veículo pelo cartório, sem processo judicial?",
+      "norm": "dl911",
+      "article_ref": "8-B",
+      "evidence_anchor": "consolidação da propriedade",
+      "review_status": "draft"
+    },
+    {
+      "question": "Quanto tempo o devedor tem para pagar as parcelas atrasadas antes de perder o imóvel financiado?",
+      "norm": "l9514",
+      "article_ref": "26",
+      "evidence_anchor": "prazo de 15 (quinze) dias",
+      "review_status": "draft"
+    },
+    {
+      "question": "Como funciona o leilão do imóvel retomado pelo banco?",
+      "norm": "l9514",
+      "article_ref": "27",
+      "evidence_anchor": "leilão público",
+      "review_status": "draft"
+    },
+    {
+      "question": "O que é alienação fiduciária de imóvel?",
+      "norm": "l9514",
+      "article_ref": "22",
+      "evidence_anchor": "propriedade resolúvel",
+      "review_status": "draft"
+    },
+    {
+      "question": "O devedor que continua no imóvel depois do leilão paga taxa de ocupação?",
+      "norm": "l9514",
+      "article_ref": "37-A",
+      "evidence_anchor": "taxa de ocupação",
+      "review_status": "draft"
+    },
+    {
+      "question": "Quais os requisitos para decretar a prisão preventiva?",
+      "norm": "cpp",
+      "article_ref": "312",
+      "evidence_anchor": "garantia da ordem pública",
+      "review_status": "draft"
+    },
+    {
+      "question": "Em quanto tempo o preso em flagrante deve passar por audiência de custódia?",
+      "norm": "cpp",
+      "article_ref": "310",
+      "evidence_anchor": "24 (vinte e quatro) horas",
+      "review_status": "draft"
+    },
+    {
+      "question": "Qual o prazo para terminar o inquérito policial?",
+      "norm": "cpp",
+      "article_ref": "10",
+      "evidence_anchor": "prazo de 10 dias",
+      "review_status": "draft"
+    },
+    {
+      "question": "Quando cabe acordo de não persecução penal?",
+      "norm": "cpp",
+      "article_ref": "28-A",
+      "evidence_anchor": "acordo de não persecução penal",
+      "review_status": "draft"
+    },
+    {
+      "question": "Quando se concede habeas corpus?",
+      "norm": "cpp",
+      "article_ref": "647",
+      "evidence_anchor": "violência ou coação ilegal",
+      "review_status": "draft"
+    },
+    {
+      "question": "Até que valor posso entrar com ação no juizado especial cível?",
+      "norm": "l9099",
+      "article_ref": "3",
+      "evidence_anchor": "quarenta vezes o salário mínimo",
+      "review_status": "draft"
+    },
+    {
+      "question": "Preciso de advogado para entrar no juizado especial?",
+      "norm": "l9099",
+      "article_ref": "9",
+      "evidence_anchor": "vinte salários mínimos",
+      "review_status": "draft"
+    },
+    {
+      "question": "Qual o prazo para recorrer da sentença do juizado especial?",
+      "norm": "l9099",
+      "article_ref": "42",
+      "evidence_anchor": "dez dias",
+      "review_status": "draft"
+    },
+    {
+      "question": "Quando o Ministério Público pode propor transação penal?",
+      "norm": "l9099",
+      "article_ref": "76",
+      "evidence_anchor": "aplicação imediata de pena restritiva de direitos",
+      "review_status": "draft"
+    },
+    {
+      "question": "O que são infrações penais de menor potencial ofensivo?",
+      "norm": "l9099",
+      "article_ref": "61",
+      "evidence_anchor": "não superior a 2 (dois) anos",
+      "review_status": "draft"
+    },
+    {
+      "question": "O inquilino pode devolver o imóvel antes do fim do contrato?",
+      "norm": "l8245",
+      "article_ref": "4",
+      "evidence_anchor": "multa pactuada",
+      "review_status": "draft"
+    },
+    {
+      "question": "Quais garantias o locador pode exigir no aluguel?",
+      "norm": "l8245",
+      "article_ref": "37",
+      "evidence_anchor": "caução",
+      "review_status": "draft"
+    },
+    {
+      "question": "Quando o juiz pode dar liminar de despejo?",
+      "norm": "l8245",
+      "article_ref": "59",
+      "evidence_anchor": "quinze dias",
+      "review_status": "draft"
+    },
+    {
+      "question": "Quem paga as despesas ordinárias de condomínio no imóvel alugado?",
+      "norm": "l8245",
+      "article_ref": "23",
+      "evidence_anchor": "despesas ordinárias de condomínio",
+      "review_status": "draft"
+    },
+    {
+      "question": "O inquilino tem preferência para comprar o imóvel alugado?",
+      "norm": "l8245",
+      "article_ref": "27",
+      "evidence_anchor": "preferência para adquirir o imóvel locado",
+      "review_status": "draft"
     }
   ],
   "calibration": [
@@ -344,7 +603,7 @@
     },
     {
       "question": "Quais os requisitos para decretar a prisão preventiva no processo penal?",
-      "supported": false
+      "supported": true
     },
     {
       "question": "Qual o fato gerador do IPTU?",
@@ -356,7 +615,7 @@
     },
     {
       "question": "Qual a carência da aposentadoria por idade no INSS?",
-      "supported": false
+      "supported": true
     },
     {
       "question": "Até que valor a licitação pode ser dispensada?",
@@ -380,7 +639,7 @@
     },
     {
       "question": "Qual o prazo do inquilino para desocupar o imóvel no despejo?",
-      "supported": false
+      "supported": true
     }
   ]
 }

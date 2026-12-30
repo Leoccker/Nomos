@@ -1,0 +1,67 @@
+{
+  "source_url": "https://www.planalto.gov.br/ccivil_03/leis/l8742compilado.htm",
+  "encoding": "cp1252",
+  "required_text": [
+    "Art. 42."
+  ],
+  "parser_version": "loas-p-1",
+  "norms": {
+    "loas": {
+      "norm_urn": "urn:lex:br:federal:lei:1993-12-07;8742",
+      "name": "Lei Orgânica da Assistência Social (Lei nº 8.742/1993)",
+      "label": "LOAS",
+      "title": "Lei Orgânica da Assistência Social",
+      "aliases": [
+        "loas",
+        "lei orgânica da assistência social",
+        "8.742",
+        "8742"
+      ],
+      "base_article_range": [
+        1,
+        42
+      ],
+      "suffixed_articles": [
+        "6-A",
+        "6-B",
+        "6-C",
+        "6-D",
+        "6-E",
+        "6-F",
+        "12-A",
+        "20-A",
+        "20-B",
+        "21-A",
+        "21-B",
+        "24-A",
+        "24-B",
+        "24-C",
+        "26-A",
+        "26-B",
+        "26-C",
+        "26-D",
+        "26-E",
+        "26-F",
+        "26-G",
+        "26-H",
+        "28-A",
+        "30-A",
+        "30-B",
+        "30-C",
+        "40-A",
+        "40-B",
+        "40-C"
+      ],
+      "revoked_articles": [
+        "20-A",
+        "28-A",
+        "38"
+      ],
+      "expected_article_count": 71
+    }
+  },
+  "source_file": "loas-3c65a50e393c05fa507a0124885789bcc15aebb82765476aac98351daad16366.htm",
+  "source_sha256": "3c65a50e393c05fa507a0124885789bcc15aebb82765476aac98351daad16366",
+  "retrieved_on": "2026-12-30",
+  "etag": "\"24ff0-650289e876e33\""
+}

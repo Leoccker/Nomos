@@ -1,0 +1,44 @@
+{
+  "source_url": "https://www.planalto.gov.br/ccivil_03/decreto-lei/1965-1988/del0911compilado.htm",
+  "encoding": "cp1252",
+  "required_text": [
+    "DECRETO-LEI",
+    "Art 9"
+  ],
+  "parser_version": "dl911-p-1",
+  "norms": {
+    "dl911": {
+      "norm_urn": "urn:lex:br:federal:decreto.lei:1969-10-01;911",
+      "name": "Decreto-Lei nº 911/1969 (alienação fiduciária de bens móveis)",
+      "label": "DL 911/1969",
+      "title": "DL 911 (alienação fiduciária de móveis)",
+      "aliases": [
+        "dl 911",
+        "decreto-lei 911",
+        "decreto-lei nº 911",
+        "decreto-lei n. 911"
+      ],
+      "base_article_range": [
+        1,
+        9
+      ],
+      "suffixed_articles": [
+        "6-A",
+        "7-A",
+        "8-A",
+        "8-B",
+        "8-C",
+        "8-D",
+        "8-E"
+      ],
+      "revoked_articles": [
+        "8-A"
+      ],
+      "expected_article_count": 16
+    }
+  },
+  "source_file": "dl911-df70d5c34169533cd23850e86c56d1dadf1e67ccb8c48f021786288b180ac84d.htm",
+  "source_sha256": "df70d5c34169533cd23850e86c56d1dadf1e67ccb8c48f021786288b180ac84d",
+  "retrieved_on": "2026-12-30",
+  "etag": "\"dc9a-65d42330a8df0\""
+}

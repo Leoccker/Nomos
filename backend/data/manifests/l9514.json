@@ -1,0 +1,56 @@
+{
+  "source_url": "https://www.planalto.gov.br/ccivil_03/leis/l9514.htm",
+  "encoding": "cp1252",
+  "required_text": [
+    "Art. 42."
+  ],
+  "parser_version": "l9514-p-1",
+  "norms": {
+    "l9514": {
+      "norm_urn": "urn:lex:br:federal:lei:1997-11-20;9514",
+      "name": "Lei nº 9.514/1997 (alienação fiduciária de imóveis)",
+      "label": "Lei 9.514/1997",
+      "title": "Lei 9.514 (alienação fiduciária de imóveis)",
+      "aliases": [
+        "lei do sistema de financiamento imobiliário",
+        "9.514",
+        "9514"
+      ],
+      "wrapped_headings": true,
+      "base_article_range": [
+        1,
+        42
+      ],
+      "suffixed_articles": [
+        "26-A",
+        "27-A",
+        "33-A",
+        "33-B",
+        "33-C",
+        "33-D",
+        "33-E",
+        "33-F",
+        "37-A",
+        "37-B",
+        "37-C"
+      ],
+      "revoked_articles": [
+        "7",
+        "8",
+        "9",
+        "10",
+        "11",
+        "12",
+        "13",
+        "14",
+        "15",
+        "16"
+      ],
+      "expected_article_count": 53
+    }
+  },
+  "source_file": "l9514-edf6a955605b25ebec4cc18f30a89c2c1a20e0423e20a27aba7161e3e52cf95c.htm",
+  "source_sha256": "edf6a955605b25ebec4cc18f30a89c2c1a20e0423e20a27aba7161e3e52cf95c",
+  "retrieved_on": "2026-12-30",
+  "etag": "\"29ba8-650289ec70773\""
+}
