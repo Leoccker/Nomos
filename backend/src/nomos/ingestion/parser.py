@@ -38,7 +38,8 @@ BOUNDARY = "\x00"
 
 def clean(parts: list[str]) -> str:
     joined = re.sub(rf"(?<=\w){BOUNDARY}+(?=\w)", " ", "".join(parts)).replace(BOUNDARY, "")
-    return " ".join(joined.replace("\xa0", " ").split())
+    # Planalto writes some accents as separate characters (Lei 11.101), which neither headings nor the search match.
+    return " ".join(normalize("NFC", joined).replace("\xa0", " ").split())
 
 
 class Paragraphs(HTMLParser):
@@ -190,12 +191,11 @@ def parse_section(paragraphs: list[tuple[str, str]], urn: str, root_name: str, *
     for whole, current in split_revoked(paragraphs):
         if FOOTER_RE.match(whole):
             break
-        # Lei 11.101 writes some "Seção" with combining accents.
-        if HEADING_RE.match(title := normalize("NFC", current)):
+        if HEADING_RE.match(current):
             publish()
             refs, lines = [], []
             # "PARTE GERAL TÍTULO I DA APLICAÇÃO DA LEI PENAL" is two headings in one paragraph.
-            for title in re.split(r"(?<=^PARTE GERAL) (?=TÍTULO)", title):
+            for title in re.split(r"(?<=^PARTE GERAL) (?=TÍTULO)", current):
                 level = HEADING_RE.match(title)[1].strip().upper().replace("TITULO", "TÍTULO").replace("CAPITULO", "CAPÍTULO")
                 for lower in LEVELS[LEVELS.index(level):]:
                     headings.pop(lower, None)

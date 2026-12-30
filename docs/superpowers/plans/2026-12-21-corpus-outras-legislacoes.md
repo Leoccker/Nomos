@@ -210,7 +210,7 @@ Busca completa com o `gemini-embedding-2`, na mesma configuração:
 | Lei de Falências e Recuperação Judicial (11.101/2005) | 261 | 1 |
 
 - O corpus passa a 8.071 artigos e o índice, a 9.147 trechos, dos quais 1.720 são novos. Indexar tudo num banco vazio levou 8 min 12 s.
-- O leitor passou a ler títulos e artigos em `<h4>` e `<h5>` (Lei 11.343), "Seção" com acentos decompostos (Lei 11.101), página em UTF-16 (Lei 11.340) e artigo de outra lei citado no meio de um artigo (`quoted_articles`, na Lei 5.478). A saída das 16 normas anteriores ficou idêntica; na CLT, o marcador do anexo passou a ser o título dele, que agora é lido.
+- O leitor passou a ler títulos e artigos em `<h4>` e `<h5>` (Lei 11.343), acentos codificados como caractere separado (22 artigos da Lei 11.101), página em UTF-16 (Lei 11.340) e artigo de outra lei citado no meio de um artigo (`quoted_articles`, na Lei 5.478). Nas 16 normas anteriores, as letras ficaram idênticas; cinco artigos (CC 1.783-A, CP 121-A e 339, 8.213 art. 96 e LOAS 23) mudam só a codificação dos acentos, que atrapalhava a busca por palavra. Na CLT, o marcador do anexo passou a ser o título dele, que agora é lido.
 - A pergunta que cita "art. 2º-A" ou "art. 9º-A" passou a ser reconhecida. Antes, só funcionava sem o "º".
 - As listas de artigos e os textos foram comparados com a compilação da Câmara, e as alterações do último ano, com o Senado. As diferenças lidas eram vetos, notas, trechos riscados por inconstitucionalidade ou o art. 258-C do ECA, que falta na Câmara. **Não foi uma revisão jurídica artigo por artigo.**
 - O que o texto publicado mostra hoje:
@@ -224,17 +224,17 @@ Busca completa com o `gemini-embedding-2`, na mesma configuração. O "antes" é
 | Artigo certo entre os primeiros | 1º | 5 primeiros | 10 primeiros |
 |---|---|---|---|
 | CF/ADCT antes (86 perguntas) | 74 | 83 | 85 |
-| CF/ADCT depois (86) | 70 | 83 | 85 |
+| CF/ADCT depois (86) | 71 | 83 | 85 |
 | Códigos antes (50) | 33 | 47 | 49 |
-| Códigos depois (50) | 33 | 48 | 49 |
+| Códigos depois (50) | 32 | 49 | 49 |
 | Primeiro lote antes (37) | 19 | 33 | 36 |
-| Primeiro lote depois (37) | 17 | 32 | 36 |
+| Primeiro lote depois (37) | 18 | 32 | 36 |
 | Segundo lote (40, rascunhos sem revisão jurídica) | 24 | 36 | 38 |
 
-- **O 1º lugar da CF cai a cada lote** (76, 74 e agora 70). As quatro perguntas foram para o 2º ou o 3º lugar, atrás de leis que repetem o princípio constitucional, como o ECA em "direito à educação, à saúde e ao trabalho". Vale acompanhar no próximo lote.
+- **O 1º lugar da CF cai a cada lote** (76, 74 e agora 71). As perguntas que saíram do 1º ficaram no 2º ou no 3º lugar, atrás de leis que repetem o princípio constitucional, como o ECA em "direito à educação, à saúde e ao trabalho". Vale acompanhar no próximo lote. Duas indexações do mesmo corpus variam em uma ou duas perguntas no 1º lugar, porque o desempate usa o identificador do trecho.
 - Saiu dos 5 primeiros a retomada do veículo pelo cartório (DL 911, art. 8º-B, do 1º para o 6º).
 - Não ficaram entre os 5 primeiros: "O que é tributo?" (CTN, art. 3º), a responsabilidade do sócio (CTN, art. 135), quem pode pedir recuperação judicial (art. 48) e quando se decreta a falência (art. 94).
-- O portão aceita 78 de 86, 46 de 50, 33 de 37 e 37 de 40 respondíveis.
+- O portão aceita 78 de 86, 47 de 50, 33 de 37 e 37 de 40 respondíveis.
 - Em `review_queue.json`, mais cinco perguntas marcadas como sem resposta passaram pelo portão, de 21 para 26 em 70. Quatro agora têm resposta no corpus (repetição de indébito, ordem de pagamento na falência, tráfico de drogas e denúncia espontânea) e precisam de novo gabarito antes do teste final. A quinta é um erro: o limite de receita do MEI, que nenhuma lei do corpus informa.
 
 ## Decisões tomadas

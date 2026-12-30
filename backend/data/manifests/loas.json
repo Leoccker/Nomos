@@ -4,7 +4,7 @@
   "required_text": [
     "Art. 42."
   ],
-  "parser_version": "loas-p-1",
+  "parser_version": "loas-p-2",
   "norms": {
     "loas": {
       "norm_urn": "urn:lex:br:federal:lei:1993-12-07;8742",

@@ -5,7 +5,7 @@
     "DECRETO-LEI",
     "Art. 361"
   ],
-  "parser_version": "cp-p-1",
+  "parser_version": "cp-p-2",
   "norms": {
     "cp": {
       "norm_urn": "urn:lex:br:federal:decreto.lei:1940-12-07;2848",

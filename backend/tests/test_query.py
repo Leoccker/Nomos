@@ -67,6 +67,9 @@ class QueryReferenceTests(unittest.TestCase):
             ("art. 112 da LEP", ("112", "lep")),
             ("art. 2º-A da Lei 7.716/89", ("2-A", "l7716")),
             ("art. 49 da Lei 11.101/2005", ("49", "l11101")),
+            ("art. 6o-A da Lei 11.101/2005", ("6-A", "l11101")),
+            ("art. 5o da CF", ("5", "cf")),
+            ("art. 10-O do CP", ("10-O", "cp")),
             ("art. 57 do contrato", ("57", None))):
             self.assertEqual(article_reference(question), expected, question)
 
