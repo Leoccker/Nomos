@@ -16,7 +16,7 @@ import re
 ARTICLE_RE = re.compile(r"^A ?rt\b[\s.]*(\d \d(?=\. \()|\d{1,3}(?:\.\d{3})?|\d{4})(?!\d)([º°o]?(?:-[A-Z]\b){1,2}|[A-NP-Z](?=\.))?"
                         r"\s*[º°o]?(?:[.\-]?\s+(?=\S)|\.(?=\(|[AO] )|-(?=[A-Z]))", re.I)
 # "Art. 1.620. a 1.629. (Revogado", "Art. 144. a Art. 147. (Revogado", "Art. 561. e Art. 562. (Revogado".
-RANGE_RE = re.compile(r"[ae] (?:Art\. )?(\d{1,3}(?:\.\d{3})?)\.? (?=\(Revogad)", re.I)
+RANGE_RE = re.compile(r"([ae]) (?:Art\. )?(\d{1,3}(?:\.\d{3})?)\.? (?=\(Revogad)", re.I)
 LEVELS = ("PARTE", "LIVRO", "TÍTULO", "SUBTÍTULO", "CAPÍTULO", "SEÇÃO", "SUBSEÇÃO")
 HEADING_RE = re.compile(r"^(PARTE (?=GERAL|ESPECIAL)|LIVRO\b|(?:SUB)?T[IÍ]TULO\b|CAP[IÍ]TULO\b|SEÇÃO\b|SUBSEÇÃO\b)", re.I)
 REVOKED_RE = re.compile(r"\b(?:Revogad|Suprimid)[oa]s?\b", re.I)
@@ -210,7 +210,8 @@ def parse_section(paragraphs: list[tuple[str, str]], urn: str, root_name: str, *
             publish()
             refs = [article_ref(header)]
             if span := RANGE_RE.match(whole[header.end():]):
-                refs = [str(number) for number in range(int(refs[0]), int(span[1].replace(".", "")) + 1)]
+                start, end = int(refs[0]), int(span[2].replace(".", ""))
+                refs = [str(number) for number in (range(start, end + 1) if span[1].lower() == "a" else (start, end))]
             path = " › ".join([root_name, *(headings[level] for level in LEVELS if level in headings)])
             in_force = ARTICLE_RE.match(current)
             rest = without_notes(current[in_force.end():]).strip(" .:") if in_force else ""
@@ -227,6 +228,7 @@ def parse_section(paragraphs: list[tuple[str, str]], urn: str, root_name: str, *
             headings[unnamed] += f" {without_notes(current).rstrip('”’')}"
             unnamed = None
         elif current:
+            wrapped = None
             # Outside an article only a rubric matters: it belongs to the next one.
             lines.append(current)
     publish()

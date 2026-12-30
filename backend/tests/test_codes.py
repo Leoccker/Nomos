@@ -1,8 +1,10 @@
 """Each page of the Planalto spells its articles in its own way."""
 
+from dataclasses import replace
 from datetime import date
 import json
 import unittest
+from unittest.mock import patch
 
 from nomos.ingestion.norms import DATA, article_label, manifest_paths, norms
 from nomos.ingestion.parser import parse_page, parse_section, validate
@@ -100,6 +102,26 @@ class CodesTests(unittest.TestCase):
         self.assertNotIn("Garantias", self.article("cpp", "3").text)
         self.assertTrue(self.article("cpp", "524").heading_path.endswith("DOS CRIMES CONTRA A PROPRIEDADE IMATERIAL"))
         self.assertTrue(self.article("cpp", "524").text.startswith("Art. 524"))
+
+    def test_pair_of_revoked_articles_is_not_a_range(self):
+        note = "(Revogados pela Lei nº 1, de 2001)"
+        for text, refs in ((f"Art. 10. e Art. 15. {note}", ["10", "15"]), (f"Art. 10. a Art. 12. {note}", ["10", "11", "12"])):
+            self.assertEqual([item.ref for item in parse_section([(text, text)], "u", "Lei")], refs)
+
+    def test_only_the_next_paragraph_continues_a_heading(self):
+        lines = ("CAPÍTULO I", "DO PROCESSO", "DOS CRIMES", "Uma nota.", "OUTRO TEXTO", "Art. 1º Um.")
+        article, = parse_section([(line, line) for line in lines], "u", "Lei", wrapped_headings=True)
+        self.assertEqual(article.heading_path, "Lei › CAPÍTULO I DO PROCESSO DOS CRIMES")
+
+    def test_omitted_articles_are_exactly_the_ones_in_the_manifest(self):
+        path = next(path for path in manifest_paths() if path.stem == "cpp")
+        manifest = json.loads(path.read_text(encoding="utf-8"))
+        raw = (DATA / "raw" / manifest["source_file"]).read_bytes()
+        cpp = self.laws["cpp"]
+        back = replace(self.article("cpp", "195"), ref="194")
+        for articles in (cpp + [back], [item for item in cpp if item.ref != "195"]):
+            with patch("nomos.ingestion.parser.parse_page", return_value={"cpp": articles}), self.assertRaises(ValueError):
+                validate(raw, manifest)
 
     def test_signatures_are_not_part_of_the_last_article(self):
         self.assertNotIn("Brasília", self.article("lgpd", "65").text)
