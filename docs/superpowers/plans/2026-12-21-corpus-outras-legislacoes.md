@@ -160,10 +160,44 @@ docker compose run --rm -e NOMOS_EVAL_DATASET=/app/data/eval/retrieval_codes.jso
 
 Sem a variável, o mesmo comando repete a avaliação de CF/ADCT.
 
+### 6. Primeiro lote de leis avulsas (30/12/2026)
+
+| Lei | Artigos | Destes, revogados |
+|---|---|---|
+| LGPD (13.709/2018) | 80 | 1 |
+| Lei 8.213/1991 | 181 | 25 |
+| LOAS (8.742/1993) | 71 | 3 |
+| DL 911/1969 | 16 | 1 |
+| Lei 9.514/1997 | 53 | 10 |
+| CPP (DL 3.689/1941) | 851 | 42 |
+| Lei 9.099/1995 | 99 | 0 |
+| Lei 8.245/1991 | 91 | 0 |
+
+- O corpus passa a 6.643 artigos e o índice, a 7.427 trechos. Indexar só os 1.637 novos levou 1 min 36 s.
+- O leitor passou a aceitar mais grafias de "Art.", faixas de artigos revogados e nomes de título divididos em dois parágrafos (`wrapped_headings`). A saída das leis que já existiam ficou idêntica.
+- As listas de artigos foram comparadas com a Câmara, e as alterações, com o Senado. **Não foi uma revisão jurídica artigo por artigo.**
+- A Lei 8.213 usa a página completa (`l8213cons.htm`), porque a compilada trazia no art. 115, VI, a redação de uma medida provisória encerrada e não trazia o art. 124-G.
+- Omissões da página do Planalto, que o Nomos herda: Lei 8.213, art. 106, I, aparece riscado, e o art. 11, § 8º, VI, mostra a redação antiga junto da nova; os arts. 194 e 611 do CPP, revogados, não aparecem (`omitted_articles` no manifesto).
+- A Lei 15.371/2026 muda artigos da 8.213 a partir de 1º/01/2027. O `atualizador` deve trazer a mudança quando o Planalto publicar.
+
+Busca completa com o `gemini-embedding-2`, na mesma configuração:
+
+| Artigo certo entre os primeiros | 1º | 5 primeiros | 10 primeiros |
+|---|---|---|---|
+| CF/ADCT antes (86 perguntas) | 76 | 83 | 85 |
+| CF/ADCT depois (86) | 74 | 83 | 85 |
+| Códigos antes (50) | 30 | 47 | 50 |
+| Códigos depois (50) | 33 | 47 | 49 |
+| Leis do lote (37, rascunhos sem revisão jurídica) | 19 | 33 | 36 |
+
+- Entre os 5 primeiros, uma pergunta saiu (usucapião extraordinária, do 4º para o 7º) e outra entrou (justa causa, do 6º para o 4º).
+- O portão aceita 78 de 86, 46 de 50 e 32 de 37 respondíveis, como antes nas duas primeiras.
+- Em `review_queue.json`, cinco perguntas marcadas como sem resposta passaram pelo portão: quatro agora têm resposta no corpus (carência na 8.213, transação penal, relatório de impacto da LGPD e prazo do inquérito) e precisam de novo gabarito antes do teste final. A quinta é um erro: pede o índice do mês para reajustar aluguel, que nenhuma lei informa.
+
 ## Decisões tomadas
 
 1. **Regras de transição:** a EC 141 é uma norma própria. O campo `transition` do manifesto liga o art. 7º da CF ao art. 6º da emenda até 16/12/2027. Até lá, a tela avisa e o chat recebe a regra junto, com a data de hoje. Outra emenda com transição custa um manifesto.
-2. **Leis avulsas**, como a 7.716/1989, ficaram de fora. Cada uma custa um manifesto e a conferência da lista de artigos.
+2. **Leis avulsas** ficaram de fora até o primeiro lote (seção 6); outras, como a 7.716/1989, continuam fora. Cada uma custa um manifesto e a conferência da lista de artigos.
 
 ## Fora deste plano
 
