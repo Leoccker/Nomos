@@ -9,11 +9,11 @@ import secrets
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 
-@lru_cache(maxsize=1)
-def cipher() -> AESGCM:
-    key = base64.b64decode(os.environ["NOMOS_DATA_KEY"], validate=True)
+@lru_cache(maxsize=2)
+def cipher(variable: str = "NOMOS_DATA_KEY") -> AESGCM:
+    key = base64.b64decode(os.environ[variable], validate=True)
     if len(key) != 32:
-        raise ValueError("NOMOS_DATA_KEY must decode to exactly 32 bytes")
+        raise ValueError(f"{variable} must decode to exactly 32 bytes")
     return AESGCM(key)
 
 
@@ -40,9 +40,13 @@ def blob_path(case_id: str, version_id: str) -> Path:
 def write_blob(case_id: str, version_id: str, data: bytes) -> None:
     destination = blob_path(case_id, version_id)
     destination.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    replace_file(destination, encrypt(data, version_id.encode()))
+
+
+def replace_file(destination: Path, data: bytes) -> None:
     temporary = destination.with_suffix(".tmp")
     with temporary.open("xb") as file:
-        file.write(encrypt(data, version_id.encode()))
+        file.write(data)
         file.flush()
         os.fsync(file.fileno())
     temporary.replace(destination)
