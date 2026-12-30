@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { readdirSync, readFileSync } from 'node:fs'
 import { parseLawQuery as parse } from './lawQuery.ts'
 
 const norms = [
@@ -53,4 +54,14 @@ test('without a norms list the reference still works', () => {
   assert.deepEqual(parse('art. 5º', []), { ref: '5', norm: null })
   // The number of an unknown law is not an article.
   assert.deepEqual(parse('lei 8078', []), { ref: null, norm: null })
+})
+
+test('real aliases of laws whose names look alike', () => {
+  const manifests = new URL('../../../backend/data/manifests/', import.meta.url)
+  const published = readdirSync(manifests).flatMap(file => Object.entries(JSON.parse(readFileSync(new URL(file, manifests), 'utf8')).norms)
+    .map(([key, { aliases }]) => ({ key, aliases })))
+  for (const [input, ref, norm] of [['art. 312 do CPP', '312', 'cpp'], ['art. 300 do CPC', '300', 'cpc'], ['art. 121 do código penal', '121', 'cp'],
+    ['art. 28-A do código de processo penal', '28-A', 'cpp'], ['Decreto-Lei nº 911/1969, art. 3º', '3', 'dl911'], ['DL 911/69 art. 2', '2', 'dl911'],
+    ['art. 16 da Lei 8.213/91', '16', 'l8213'], ['Lei nº 9.099/1995, art. 61', '61', 'l9099']])
+    assert.deepEqual(parse(input, published), { ref, norm }, input)
 })

@@ -18,8 +18,8 @@ A premissa do corpus continua a mesma: cobertura útil, **curada e verificável*
 | Categoria do Planalto | Decisão | Motivo |
 |---|---|---|
 | Constituição | Incluída | CF, ADCT e as regras de transição da EC 141/2026. |
-| Códigos | Incluídos | CC, CDC, CLT, CP e CPC; são as fontes mais consultadas. Os demais entram por área. |
-| Leis | Incluir por área | Dezenas de milhares de leis, a maioria irrelevante para a prática (denominações, datas comemorativas). Entram as leis centrais de cada área atendida. |
+| Códigos | Incluídos | CC, CDC, CLT, CP, CPC e CPP; são as fontes mais consultadas. Os demais entram por área. |
+| Leis | Incluir por área | Dezenas de milhares de leis, a maioria irrelevante para a prática (denominações, datas comemorativas). Entram as leis centrais de cada área atendida. Já incluídas: LGPD, Benefícios do INSS (8.213/1991), LOAS (8.742/1993), alienação fiduciária (DL 911/1969 e 9.514/1997), Juizados Especiais (9.099/1995) e Inquilinato (8.245/1991). |
 | Decretos | Incluir os regulamentares | Apenas os que regulamentam as leis incluídas. |
 | Medidas Provisórias | Incluir com status | Necessárias na prática, mas caducam em até 120 dias. Exibir sempre o estado: em vigor até data, convertida em lei ou caducada. |
 | Projetos de Lei e PECs | Recurso separado | Não são direito vigente. Podem alimentar um acompanhamento legislativo com alertas, nunca fundamentar respostas. |

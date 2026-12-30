@@ -1,0 +1,36 @@
+{
+  "source_url": "https://www.planalto.gov.br/ccivil_03/leis/l9099.htm",
+  "encoding": "cp1252",
+  "required_text": [
+    "Art. 97."
+  ],
+  "parser_version": "l9099-p-1",
+  "norms": {
+    "l9099": {
+      "norm_urn": "urn:lex:br:federal:lei:1995-09-26;9099",
+      "name": "Lei dos Juizados Especiais (Lei nº 9.099/1995)",
+      "label": "Lei 9.099/1995",
+      "title": "Lei dos Juizados Especiais",
+      "aliases": [
+        "lei dos juizados especiais",
+        "lei dos juizados",
+        "9.099",
+        "9099"
+      ],
+      "base_article_range": [
+        1,
+        97
+      ],
+      "suffixed_articles": [
+        "12-A",
+        "90-A"
+      ],
+      "revoked_articles": [],
+      "expected_article_count": 99
+    }
+  },
+  "source_file": "l9099-2aaa58cb77a9f0d244500babf8216a871ec31a872a9d1d0e36459a74bdd5478c.htm",
+  "source_sha256": "2aaa58cb77a9f0d244500babf8216a871ec31a872a9d1d0e36459a74bdd5478c",
+  "retrieved_on": "2026-12-30",
+  "etag": "\"1566d-650289ea82d03\""
+}

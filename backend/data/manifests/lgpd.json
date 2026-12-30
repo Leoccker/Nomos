@@ -1,0 +1,52 @@
+{
+  "source_url": "https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13709compilado.htm",
+  "encoding": "cp1252",
+  "required_text": [
+    "LEI Nº 13.709",
+    "Art. 65."
+  ],
+  "parser_version": "lgpd-p-1",
+  "norms": {
+    "lgpd": {
+      "norm_urn": "urn:lex:br:federal:lei:2018-08-14;13709",
+      "name": "Lei Geral de Proteção de Dados Pessoais (Lei nº 13.709/2018)",
+      "label": "LGPD",
+      "title": "Lei Geral de Proteção de Dados",
+      "aliases": [
+        "lgpd",
+        "lei geral de proteção de dados",
+        "13.709",
+        "13709"
+      ],
+      "base_article_range": [
+        1,
+        65
+      ],
+      "suffixed_articles": [
+        "55-A",
+        "55-B",
+        "55-C",
+        "55-D",
+        "55-E",
+        "55-F",
+        "55-G",
+        "55-H",
+        "55-I",
+        "55-J",
+        "55-K",
+        "55-L",
+        "55-M",
+        "58-A",
+        "58-B"
+      ],
+      "revoked_articles": [
+        "55-B"
+      ],
+      "expected_article_count": 80
+    }
+  },
+  "source_file": "lgpd-2712c799a1ce025e08d03de28e40542f9b0b1a770ae1f661dd717503af99dbb9.htm",
+  "source_sha256": "2712c799a1ce025e08d03de28e40542f9b0b1a770ae1f661dd717503af99dbb9",
+  "retrieved_on": "2026-12-30",
+  "etag": "\"37fea-65029139c1daf\""
+}

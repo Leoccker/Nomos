@@ -1,6 +1,6 @@
 # Nomos
 
-Assistente jurídico com RAG para advogados. Ele responde perguntas sobre a Constituição, os principais códigos e a CLT e sobre os documentos de cada caso. Cada afirmação da resposta cita um trecho conferido literalmente na fonte. Quando não há base, o sistema se abstém.
+Assistente jurídico com RAG para advogados. Ele responde perguntas sobre a Constituição, os principais códigos, a CLT e outras leis de uso frequente e sobre os documentos de cada caso. Cada afirmação da resposta cita um trecho conferido literalmente na fonte. Quando não há base, o sistema se abstém.
 
 O Nomos nasceu como TCC, já concluído, e agora é desenvolvido como produto para escritórios. O MVP funciona, mas falta a validação jurídica e ele ainda não deve receber dados reais de clientes. O que falta para isso está no [caminho para produto](docs/caminho-para-produto.md). O detalhe técnico do que já funciona está no [roteiro do MVP](docs/mvp.md) e no [plano de implementação](plano-implementacao.md).
 
@@ -42,7 +42,7 @@ docker compose run --rm admin create-user --email pessoa@example.org
 - **Perguntas:** em caso normal, o `gemini-4-helium` recebe o caso (documentos, leis salvas, notas e as 10 últimas trocas do chat aberto; num caso acima de 100 mil tokens, só as páginas mais relevantes) e pode pedir uma busca na legislação. O servidor confere cada trecho citado antes de mostrar a resposta. Detalhes em [fluxo do chat](docs/fluxo-chat.md).
 - **Chats:** cada caso guarda vários chats, que podem ser reabertos ou excluídos de vez. O modelo só recebe o histórico do chat aberto.
 - **Modo confidencial:** nenhum modelo gera resposta; o copiloto mostra só os trechos encontrados. Perguntas e trechos ainda vão ao Google para gerar os embeddings ([ADR-002](docs/adr/002-embeddings-mvp.md)).
-- **Corpus:** CF, ADCT, CC, CDC, CLT, CP, CPC e EC 141/2026 (5.201 artigos), a partir de snapshots do [Planalto](https://www.planalto.gov.br/ccivil_03/constituicao/constituicao.htm) fixados por SHA-256. A data da coleta, a lista de artigos e os apelidos de cada lei ficam em [`backend/data/manifests/`](backend/data/manifests/). Artigos revogados aparecem na navegação, mas ficam fora da busca. A vigência em data específica ainda não é validada.
+- **Corpus:** CF, ADCT, CC, CDC, CLT, CP, CPC, CPP, EC 141/2026, LGPD, LOAS, DL 911/1969 e Leis 8.213/1991, 8.245/1991, 9.099/1995 e 9.514/1997 (6.643 artigos), a partir de snapshots do [Planalto](https://www.planalto.gov.br/ccivil_03/constituicao/constituicao.htm) fixados por SHA-256. A data da coleta, a lista de artigos e os apelidos de cada lei ficam em [`backend/data/manifests/`](backend/data/manifests/). Artigos revogados aparecem na navegação, mas ficam fora da busca. A vigência em data específica ainda não é validada.
 
 ## Dados e segurança
 

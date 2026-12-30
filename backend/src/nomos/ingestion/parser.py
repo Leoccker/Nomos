@@ -11,18 +11,20 @@ from hashlib import sha256
 from html.parser import HTMLParser
 import re
 
-# Planalto's own spellings: "A rt. 107", "Art 187", "Art. . 154", "Art. 1.072", "Art. 1337", "Art. 401A.", "Art. 359-M-A".
-ARTICLE_RE = re.compile(r"^A ?rt\b[\s.]*(\d{1,3}(?:\.\d{3})?|\d{4})(?!\d)((?:-[A-Z]\b){1,2}|[A-NP-Z](?=\.))?"
-                        r"\s*[º°o]?(?:[.\-]?\s+(?=\S)|\.(?=\()|-(?=[A-Z]))", re.I)
-RANGE_RE = re.compile(r"a (\d{1,3}(?:\.\d{3})?)\.? (?=\(Revogad)", re.I)
+# Planalto's own spellings: "A rt. 107", "Art 187", "Art. . 154", "Art. 1.072", "Art. 1337", "Art. 401A.", "Art. 359-M-A",
+# "Art. 6o-A.", "Art. 5 7. (VETADO)", "Art. 131.O Ministro".
+ARTICLE_RE = re.compile(r"^A ?rt\b[\s.]*(\d \d(?=\. \()|\d{1,3}(?:\.\d{3})?|\d{4})(?!\d)([º°o]?(?:-[A-Z]\b){1,2}|[A-NP-Z](?=\.))?"
+                        r"\s*[º°o]?(?:[.\-]?\s+(?=\S)|\.(?=\(|[AO] )|-(?=[A-Z]))", re.I)
+# "Art. 1.620. a 1.629. (Revogado", "Art. 144. a Art. 147. (Revogado", "Art. 561. e Art. 562. (Revogado".
+RANGE_RE = re.compile(r"[ae] (?:Art\. )?(\d{1,3}(?:\.\d{3})?)\.? (?=\(Revogad)", re.I)
 LEVELS = ("PARTE", "LIVRO", "TÍTULO", "SUBTÍTULO", "CAPÍTULO", "SEÇÃO", "SUBSEÇÃO")
 HEADING_RE = re.compile(r"^(PARTE (?=GERAL|ESPECIAL)|LIVRO\b|(?:SUB)?T[IÍ]TULO\b|CAP[IÍ]TULO\b|SEÇÃO\b|SUBSEÇÃO\b)", re.I)
 REVOKED_RE = re.compile(r"\b(?:Revogad|Suprimid)[oa]s?\b", re.I)
 LABEL_RE = re.compile(r"^(A ?rt\b|§|Parágrafo\b|Pena\b|[IVXLC]+(?:\s*[-–.)]| [a-z])|[a-z]\s*\))", re.I)
 # CP arts. 187 to 196: several revoked articles, each with its title, in one paragraph.
-REVOKED_LIST_RE = re.compile(r" (?=Art\.? \d+\. \(Revogad)|(?<=\)) (?=[A-Z][^()]* Art\.? \d+\. \(Revogad)")
+REVOKED_LIST_RE = re.compile(r"(?<! [ae]) (?=Art\.? \d+\. \(Revogad)|(?<=\)) (?=[A-Z][^()]* Art\.? \d+\. \(Revogad)")
 NOTE_RE = re.compile(r"\([^()]*(?:\([^()]*\)[^()]*)*\)")
-FOOTER_RE = re.compile(r"^(Brasília,|Rio de Janeiro, \d|Este texto não substitui)", re.I)
+FOOTER_RE = re.compile(r"^(Brasília ?,|Rio de Janeiro, (?:em )?\d|Este texto não substitui)", re.I)
 
 
 # Planalto glues emphasized words to their neighbours ("do<b>caput</b>deste"); an emphasis
@@ -99,7 +101,7 @@ class Article:
 
 
 def article_ref(match: re.Match) -> str:
-    return match[1].replace(".", "") + (f"-{match[2].strip('-').upper()}" if match[2] else "")
+    return re.sub("[. ]", "", match[1]) + (f"-{match[2].lstrip('º°o-').upper()}" if match[2] else "")
 
 
 def without_notes(line: str) -> str:
@@ -109,7 +111,7 @@ def without_notes(line: str) -> str:
 
 def is_title(line: str) -> bool:
     """A name such as "Feminicídio (Incluído pela Lei nº 14.994, de 2024)"; clauses end in ";", ":" or carry a label."""
-    title = without_notes(line).rstrip('."”')
+    title = without_notes(line).rstrip('."”’')
     return not LABEL_RE.match(title) and 3 < len(title) and title[-1].isalpha() and len(title.split()) <= 20
 
 
@@ -117,6 +119,7 @@ def parse_page(raw: bytes, manifest: dict) -> dict[str, list[Article]]:
     """A page may hold several norms (CF and ADCT).
 
     `starts_after` is the paragraph just before a norm's body; `ends_before`, the first one of an annex.
+    `wrapped_headings` tells that names in capitals may go on in the next paragraph (CPP).
     """
     parser = Paragraphs()
     parser.feed(raw.decode(manifest["encoding"]))
@@ -135,7 +138,8 @@ def parse_page(raw: bytes, manifest: dict) -> dict[str, list[Article]]:
             boundary = position(key, marker)
         if marker := spec.get("ends_before"):
             end = position(key, marker)
-        sections[key] = parse_section(parser.paragraphs[boundary + 1:end], spec["norm_urn"], spec["title"])
+        sections[key] = parse_section(parser.paragraphs[boundary + 1:end], spec["norm_urn"], spec["title"],
+                                      wrapped_headings=spec.get("wrapped_headings", False))
         end = boundary
     return {key: sections[key] for key in manifest["norms"]}
 
@@ -148,7 +152,8 @@ def split_revoked(paragraphs: list[tuple[str, str]]) -> Iterator[tuple[str, str]
             yield whole, current
 
 
-def parse_section(paragraphs: list[tuple[str, str]], urn: str, root_name: str) -> list[Article]:
+def parse_section(paragraphs: list[tuple[str, str]], urn: str, root_name: str, *,
+                  wrapped_headings: bool = False) -> list[Article]:
     headings: dict[str, str] = {}
     selected: dict[str, tuple[int, Article]] = {}
     refs: list[str] = []
@@ -175,6 +180,7 @@ def parse_section(paragraphs: list[tuple[str, str]], urn: str, root_name: str) -
                 selected[ref] = (rank, article)
 
     unnamed: str | None = None
+    wrapped: str | None = None
 
     for whole, current in split_revoked(paragraphs):
         if FOOTER_RE.match(whole):
@@ -190,25 +196,35 @@ def parse_section(paragraphs: list[tuple[str, str]], urn: str, root_name: str) -
                 headings[level] = without_notes(title)
             # "TÍTULO I" alone: the next paragraph is its name.
             unnamed = level if level != "PARTE" and len(headings[level].split()) == 2 else None
+            wrapped = None
             continue
 
         header = ARTICLE_RE.match(whole)
         if header:
-            unnamed = None
-            rubric = [lines.pop()] if lines and lines[-1][:1].isupper() and is_title(lines[-1]) else []
+            unnamed = wrapped = None
+            # "Juiz das Garantias" may have its "(Incluído pela Lei nº 13.964, de 2019)" in the next paragraph.
+            note = [lines.pop()] if len(lines) > 1 and not without_notes(lines[-1]) and is_title(lines[-2]) else []
+            rubric = [lines.pop(), *note] if lines and lines[-1][:1].isupper() and is_title(lines[-1]) else []
+            if note and not rubric:
+                lines += note
             publish()
             refs = [article_ref(header)]
             if span := RANGE_RE.match(whole[header.end():]):
                 refs = [str(number) for number in range(int(refs[0]), int(span[1].replace(".", "")) + 1)]
             path = " › ".join([root_name, *(headings[level] for level in LEVELS if level in headings)])
             in_force = ARTICLE_RE.match(current)
-            rest = without_notes(current[in_force.end():]).strip(" .") if in_force else ""
-            revoked = REVOKED_RE.search(current) and (not in_force or not rest or RANGE_RE.match(current[in_force.end():]))
+            rest = without_notes(current[in_force.end():]).strip(" .:") if in_force else ""
+            revoked = REVOKED_RE.search(current) and (not in_force or rest in ("", "Parágrafo único") or RANGE_RE.match(current[in_force.end():]))
             status = "revogado" if revoked else "texto_consolidado" if in_force else "historico"
-            rank = 3 if in_force else 2 if revoked else 0
+            # A revoked article may come back: Lei 8.213, art. 122, is on the page twice, revoked and then in force.
+            rank = 2 if revoked else 3 if in_force else 0
             lines = [*rubric, current]
+        elif wrapped_headings and (unnamed or wrapped) and without_notes(current).isupper():
+            # "DO PROCESSO E DO JULGAMENTO DOS CRIMES" / "CONTRA A PROPRIEDADE IMATERIAL": one name in two paragraphs.
+            wrapped, unnamed = unnamed or wrapped, None
+            headings[wrapped] += f" {without_notes(current)}"
         elif current and unnamed and is_title(current):
-            headings[unnamed] += f" {without_notes(current)}"
+            headings[unnamed] += f" {without_notes(current).rstrip('”’')}"
             unnamed = None
         elif current:
             # Outside an article only a rubric matters: it belongs to the next one.
@@ -233,6 +249,8 @@ def validate(raw: bytes, manifest: dict) -> dict[str, list[Article]]:
         first, last = expected_norm["base_article_range"]
         expected = {str(number) for number in range(first, last + 1)}
         expected.update(expected_norm["suffixed_articles"])
+        # Revoked long ago and not even mentioned on the page (CPP arts. 194 and 611), as confirmed by a person.
+        expected -= set(expected_norm.get("omitted_articles", ())) - set(refs)
         if len(refs) != len(set(refs)) or set(refs) != expected or len(refs) != expected_norm["expected_article_count"]:
             raise ValueError(f"{key} article manifest differs: missing={sorted(expected - set(refs))}, unexpected={sorted(set(refs) - expected)}")
         revoked = {article.ref for article in articles if article.source_status == "revogado"}

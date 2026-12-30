@@ -1,0 +1,36 @@
+{
+  "source_url": "https://www.planalto.gov.br/ccivil_03/leis/l8245compilado.htm",
+  "encoding": "cp1252",
+  "required_text": [
+    "Art. 90."
+  ],
+  "parser_version": "l8245-p-1",
+  "norms": {
+    "l8245": {
+      "norm_urn": "urn:lex:br:federal:lei:1991-10-18;8245",
+      "name": "Lei do Inquilinato (Lei nº 8.245/1991)",
+      "label": "Lei 8.245/1991",
+      "title": "Lei do Inquilinato",
+      "aliases": [
+        "lei do inquilinato",
+        "lei de locações",
+        "lei das locações",
+        "8.245",
+        "8245"
+      ],
+      "base_article_range": [
+        1,
+        90
+      ],
+      "suffixed_articles": [
+        "54-A"
+      ],
+      "revoked_articles": [],
+      "expected_article_count": 91
+    }
+  },
+  "source_file": "l8245-e62bec76469db439fb32cc3a4114897f0afd7421cdf1521b2ddb080163e7491c.htm",
+  "source_sha256": "e62bec76469db439fb32cc3a4114897f0afd7421cdf1521b2ddb080163e7491c",
+  "retrieved_on": "2026-12-30",
+  "etag": "\"17679-650289e6860fb\""
+}

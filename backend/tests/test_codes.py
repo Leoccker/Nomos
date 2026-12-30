@@ -1,4 +1,4 @@
-"""CP, CPC, CC and CLT: each page spells its articles in its own way."""
+"""Each page of the Planalto spells its articles in its own way."""
 
 from datetime import date
 import json
@@ -21,9 +21,12 @@ class CodesTests(unittest.TestCase):
         return next(item for item in self.laws[law] if item.ref == ref)
 
     def test_no_article_number_is_skipped(self):
-        for law, last in (("cp", 361), ("cpc", 1072), ("cc", 2046), ("clt", 922), ("cdc", 119)):
+        for law, last in (("cp", 361), ("cpc", 1072), ("cc", 2046), ("clt", 922), ("cdc", 119), ("lgpd", 65),
+                          ("l8213", 156), ("loas", 42), ("dl911", 9), ("l9514", 42), ("l9099", 97), ("l8245", 90)):
             numbers = {int(item.ref.split("-")[0]) for item in self.laws[law]}
             self.assertEqual(numbers, set(range(1, last + 1)), law)
+        # The page of the CPP does not even mention these two, revoked in 2003 and 1969.
+        self.assertEqual(set(range(1, 812)) - {int(item.ref.split("-")[0]) for item in self.laws["cpp"]}, {194, 611})
 
     def test_every_expected_answer_is_literal_text(self):
         self.assertEqual(broken_anchors(self.laws, DATA), [])
@@ -74,6 +77,33 @@ class CodesTests(unittest.TestCase):
                          "FUNDAMENTAIS E DA APLICAÇÃO DAS NORMAS PROCESSUAIS › CAPÍTULO I DAS NORMAS FUNDAMENTAIS DO PROCESSO CIVIL")
         self.assertIn("ESTADO DEMOCRÁTICO", self.article("cp", "359-I").heading_path)  # "ESTADO<br>DEMOCRÁTICO"
         self.assertTrue(self.article("cc", "1694").heading_path.endswith("SUBTÍTULO III Dos Alimentos"))
+
+    def test_spellings_of_the_first_batch_of_laws(self):
+        lines = ("Art. 5º - A todo trabalho de igual valor.", "Art. 6o Um.", "Art. 6o-A. Dois.", "Art. 6º-F Três.",
+                 "Art. 5 7. (VETADO).", "Art. 131.O Ministro poderá.", "Art. 144. a Art. 147. (Revogado pela Lei nº 1, de 2001)",
+                 "Art. 561. e Art. 562. (Revogado pela Lei nº 1, de 2001)", "Art. 632. (Revogado pela Lei nº 1, de 2001):")
+        found = {item.ref: item.source_status for item in parse_section([(line, line) for line in lines], "u", "Lei")}
+        revoked = {"144", "145", "146", "147", "561", "562", "632"}
+        self.assertEqual(found, {ref: "texto_consolidado" for ref in ("5", "6", "6-A", "6-F", "57", "131")}
+                         | dict.fromkeys(revoked, "revogado"))
+
+    def test_revoked_article_that_came_back_is_in_force(self):
+        self.assertIn("Se mais vantajoso", self.article("l8213", "122").text)
+
+    def test_lapsed_provisional_measure_is_not_the_current_text(self):
+        # The "compilado" page of this law still had the wording of MP 1.355/2026 and lacked art. 124-G.
+        self.assertIn("até o limite de 45%", self.article("l8213", "115").text)
+        self.assertIn("proteção", self.article("l8213", "124-G").text.casefold())
+
+    def test_title_and_heading_in_two_paragraphs(self):
+        self.assertTrue(self.article("cpp", "3-A").text.startswith("Juiz das Garantias\n(Incluído"))
+        self.assertNotIn("Garantias", self.article("cpp", "3").text)
+        self.assertTrue(self.article("cpp", "524").heading_path.endswith("DOS CRIMES CONTRA A PROPRIEDADE IMATERIAL"))
+        self.assertTrue(self.article("cpp", "524").text.startswith("Art. 524"))
+
+    def test_signatures_are_not_part_of_the_last_article(self):
+        self.assertNotIn("Brasília", self.article("lgpd", "65").text)
+        self.assertNotIn("Rio de Janeiro", self.article("cpp", "811").text)
 
     def test_clt_leaves_out_the_decree_and_the_annex(self):
         self.assertNotIn("GRUPO", self.article("clt", "922").text)

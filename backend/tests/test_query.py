@@ -47,6 +47,16 @@ class QueryReferenceTests(unittest.TestCase):
             ("art. 300 do Código de Processo Civil", ("300", "cpc")),
             ("art. 477, § 8º, da CLT", ("477", "clt")),
             ("art. 121 do Decreto-Lei nº 2.848/1940", ("121", "cp")),
+            ("art. 312 do CPP", ("312", "cpp")),
+            ("art. 28-A do Código de Processo Penal", ("28-A", "cpp")),
+            ("art. 18 da LGPD", ("18", "lgpd")),
+            ("art. 20 da Lei 8.742/93", ("20", "loas")),
+            ("art. 16 da Lei nº 8.213/1991", ("16", "l8213")),
+            ("art. 3º do Decreto-Lei nº 911/1969", ("3", "dl911")),
+            ("art. 3º do DL 911/69", ("3", "dl911")),
+            ("art. 26 da Lei 9.514/97", ("26", "l9514")),
+            ("art. 61 da Lei 9.099/95", ("61", "l9099")),
+            ("art. 59 da Lei do Inquilinato", ("59", "l8245")),
             ("art. 57 do contrato", ("57", None))):
             self.assertEqual(article_reference(question), expected, question)
 
@@ -57,6 +67,8 @@ class QueryReferenceTests(unittest.TestCase):
             ("O Código Civil e o CDC tratam de vício do produto?", {"cc", "cdc"}),
             ("Quando ocorre a constituição em mora do devedor?", set()),
             ("Requisitos da constituição de usufruto no Código Civil", {"cc"}),
+            ("O CPP e o CPC tratam de prazo; e o Código Penal?", {"cpp", "cpc", "cp"}),
+            ("Devo R$ 911 de aluguel", set()),
             ("Qual a pena para feminicídio?", set())):
             self.assertEqual(named_laws(question), expected, question)
 
