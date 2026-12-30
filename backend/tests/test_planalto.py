@@ -43,6 +43,10 @@ class UpdateTests(unittest.TestCase):
         self.assertIsNone(update(self.path, trim(self.page) + SCRIPT + b"outro token</script>", '"novo"'))
         self.assertEqual(self.files(), before)
 
+    def test_spaces_added_after_a_utf16_page_are_cut(self):
+        page = "<p>Lei Maria da Penha</p>".encode("utf-16")
+        self.assertEqual(trim(page + b" " * 1559), page)
+
     def test_changed_text_is_pinned_and_reported(self):
         old = self.manifest()
         page = self.edit("mini, pequenos e", "micro, pequenos e")

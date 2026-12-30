@@ -1,0 +1,84 @@
+{
+  "source_url": "https://www.planalto.gov.br/ccivil_03/leis/l5172.htm",
+  "encoding": "cp1252",
+  "required_text": [
+    "Art. 218."
+  ],
+  "parser_version": "ctn-p-1",
+  "norms": {
+    "ctn": {
+      "norm_urn": "urn:lex:br:federal:lei:1966-10-25;5172",
+      "name": "Código Tributário Nacional (Lei nº 5.172/1966)",
+      "label": "CTN",
+      "title": "Código Tributário Nacional",
+      "aliases": [
+        "ctn",
+        "código tributário nacional",
+        "5.172",
+        "5172"
+      ],
+      "base_article_range": [
+        1,
+        218
+      ],
+      "suffixed_articles": [
+        "18-A",
+        "35-A",
+        "82-A",
+        "113-A",
+        "127-A",
+        "155-A",
+        "165-A",
+        "170-A",
+        "171-A",
+        "171-B",
+        "171-C",
+        "185-A",
+        "191-A",
+        "194-A",
+        "199-A",
+        "208-A",
+        "208-B",
+        "208-C",
+        "208-D",
+        "208-E",
+        "208-F",
+        "208-G",
+        "208-H",
+        "208-I",
+        "208-J",
+        "211-A",
+        "211-B"
+      ],
+      "revoked_articles": [
+        "39",
+        "52",
+        "53",
+        "54",
+        "55",
+        "56",
+        "57",
+        "58",
+        "59",
+        "60",
+        "61",
+        "62",
+        "71",
+        "72",
+        "73",
+        "86",
+        "87",
+        "88",
+        "89",
+        "93",
+        "94",
+        "95"
+      ],
+      "expected_article_count": 245
+    }
+  },
+  "source_file": "ctn-2d74ba40796a886410dcb5fcb8fb1c73aa9e9d95556dc04487aa2cc71ad98276.htm",
+  "source_sha256": "2d74ba40796a886410dcb5fcb8fb1c73aa9e9d95556dc04487aa2cc71ad98276",
+  "retrieved_on": "2026-12-30",
+  "etag": "\"68af3-65af985a2c037\""
+}

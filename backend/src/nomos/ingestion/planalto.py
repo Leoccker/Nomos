@@ -45,7 +45,8 @@ def download(url: str, etag: str | None) -> tuple[bytes, str | None] | None:
 def trim(raw: bytes) -> bytes:
     """Corta o script anti-robô do fim: ele traz um token novo a cada download."""
     # Não dá para cortar em </html>: na página da CF essa tag aparece no meio do texto.
-    return raw.split(b'<script id="f5_cspm">')[0]
+    # A página da Lei 11.340 é UTF-16, e o servidor acrescenta espaços de um byte só no fim.
+    return raw.split(b'<script id="f5_cspm">')[0].rstrip(b" ")
 
 
 def unread_articles(paragraphs: list[tuple[str, str]]) -> list[str]:

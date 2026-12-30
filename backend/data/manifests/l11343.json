@@ -1,0 +1,59 @@
+{
+  "source_url": "https://www.planalto.gov.br/ccivil_03/_ato2004-2006/2006/lei/l11343.htm",
+  "encoding": "cp1252",
+  "required_text": [
+    "Art. 75."
+  ],
+  "parser_version": "l11343-p-1",
+  "norms": {
+    "l11343": {
+      "norm_urn": "urn:lex:br:federal:lei:2006-08-23;11343",
+      "name": "Lei de Drogas (Lei nº 11.343/2006)",
+      "label": "Lei 11.343/2006",
+      "title": "Lei de Drogas",
+      "aliases": [
+        "lei de drogas",
+        "lei antidrogas",
+        "11.343",
+        "11343"
+      ],
+      "base_article_range": [
+        1,
+        75
+      ],
+      "suffixed_articles": [
+        "7-A",
+        "8-A",
+        "8-B",
+        "8-C",
+        "8-D",
+        "8-E",
+        "8-F",
+        "19-A",
+        "22-A",
+        "22-B",
+        "23-A",
+        "23-B",
+        "26-A",
+        "40-A",
+        "50-A",
+        "60-A",
+        "62-A",
+        "63-A",
+        "63-B",
+        "63-C",
+        "63-D",
+        "63-E",
+        "63-F",
+        "65-A",
+        "67-A"
+      ],
+      "revoked_articles": [],
+      "expected_article_count": 100
+    }
+  },
+  "source_file": "l11343-0ad53d64e8a0b92783636c6f21d5986b576a2e3907ebcb8b0439098ff86e1571.htm",
+  "source_sha256": "0ad53d64e8a0b92783636c6f21d5986b576a2e3907ebcb8b0439098ff86e1571",
+  "retrieved_on": "2026-12-30",
+  "etag": "\"4003f-661ce5471533c\""
+}

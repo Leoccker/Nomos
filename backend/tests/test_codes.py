@@ -24,7 +24,9 @@ class CodesTests(unittest.TestCase):
 
     def test_no_article_number_is_skipped(self):
         for law, last in (("cp", 361), ("cpc", 1072), ("cc", 2046), ("clt", 922), ("cdc", 119), ("lgpd", 65),
-                          ("l8213", 156), ("loas", 42), ("dl911", 9), ("l9514", 42), ("l9099", 97), ("l8245", 90)):
+                          ("l8213", 156), ("loas", 42), ("dl911", 9), ("l9514", 42), ("l9099", 97), ("l8245", 90),
+                          ("l11340", 46), ("eca", 267), ("l5478", 29), ("l10741", 118), ("ctn", 218), ("l6830", 42), ("l11343", 75),
+                          ("lep", 204), ("l7716", 22), ("l11101", 201)):
             numbers = {int(item.ref.split("-")[0]) for item in self.laws[law]}
             self.assertEqual(numbers, set(range(1, last + 1)), law)
         # The page of the CPP does not even mention these two, revoked in 2003 and 1969.
@@ -112,6 +114,14 @@ class CodesTests(unittest.TestCase):
         lines = ("CAPÍTULO I", "DO PROCESSO", "DOS CRIMES", "Uma nota.", "OUTRO TEXTO", "Art. 1º Um.")
         article, = parse_section([(line, line) for line in lines], "u", "Lei", wrapped_headings=True)
         self.assertEqual(article.heading_path, "Lei › CAPÍTULO I DO PROCESSO DOS CRIMES")
+
+    def test_quoted_article_of_another_law_does_not_end_this_one(self):
+        self.assertIn("não suspende a execução da ordem de prisão", self.article("l5478", "19").text)
+
+    def test_headings_outside_paragraphs_and_with_combining_accents(self):
+        self.assertTrue(self.article("l11343", "33").heading_path.endswith("CAPÍTULO II DOS CRIMES"))
+        self.assertIn("(VETADO)", self.article("l11343", "65-A").text)
+        self.assertIn("Seção IV-B Da Consolidação", self.article("l11101", "69-G").heading_path)
 
     def test_omitted_articles_are_exactly_the_ones_in_the_manifest(self):
         path = next(path for path in manifest_paths() if path.stem == "cpp")

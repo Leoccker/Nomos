@@ -1,0 +1,40 @@
+{
+  "source_url": "https://www.planalto.gov.br/ccivil_03/leis/l7716.htm",
+  "encoding": "cp1252",
+  "required_text": [
+    "Art. 22."
+  ],
+  "parser_version": "l7716-p-1",
+  "norms": {
+    "l7716": {
+      "norm_urn": "urn:lex:br:federal:lei:1989-01-05;7716",
+      "name": "Lei do Racismo (Lei nº 7.716/1989)",
+      "label": "Lei 7.716/1989",
+      "title": "Lei do Racismo",
+      "aliases": [
+        "lei do racismo",
+        "lei de racismo",
+        "lei do crime racial",
+        "7.716",
+        "7716"
+      ],
+      "base_article_range": [
+        1,
+        22
+      ],
+      "suffixed_articles": [
+        "2-A",
+        "20-A",
+        "20-B",
+        "20-C",
+        "20-D"
+      ],
+      "revoked_articles": [],
+      "expected_article_count": 27
+    }
+  },
+  "source_file": "l7716-ee1ac4e2f77129b88a779c6350074f393976d2b556d54cb69edaa7110b48df73.htm",
+  "source_sha256": "ee1ac4e2f77129b88a779c6350074f393976d2b556d54cb69edaa7110b48df73",
+  "retrieved_on": "2026-12-30",
+  "etag": "\"6a9c-652511e13fb51\""
+}

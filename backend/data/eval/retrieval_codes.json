@@ -558,6 +558,286 @@
       "article_ref": "27",
       "evidence_anchor": "preferência para adquirir o imóvel locado",
       "review_status": "draft"
+    },
+    {
+      "question": "Quais medidas protetivas o juiz pode impor ao agressor da mulher?",
+      "norm": "l11340",
+      "article_ref": "22",
+      "evidence_anchor": "afastamento do lar",
+      "review_status": "draft"
+    },
+    {
+      "question": "O que é violência patrimonial contra a mulher?",
+      "norm": "l11340",
+      "article_ref": "7",
+      "evidence_anchor": "violência patrimonial",
+      "review_status": "draft"
+    },
+    {
+      "question": "Qual a pena para quem descumpre medida protetiva de urgência?",
+      "norm": "l11340",
+      "article_ref": "24-A",
+      "evidence_anchor": "Descumprir decisão judicial que defere medidas protetivas",
+      "review_status": "draft"
+    },
+    {
+      "question": "Em quanto tempo o juiz deve decidir o pedido de medida protetiva da mulher agredida?",
+      "norm": "l11340",
+      "article_ref": "18",
+      "evidence_anchor": "48 (quarenta e oito) horas",
+      "review_status": "draft"
+    },
+    {
+      "question": "Até que idade a pessoa é considerada criança?",
+      "norm": "eca",
+      "article_ref": "2",
+      "evidence_anchor": "doze anos de idade incompletos",
+      "review_status": "draft"
+    },
+    {
+      "question": "Por quanto tempo o adolescente infrator pode ficar internado?",
+      "norm": "eca",
+      "article_ref": "121",
+      "evidence_anchor": "três anos",
+      "review_status": "draft"
+    },
+    {
+      "question": "Qual a diferença mínima de idade entre quem adota e a criança adotada?",
+      "norm": "eca",
+      "article_ref": "42",
+      "evidence_anchor": "dezesseis anos mais velho",
+      "review_status": "draft"
+    },
+    {
+      "question": "Criança pode viajar sozinha para outra cidade sem autorização do juiz?",
+      "norm": "eca",
+      "article_ref": "83",
+      "evidence_anchor": "sem expressa autorização judicial",
+      "review_status": "draft"
+    },
+    {
+      "question": "O juiz fixa alimentos provisórios logo no início da ação?",
+      "norm": "l5478",
+      "article_ref": "4",
+      "evidence_anchor": "alimentos provisórios",
+      "review_status": "draft"
+    },
+    {
+      "question": "Por quantos dias o devedor de pensão pode ser preso segundo a Lei de Alimentos?",
+      "norm": "l5478",
+      "article_ref": "19",
+      "evidence_anchor": "60 (sessenta) dias",
+      "review_status": "draft"
+    },
+    {
+      "question": "O valor da pensão alimentícia pode ser revisto depois da sentença?",
+      "norm": "l5478",
+      "article_ref": "15",
+      "evidence_anchor": "não transita em julgado",
+      "review_status": "draft"
+    },
+    {
+      "question": "A partir de quando os alimentos fixados na ação são devidos?",
+      "norm": "l5478",
+      "article_ref": "13",
+      "evidence_anchor": "retroagem à data da citação",
+      "review_status": "draft"
+    },
+    {
+      "question": "A partir de que idade a pessoa é considerada idosa?",
+      "norm": "l10741",
+      "article_ref": "1",
+      "evidence_anchor": "60 (sessenta) anos",
+      "review_status": "draft"
+    },
+    {
+      "question": "Idoso paga passagem de ônibus na cidade?",
+      "norm": "l10741",
+      "article_ref": "39",
+      "evidence_anchor": "gratuidade dos transportes coletivos públicos",
+      "review_status": "draft"
+    },
+    {
+      "question": "O plano de saúde pode cobrar mais caro por causa da idade do idoso?",
+      "norm": "l10741",
+      "article_ref": "15",
+      "evidence_anchor": "cobrança de valores diferenciados em razão da idade",
+      "review_status": "draft"
+    },
+    {
+      "question": "Qual a pena para quem se apropria da aposentadoria de uma pessoa idosa?",
+      "norm": "l10741",
+      "article_ref": "102",
+      "evidence_anchor": "Apropriar-se",
+      "review_status": "draft"
+    },
+    {
+      "question": "Em quanto tempo prescreve a cobrança do crédito tributário?",
+      "norm": "ctn",
+      "article_ref": "174",
+      "evidence_anchor": "prescreve em cinco anos",
+      "review_status": "draft"
+    },
+    {
+      "question": "Quais situações suspendem a exigibilidade do crédito tributário?",
+      "norm": "ctn",
+      "article_ref": "151",
+      "evidence_anchor": "moratória",
+      "review_status": "draft"
+    },
+    {
+      "question": "O que é tributo?",
+      "norm": "ctn",
+      "article_ref": "3",
+      "evidence_anchor": "prestação pecuniária compulsória",
+      "review_status": "draft"
+    },
+    {
+      "question": "Quando o sócio responde pessoalmente pelas dívidas tributárias da empresa?",
+      "norm": "ctn",
+      "article_ref": "135",
+      "evidence_anchor": "excesso de podêres",
+      "review_status": "draft"
+    },
+    {
+      "question": "Qual o prazo para apresentar embargos à execução fiscal?",
+      "norm": "l6830",
+      "article_ref": "16",
+      "evidence_anchor": "30 (trinta) dias",
+      "review_status": "draft"
+    },
+    {
+      "question": "O que acontece com a execução fiscal quando não se encontram bens do devedor?",
+      "norm": "l6830",
+      "article_ref": "40",
+      "evidence_anchor": "suspenderá o curso da execução",
+      "review_status": "draft"
+    },
+    {
+      "question": "Qual a ordem dos bens para penhora na execução fiscal?",
+      "norm": "l6830",
+      "article_ref": "11",
+      "evidence_anchor": "dinheiro",
+      "review_status": "draft"
+    },
+    {
+      "question": "O executado tem quantos dias para pagar a dívida ativa depois de citado?",
+      "norm": "l6830",
+      "article_ref": "8",
+      "evidence_anchor": "prazo de 5 (cinco) dias",
+      "review_status": "draft"
+    },
+    {
+      "question": "Qual a pena para o tráfico de drogas?",
+      "norm": "l11343",
+      "article_ref": "33",
+      "evidence_anchor": "reclusão de 5 (cinco) a 15 (quinze) anos",
+      "review_status": "draft"
+    },
+    {
+      "question": "O que acontece com quem é pego com droga para consumo pessoal?",
+      "norm": "l11343",
+      "article_ref": "28",
+      "evidence_anchor": "advertência sobre os efeitos das drogas",
+      "review_status": "draft"
+    },
+    {
+      "question": "O réu primário pode ter a pena do tráfico reduzida?",
+      "norm": "l11343",
+      "article_ref": "33",
+      "evidence_anchor": "um sexto a dois terços",
+      "review_status": "draft"
+    },
+    {
+      "question": "Qual a pena para associação para o tráfico?",
+      "norm": "l11343",
+      "article_ref": "35",
+      "evidence_anchor": "Associarem-se duas ou mais pessoas",
+      "review_status": "draft"
+    },
+    {
+      "question": "Quantos dias de trabalho reduzem um dia da pena?",
+      "norm": "lep",
+      "article_ref": "126",
+      "evidence_anchor": "1 (um) dia de pena a cada 3 (três) dias de trabalho",
+      "review_status": "draft"
+    },
+    {
+      "question": "Que percentual da pena é preciso cumprir para progredir de regime?",
+      "norm": "lep",
+      "article_ref": "112",
+      "evidence_anchor": "ao menos 1/6 (um sexto) da pena",
+      "review_status": "draft"
+    },
+    {
+      "question": "Quais condutas do preso são falta grave?",
+      "norm": "lep",
+      "article_ref": "50",
+      "evidence_anchor": "fugir",
+      "review_status": "draft"
+    },
+    {
+      "question": "Quais são os direitos do preso?",
+      "norm": "lep",
+      "article_ref": "41",
+      "evidence_anchor": "alimentação suficiente e vestuário",
+      "review_status": "draft"
+    },
+    {
+      "question": "Qual a pena para injúria racial?",
+      "norm": "l7716",
+      "article_ref": "2-A",
+      "evidence_anchor": "Injuriar alguém",
+      "review_status": "draft"
+    },
+    {
+      "question": "Loja pode se recusar a atender um cliente por causa da raça?",
+      "norm": "l7716",
+      "article_ref": "5",
+      "evidence_anchor": "estabelecimento comercial",
+      "review_status": "draft"
+    },
+    {
+      "question": "É crime usar a suástica para divulgar o nazismo?",
+      "norm": "l7716",
+      "article_ref": "20",
+      "evidence_anchor": "cruz suástica",
+      "review_status": "draft"
+    },
+    {
+      "question": "É crime negar emprego em empresa privada por preconceito de cor?",
+      "norm": "l7716",
+      "article_ref": "4",
+      "evidence_anchor": "empresa privada",
+      "review_status": "draft"
+    },
+    {
+      "question": "Quais empresas podem pedir recuperação judicial?",
+      "norm": "l11101",
+      "article_ref": "48",
+      "evidence_anchor": "mais de 2 (dois) anos",
+      "review_status": "draft"
+    },
+    {
+      "question": "Por quanto tempo as execuções contra a empresa em recuperação ficam suspensas?",
+      "norm": "l11101",
+      "article_ref": "6",
+      "evidence_anchor": "180 (cento e oitenta) dias",
+      "review_status": "draft"
+    },
+    {
+      "question": "Em que ordem os credores são pagos na falência?",
+      "norm": "l11101",
+      "article_ref": "83",
+      "evidence_anchor": "150 (cento e cinquenta) salários-mínimos",
+      "review_status": "draft"
+    },
+    {
+      "question": "Quando o juiz decreta a falência do devedor?",
+      "norm": "l11101",
+      "article_ref": "94",
+      "evidence_anchor": "40 (quarenta) salários-mínimos",
+      "review_status": "draft"
     }
   ],
   "calibration": [
@@ -607,11 +887,11 @@
     },
     {
       "question": "Qual o fato gerador do IPTU?",
-      "supported": false
+      "supported": true
     },
     {
       "question": "Quais medidas socioeducativas podem ser aplicadas ao adolescente?",
-      "supported": false
+      "supported": true
     },
     {
       "question": "Qual a carência da aposentadoria por idade no INSS?",
@@ -623,7 +903,7 @@
     },
     {
       "question": "Qual a pena do tráfico de drogas?",
-      "supported": false
+      "supported": true
     },
     {
       "question": "Quantos pontos na carteira suspendem a habilitação?",
@@ -635,7 +915,7 @@
     },
     {
       "question": "Como pedir recuperação judicial de uma empresa?",
-      "supported": false
+      "supported": true
     },
     {
       "question": "Qual o prazo do inquilino para desocupar o imóvel no despejo?",

@@ -1,0 +1,35 @@
+{
+  "source_url": "https://www.planalto.gov.br/ccivil_03/leis/2003/l10.741.htm",
+  "encoding": "cp1252",
+  "required_text": [
+    "Art. 118."
+  ],
+  "parser_version": "l10741-p-1",
+  "norms": {
+    "l10741": {
+      "norm_urn": "urn:lex:br:federal:lei:2003-10-01;10741",
+      "name": "Estatuto da Pessoa Idosa (Lei nº 10.741/2003)",
+      "label": "Lei 10.741/2003",
+      "title": "Estatuto da Pessoa Idosa",
+      "aliases": [
+        "estatuto da pessoa idosa",
+        "estatuto do idoso",
+        "10.741",
+        "10741"
+      ],
+      "base_article_range": [
+        1,
+        118
+      ],
+      "suffixed_articles": [
+        "46-A"
+      ],
+      "revoked_articles": [],
+      "expected_article_count": 119
+    }
+  },
+  "source_file": "l10741-b18bd45cfb59fc64fa0068e927b7e2e05887e9e33cbb7bb287d0477fcbfe0f48.htm",
+  "source_sha256": "b18bd45cfb59fc64fa0068e927b7e2e05887e9e33cbb7bb287d0477fcbfe0f48",
+  "retrieved_on": "2026-12-30",
+  "etag": "\"342e1-663d8ebd6f417\""
+}

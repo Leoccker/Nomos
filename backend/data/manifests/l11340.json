@@ -1,0 +1,44 @@
+{
+  "source_url": "https://www.planalto.gov.br/ccivil_03/_ato2004-2006/2006/lei/l11340.htm",
+  "encoding": "utf-16",
+  "required_text": [
+    "Art. 46."
+  ],
+  "parser_version": "l11340-p-1",
+  "norms": {
+    "l11340": {
+      "norm_urn": "urn:lex:br:federal:lei:2006-08-07;11340",
+      "name": "Lei Maria da Penha (Lei nº 11.340/2006)",
+      "label": "Lei 11.340/2006",
+      "title": "Lei Maria da Penha",
+      "aliases": [
+        "lei maria da penha",
+        "11.340",
+        "11340"
+      ],
+      "base_article_range": [
+        1,
+        46
+      ],
+      "suffixed_articles": [
+        "10-A",
+        "12-A",
+        "12-B",
+        "12-C",
+        "12-D",
+        "14-A",
+        "16-A",
+        "17-A",
+        "24-A",
+        "38-A",
+        "40-A"
+      ],
+      "revoked_articles": [],
+      "expected_article_count": 57
+    }
+  },
+  "source_file": "l11340-3b7ac398d3ccf27033402475339c8933850d7e3b587e2182f3464e0dd2065887.htm",
+  "source_sha256": "3b7ac398d3ccf27033402475339c8933850d7e3b587e2182f3464e0dd2065887",
+  "retrieved_on": "2026-12-30",
+  "etag": "\"4032c-659cf438fa7f7\""
+}
