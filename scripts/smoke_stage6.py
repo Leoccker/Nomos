@@ -1,23 +1,19 @@
 """Destructive stage-6 checks. Run only against an isolated disposable Compose project.
 
-The database dump and blob archive are encrypted in a temporary file. The
-external deletion ledger is deliberately excluded from that backup.
+Packs a backup in the format of the server's nightly job (docs/operacao-segura.md)
+with a throwaway age key, restores it with scripts/restaurar.sh, then the data key rotation and the rate limit of the proxy.
 """
 
 import argparse
-from io import BytesIO
+import base64
 import os
 from pathlib import Path
 import secrets
 import select
 import subprocess
-import tarfile
 from tempfile import TemporaryDirectory
 import time
 from uuid import UUID
-
-from cryptography.exceptions import InvalidTag
-from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from smoke_stage23 import call, expect, wait_version
 
@@ -45,36 +41,26 @@ def database_count(project, table, case_id):
                        "-Atc", f"SELECT count(*) FROM {table} WHERE {column}='{case_id}'").strip())
 
 
-def pack_backup(project, target):
-    dump = compose(project, "exec", "-T", "db", "pg_dump", "-U", "nomos_admin", "-Fc", "nomos")
-    blobs = compose(project, "exec", "-T", "api", "tar", "-C", "/app", "-cf", "-", "private_blobs")
-    payload = BytesIO()
-    with tarfile.open(fileobj=payload, mode="w") as archive:
-        for name, content in (("database.dump", dump), ("private_blobs.tar", blobs)):
-            info = tarfile.TarInfo(name)
-            info.size = len(content)
-            archive.addfile(info, BytesIO(content))
-    key, nonce = AESGCM.generate_key(bit_length=256), os.urandom(12)
-    target.write_bytes(b"NOMOS-BACKUP-1" + nonce + AESGCM(key).encrypt(nonce, payload.getvalue(), None))
-    assert b"PGDMP" not in target.read_bytes()
-    damaged = bytearray(target.read_bytes())
-    damaged[-1] ^= 1
-    try:
-        AESGCM(key).decrypt(nonce, bytes(damaged)[26:], None)
-    except InvalidTag:
-        pass
-    else:
-        raise AssertionError("tampered backup was accepted")
-    return key
+def restore(project, *args):
+    return subprocess.run([str(ROOT / "scripts" / "restaurar.sh"), *map(str, args), "--substituir-dados"],
+                          capture_output=True, text=True, check=False,
+                          env=os.environ | {"COMPOSE_PROJECT_NAME": project, "COMPOSE_FILE": ":".join(FILES[1::2])})
 
 
-def unpack_backup(path, key):
-    encrypted = path.read_bytes()
-    assert encrypted.startswith(b"NOMOS-BACKUP-1")
-    nonce = encrypted[14:26]
-    data = AESGCM(key).decrypt(nonce, encrypted[26:], None)
-    with tarfile.open(fileobj=BytesIO(data), mode="r") as archive:
-        return archive.extractfile("database.dump").read(), archive.extractfile("private_blobs.tar").read()
+def pack_backup(project, target, key):
+    target.mkdir()
+    recipient = subprocess.run(["age-keygen", "-y", str(key)], check=True, capture_output=True, text=True).stdout.strip()
+    dump = compose(project, "exec", "-T", "db", "pg_dump", "-U", "nomos_admin", "-d", "nomos", "-Fc")
+    volumes = compose(project, "exec", "-T", "api", "tar", "-C", "/app", "-cf", "-", "private_blobs", "deletion_ledger")
+    volumes = subprocess.run(["zstd", "-q"], input=volumes, check=True, capture_output=True).stdout
+    for name, data in (("nomos-db.dump.age", dump), ("nomos-volumes.tar.zst.age", volumes)):
+        subprocess.run(["age", "-r", recipient, "-o", str(target / name)], input=data, check=True)
+    return dump
+
+
+def database_exists(project, name):
+    return compose(project, "exec", "-T", "db", "psql", "-U", "nomos_admin", "-d", "postgres", "-Atc",
+                   f"SELECT 1 FROM pg_database WHERE datname='{name}'").strip() == b"1"
 
 
 def wait_ready():
@@ -153,9 +139,12 @@ print('hostile source did not become an answer')
         expect(*call(f"/api/v1/cases/{keep_case}/chat/{gone['chat_id']}", method=method, token=outsider), 404)
     # A real pg_dump plus encrypted blob archive, before deleting the case and the chat.
     with TemporaryDirectory(prefix="nomos-stage6-") as directory:
-        backup = Path(directory) / "snapshot.enc"
-        key = pack_backup(project, backup)
-        assert backup.stat().st_size > 1000
+        backup, newest, key = (Path(directory) / name for name in ("backup", "newest", "key.txt"))
+        subprocess.run(["age-keygen", "-o", str(key)], check=True, capture_output=True)
+        dump = pack_backup(project, backup, key)
+        # The case really is in the backup, so its absence after the restore comes from the ledger.
+        assert restored_case.encode() in compose(project, "exec", "-T", "db", "pg_restore", "--data-only",
+                                                 "-t", "legal_case", "-f", "-", input_data=dump)
         # Force an in-flight extraction, then delete its case before publication.
         race_case = expect(*call("/api/v1/cases", method="POST", token=owner,
                                   payload={"title": "Job em andamento", "is_confidential": True}), 201)["id"]
@@ -189,22 +178,32 @@ worker.process_one(create_engine(os.environ['WORKER_DATABASE_URL']))
         expect(*call(f"/api/v1/cases/{restored_case}", method="DELETE", token=owner), 204)
         assert database_count(project, "legal_case", restored_case) == 0
         expect(*call(f"/api/v1/cases/{keep_case}/chat/{gone['chat_id']}", method="DELETE", token=owner), 204)
-        # Restore the old database and blobs, then replay tombstones before API startup.
-        compose(project, "stop", "api")
-        dump, blobs = unpack_backup(backup, key)
-        compose(project, "exec", "-T", "db", "pg_restore", "--clean", "--if-exists",
-                "--single-transaction", "-U", "nomos_admin", "-d", "nomos", input_data=dump)
-        compose(project, "run", "-T", "--no-deps", "--rm", "--entrypoint", "tar", "api",
-                "-C", "/app", "-xf", "-", input_data=blobs)
-        assert database_count(project, "legal_case", restored_case) == 1
-        restored_messages = database_count(project, "chat_message", keep_case)
-        compose(project, "run", "-T", "--no-deps", "--rm", "reconcile")
+        # The second backup holds the newer ledger, which the restore of the first one must use.
+        pack_backup(project, newest, key)
+        compose(project, "exec", "-T", "api", "rm", "/app/deletion_ledger/deletions.log")
+        volumes = backup / "nomos-volumes.tar.zst.age"
+        sealed = volumes.read_bytes()
+        volumes.write_bytes(sealed[:-1] + bytes([sealed[-1] ^ 1]))
+        assert restore(project, backup, newest, key).returncode != 0
+        assert not database_exists(project, "nomos_novo"), "a tampered backup reached the database"
+        # A document newer than the backup must leave the active files, and an open SQL client must not stop the swap.
+        compose(project, "exec", "-T", "api", "sh", "-c", "mkdir /app/private_blobs/newer && touch /app/private_blobs/newer/v.enc")
+        client = subprocess.Popen(command(project, "exec", "-T", "db", "psql", "-U", "nomos_admin", "-d", "nomos",
+                                          "-c", "SELECT pg_sleep(600)"),
+                                  cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        volumes.write_bytes(sealed)
+        restored = restore(project, backup, newest, key)
+        assert restored.returncode == 0, restored.stderr[-1800:]
+        assert client.wait(timeout=10) != 0, "the open SQL client should have been disconnected"
+        compose(project, "exec", "-T", "api", "sh", "-c",
+                "cd /app/private_blobs && [ ! -e newer ] && [ -e .anterior/newer/v.enc ]")
+        assert database_exists(project, "nomos_anterior")
+        wait_ready()
         for table in ("legal_case", "document", "private_chunk", "private_vector", "ingestion_job", "case_law"):
             assert database_count(project, table, restored_case) == 0, table
         assert database_count(project, "legal_case", keep_case) == 1
-        assert database_count(project, "chat_message", keep_case) == restored_messages - 1
-        compose(project, "up", "-d", "--no-deps", "api", "worker")
-        wait_ready()
+        # The injection probe and the kept chat; the deleted chat stays out.
+        assert database_count(project, "chat_message", keep_case) == 2
         expect(*call(f"/api/v1/cases/{restored_case}", token=owner), 404)
         expect(*call(f"/api/v1/cases/{keep_case}", token=owner), 200)
         expect(*call(f"/api/v1/cases/{keep_case}/chat/{gone['chat_id']}", token=owner), 404)
@@ -217,7 +216,36 @@ import sys
 assert not (Path('/app/private_blobs')/sys.argv[1]).exists()
 """
         compose(project, "exec", "-T", "api", "python", "-c", no_blob, restored_case)
-        print("Stage 6 smoke passed: injection, authorization, deletion during job, encrypted backup restore and tombstone replay")
+
+    os.environ["NOMOS_DATA_KEY_PREVIOUS"] = compose(project, "exec", "-T", "api", "printenv", "NOMOS_DATA_KEY").decode().strip()
+    os.environ["NOMOS_DATA_KEY"] = base64.b64encode(secrets.token_bytes(32)).decode()
+    rotate = ("run", "-T", "--build", "--rm", "rotate-key")
+    refused = subprocess.run(command(project, *rotate), cwd=ROOT, capture_output=True, text=True, check=False)
+    assert refused.returncode != 0 and "Stop the services first" in refused.stderr, refused.stderr[-1800:]
+    compose(project, "stop", "api", "worker")
+    # Two chat values, one citation or more, one extracted text and one file.
+    assert b"Re-encrypted 0 values" not in (first := compose(project, *rotate)) and b"and 0 files" not in first, first
+    assert b"Re-encrypted 0 values and 0 files" in compose(project, *rotate)
+    compose(project, "up", "-d", "api", "worker")
+    wait_ready()
+    [message] = expect(*call(f"/api/v1/cases/{keep_case}/chat/{kept['chat_id']}", token=owner), 200)
+    assert message["question"] == "Chat que continua", message
+    version = f"/api/v1/cases/{keep_case}/documents/{hostile['document_id']}/versions/{hostile['version_id']}/text"
+    assert hostile_text in str(expect(*call(version, token=owner), 200))
+    read_blob = "import sys; from nomos.security.crypto import read_blob; sys.stdout.buffer.write(read_blob(*sys.argv[1:]))"
+    assert compose(project, "exec", "-T", "api", "python", "-c", read_blob, keep_case,
+                   hostile["version_id"]).decode() == hostile_text
+
+    statuses = [call("/api/v1/auth/login", method="POST", payload={"email": "x", "password": "x"}) for _ in range(20)]
+    assert statuses[0][0] == 422 and statuses[-1][0] == 429, statuses
+    assert "Muitas solicitações" in statuses[-1][1]["detail"], statuses[-1]
+    other_client = {"X-Forwarded-For": "203.0.113.8"}
+    for path in ("login", "reset-password"):
+        assert call(f"/api/v1/auth/{path}", method="POST", payload={})[0] == 429, path
+        assert call(f"/api/v1/auth/{path}", method="POST", payload={}, headers=other_client)[0] == 422, path
+    assert call("/health/live")[0] == 200, "the login limit must not block the rest of the API"
+    print("Stage 6 smoke passed: injection, authorization, deletion during job, encrypted backup restore, "
+          "tombstone replay, key rotation and rate limit")
 
 
 if __name__ == "__main__":
