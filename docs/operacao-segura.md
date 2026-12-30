@@ -27,46 +27,31 @@ Depois de mudar o arquivo: `docker compose restart proxy`.
 
 ## Backup
 
-### Política
+A rotina já existe na VPS, fora deste repositório: o `cron` (`/etc/cron.d/nomos-backup-prep`) roda `/usr/local/sbin/docker-backup-prep.sh`, e o pacote vai para o Google Drive com o rclone. O script gera três arquivos cifrados com `age`, para a chave pública de `/etc/nomos-backup/recipient.txt`:
 
-- **Frequência:** diária. No pior caso, perde-se um dia de trabalho.
-- **Retenção:** 30 dias (`KEEP_DAYS` em `scripts/backup.sh`). Um caso excluído ainda existe, cifrado, nos backups até esse prazo; informe isso aos escritórios.
-- **Cópia externa:** copie a pasta para fora do servidor todo dia. Um backup só no servidor se perde com ele.
-- **Ensaio:** restaure um backup real numa máquina de teste a cada três meses.
+| Arquivo | Conteúdo |
+|---|---|
+| `nomos-db.dump.age` | Banco (`pg_dump -Fc`) |
+| `nomos-volumes.tar.zst.age` | Documentos (`private_blobs`) e lista de exclusões (`deletion_ledger`) |
+| `nomos-env.age` | `.env`, com a `NOMOS_DATA_KEY` e as senhas daquele dia |
 
-### Preparar a chave (uma vez, no computador do operador, não no servidor)
-
-```sh
-gpg --quick-gen-key nomos-backup default default never
-gpg --armor --export nomos-backup > nomos-backup-publica.asc
-gpg --armor --export-secret-keys nomos-backup > nomos-backup-privada.asc
-```
-
-Só o arquivo público vai para o servidor. Guarde o privado e a senha dele em dois lugares seguros: sem eles, nenhum backup abre.
-
-A `NOMOS_DATA_KEY` não entra no backup. Guarde-a também fora do servidor, separada dos backups: sem ela, documentos, conversas e notas restaurados ficam ilegíveis.
-
-### Rodar
-
-```sh
-scripts/backup.sh /var/backups/nomos /etc/nomos/nomos-backup-publica.asc
-```
-
-Cada execução cria uma pasta `nomos-<data em UTC>` com o banco, os arquivos e a lista de exclusões, tudo cifrado. Se algo falhar, o script sai com erro e não apaga nenhum backup antigo. Agende-o no `cron` ou no `systemd` e avise-se quando falhar.
+- **Chave privada do `age`:** abre os três arquivos, inclusive a `NOMOS_DATA_KEY`. Guarde-a fora da VPS e fora do Google Drive, em dois lugares seguros. Sem ela, nenhum backup abre.
+- **Retenção:** um caso excluído ainda existe, cifrado, nos backups antigos do Drive. Defina por quantos dias guardá-los e informe isso aos escritórios.
+- **Conferência:** veja de tempos em tempos se o arquivo do dia chegou ao Drive e restaure um backup real numa máquina de teste a cada três meses.
 
 ### Restaurar
 
-Precisa da chave privada: importe-a com `gpg --import` só para a restauração.
+Precisa de `age`, `zstd` e da chave privada, que só deve ficar no servidor durante a restauração. Abra o pacote do Drive (`vps-backup-<data>.tar.zst.age`) do dia escolhido e o do dia mais recente, e separe os arquivos `nomos-*.age` de cada um numa pasta.
 
 ```sh
-scripts/restaurar.sh /var/backups/nomos/nomos-<data> --substituir-dados
+scripts/restaurar.sh <pasta-do-dia> <pasta-do-dia-mais-recente> <chave-age.txt> --substituir-dados
 ```
 
-O script confere todos os arquivos antes de alterar algo, restaura num banco novo e só então troca. O banco anterior continua no servidor como `nomos_anterior`. As exclusões vêm do backup mais recente da mesma pasta, para que um caso apagado depois do backup escolhido não volte; por isso, numa máquina nova, copie também a pasta do backup mais recente.
+O script confere os arquivos do banco e dos documentos antes de alterar algo, restaura num banco novo e só então troca. O banco anterior continua no servidor como `nomos_anterior`. As exclusões vêm do backup mais recente, para que um caso apagado depois do dia escolhido não volte.
 
-Numa máquina nova, recrie antes o `.env` com a `NOMOS_DATA_KEY` da época do backup. Se a chave mudou desde então, restaure e faça a rotação abaixo com a chave antiga em `NOMOS_DATA_KEY_PREVIOUS`.
+Numa máquina nova, recrie antes o `.env` a partir do `nomos-env.age` do dia escolhido. Numa máquina em uso cuja `NOMOS_DATA_KEY` mudou desde então, restaure e faça a rotação abaixo com a chave daquele dia em `NOMOS_DATA_KEY_PREVIOUS`.
 
-Depois de conferir os dados, apague o `nomos_anterior` com o comando que o script mostra e remova a chave privada do servidor: `gpg --delete-secret-keys nomos-backup`.
+Depois de conferir os dados, apague o `nomos_anterior` com o comando que o script mostra e remova a chave privada do servidor.
 
 ## Rotação de chaves
 
@@ -76,7 +61,7 @@ Troque as chaves uma vez por ano e sempre que houver suspeita de vazamento ou sa
 
 O site fica fora do ar durante a troca.
 
-1. Faça um backup.
+1. Rode o backup e confira que ele terminou.
 2. No `.env`, passe o valor atual para `NOMOS_DATA_KEY_PREVIOUS` e ponha uma chave nova em `NOMOS_DATA_KEY`. O comando que gera a chave está no `.env.example`.
 3. Cifre tudo de novo e volte a subir:
 
@@ -87,7 +72,7 @@ docker compose up -d api worker
 ```
 
 4. Abra um caso com documento e conversa para conferir e apague `NOMOS_DATA_KEY_PREVIOUS` do `.env`.
-5. Guarde a chave antiga fora do servidor até vencer o último backup feito com ela (30 dias).
+5. A chave antiga continua no `nomos-env.age` dos backups daquela época, então não precisa de outra cópia.
 
 Se o comando falhar no meio, não suba a API: corrija o problema e rode-o de novo. Ele pula o que já foi trocado.
 
@@ -102,7 +87,7 @@ Crie a chave nova no Google, troque no `.env`, rode `docker compose up -d api at
 
 ### Chave dos backups
 
-Gere outro par e troque o arquivo público no servidor. Guarde a chave privada antiga até vencer o último backup feito com ela.
+Gere outro par com `age-keygen` fora do servidor e troque a chave pública em `/etc/nomos-backup/recipient.txt`. Guarde a chave privada antiga até apagar o último backup feito com ela.
 
 ## Fora do repositório
 

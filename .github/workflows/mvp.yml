@@ -32,6 +32,7 @@ jobs:
       - run: docker compose -f docker-compose.yml -f docker-compose.test-embeddings.yml up -d --build embeddings api
       - run: docker compose -f docker-compose.yml -f docker-compose.test-embeddings.yml run --rm --entrypoint python ingest -m nomos.retrieval.index_corpus
       - run: python scripts/smoke_stage45.py --project nomos-ci
+      - run: sudo apt-get update -q && sudo apt-get install -yq age
       - run: python scripts/smoke_stage6.py --project nomos-ci --disposable
       - if: always()
         run: docker compose down -v

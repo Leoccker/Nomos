@@ -1,7 +1,7 @@
 """Destructive stage-6 checks. Run only against an isolated disposable Compose project.
 
-Exercises the real scripts/backup.sh and scripts/restaurar.sh with a throwaway
-GPG key, then the data key rotation and the rate limit of the proxy.
+Packs a backup in the format of the server's nightly job (docs/operacao-segura.md)
+with a throwaway age key, restores it with scripts/restaurar.sh, then the data key rotation and the rate limit of the proxy.
 """
 
 import argparse
@@ -41,23 +41,21 @@ def database_count(project, table, case_id):
                        "-Atc", f"SELECT count(*) FROM {table} WHERE {column}='{case_id}'").strip())
 
 
-def script(project, name, *args):
-    return subprocess.run([str(ROOT / "scripts" / name), *map(str, args)], capture_output=True, text=True, check=False,
+def restore(project, *args):
+    return subprocess.run([str(ROOT / "scripts" / "restaurar.sh"), *map(str, args), "--substituir-dados"],
+                          capture_output=True, text=True, check=False,
                           env=os.environ | {"COMPOSE_PROJECT_NAME": project, "COMPOSE_FILE": ":".join(FILES[1::2])})
 
 
-def pack_backup(project, directory):
-    os.environ["GNUPGHOME"] = str(directory / "gpg")
-    (directory / "gpg").mkdir(mode=0o700)
-    subprocess.run(["gpg", "--batch", "--quiet", "--passphrase", "", "--quick-gen-key", "nomos-teste",
-                    "default", "default", "never"], check=True, capture_output=True)
-    public_key = directory / "publica.asc"
-    public_key.write_bytes(subprocess.run(["gpg", "--armor", "--export", "nomos-teste"], check=True,
-                                          capture_output=True).stdout)
-    (directory / "backups").mkdir()
-    result = script(project, "backup.sh", directory / "backups", public_key)
-    assert result.returncode == 0, result.stderr[-1800:]
-    return Path(result.stdout.strip())
+def pack_backup(project, target, key):
+    target.mkdir()
+    recipient = subprocess.run(["age-keygen", "-y", str(key)], check=True, capture_output=True, text=True).stdout.strip()
+    dump = compose(project, "exec", "-T", "db", "pg_dump", "-U", "nomos_admin", "-d", "nomos", "-Fc")
+    volumes = compose(project, "exec", "-T", "api", "tar", "-C", "/app", "-cf", "-", "private_blobs", "deletion_ledger")
+    volumes = subprocess.run(["zstd", "-q"], input=volumes, check=True, capture_output=True).stdout
+    for name, data in (("nomos-db.dump.age", dump), ("nomos-volumes.tar.zst.age", volumes)):
+        subprocess.run(["age", "-r", recipient, "-o", str(target / name)], input=data, check=True)
+    return dump
 
 
 def database_exists(project, name):
@@ -141,10 +139,9 @@ print('hostile source did not become an answer')
         expect(*call(f"/api/v1/cases/{keep_case}/chat/{gone['chat_id']}", method=method, token=outsider), 404)
     # A real pg_dump plus encrypted blob archive, before deleting the case and the chat.
     with TemporaryDirectory(prefix="nomos-stage6-") as directory:
-        backup = pack_backup(project, Path(directory))
-        dump = subprocess.run(["gpg", "--batch", "--quiet", "--decrypt", str(backup / "banco.dump.gpg")],
-                              check=True, capture_output=True).stdout
-        assert dump.startswith(b"PGDMP") and not (backup / "banco.dump.gpg").read_bytes().startswith(b"PGDMP")
+        backup, newest, key = (Path(directory) / name for name in ("backup", "newest", "key.txt"))
+        subprocess.run(["age-keygen", "-o", str(key)], check=True, capture_output=True)
+        dump = pack_backup(project, backup, key)
         # The case really is in the backup, so its absence after the restore comes from the ledger.
         assert restored_case.encode() in compose(project, "exec", "-T", "db", "pg_restore", "--data-only",
                                                  "-t", "legal_case", "-f", "-", input_data=dump)
@@ -181,17 +178,16 @@ worker.process_one(create_engine(os.environ['WORKER_DATABASE_URL']))
         expect(*call(f"/api/v1/cases/{restored_case}", method="DELETE", token=owner), 204)
         assert database_count(project, "legal_case", restored_case) == 0
         expect(*call(f"/api/v1/cases/{keep_case}/chat/{gone['chat_id']}", method="DELETE", token=owner), 204)
-        # A second backup holds the newer ledger; restoring the first one must still use it.
-        time.sleep(1)  # backup folders are named by the second
-        newer = script(project, "backup.sh", backup.parent, Path(directory) / "publica.asc")
-        assert newer.returncode == 0, newer.stderr[-1800:]
+        # The second backup holds the newer ledger, which the restore of the first one must use.
+        pack_backup(project, newest, key)
         compose(project, "exec", "-T", "api", "rm", "/app/deletion_ledger/deletions.log")
-        sealed = (backup / "arquivos.tar.gpg").read_bytes()
-        (backup / "arquivos.tar.gpg").write_bytes(sealed[:-1] + bytes([sealed[-1] ^ 1]))
-        assert script(project, "restaurar.sh", backup, "--substituir-dados").returncode != 0
+        volumes = backup / "nomos-volumes.tar.zst.age"
+        sealed = volumes.read_bytes()
+        volumes.write_bytes(sealed[:-1] + bytes([sealed[-1] ^ 1]))
+        assert restore(project, backup, newest, key).returncode != 0
         assert not database_exists(project, "nomos_novo"), "a tampered backup reached the database"
-        (backup / "arquivos.tar.gpg").write_bytes(sealed)
-        restored = script(project, "restaurar.sh", backup, "--substituir-dados")
+        volumes.write_bytes(sealed)
+        restored = restore(project, backup, newest, key)
         assert restored.returncode == 0, restored.stderr[-1800:]
         assert database_exists(project, "nomos_anterior")
         wait_ready()

@@ -106,6 +106,6 @@ python3 scripts/smoke_stage45.py --project <projeto>     # busca, citações, ch
 python3 scripts/smoke_stage6.py --project nomos-stage6 --disposable   # injeção, backup, restauração, rotação de chave e limite de taxa
 ```
 
-O `smoke_stage6` precisa do `gpg`. `smoke_stage45` e `smoke_stage6` usam o adaptador determinístico de `docker-compose.test-embeddings.yml`, que não chama o Google. A CI (`.github/workflows/mvp.yml`) roda tudo isso.
+O `smoke_stage6` precisa do `age` e do `zstd`. `smoke_stage45` e `smoke_stage6` usam o adaptador determinístico de `docker-compose.test-embeddings.yml`, que não chama o Google. A CI (`.github/workflows/mvp.yml`) roda tudo isso.
 
 A avaliação está em [avaliação do MVP](docs/avaliacao-mvp.md) e os experimentos em [`docs/experiments/`](docs/experiments/README.md). Ainda não há teste final nem validação jurídica humana. A política de recuperação com reranker local está desligada por padrão; ver [ajuste da recuperação](docs/ajuste-recuperacao.md).
