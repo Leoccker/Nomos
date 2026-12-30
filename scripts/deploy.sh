@@ -30,7 +30,10 @@ git merge --ff-only "$sha"
 
 # Tudo é compilado antes de mexer no que está no ar.
 step='compilar os serviços'; say "$step"
-docker compose build migrate reconcile api worker atualizador
+# Todos os serviços do Compose, menos o frontend: no servidor, o Caddy entrega os arquivos compilados.
+services=$(docker compose config --services | grep -vx frontend)
+mapfile -t services <<<"$services"
+docker compose build "${services[@]}"
 step='compilar o frontend'; say "$step"
 (cd frontend; npm ci; npm run build -- --outDir dist.new)
 
@@ -39,7 +42,7 @@ step='copiar o banco'; say "$step"
 mv "$base-antes-do-deploy.dump.tmp" "$base-antes-do-deploy.dump"
 
 step='recriar os serviços'; say "$step"
-docker compose up -d --no-build api worker atualizador
+docker compose up -d --no-build "${services[@]}"
 step='conferir a API'; say "$step"
 curl -fsS --max-time 5 --retry 30 --retry-delay 2 --retry-all-errors http://127.0.0.1:8000/health/ready
 

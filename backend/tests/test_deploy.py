@@ -6,7 +6,8 @@ from pathlib import Path
 
 SCRIPT = Path(__file__).parents[2] / "scripts" / "deploy.sh"
 STUBS = {
-    "docker": 'echo "docker $*" >> "$CALLS"\n[ "$2" != "$FAIL" ] || exit 1\n[ "$2" != config ] || echo \'{"name": "nomos"}\'',
+    "docker": 'echo "docker $*" >> "$CALLS"\n[ "$2" != "$FAIL" ] || exit 1\n'
+              'case "$*" in *--services) printf "api\\nproxy\\nfrontend\\n";; *json) echo \'{"name": "nomos"}\';; esac',
     "npm": '[ "$1" != run ] || { mkdir -p dist.new; echo novo > dist.new/index.html; }',
     "curl": '[ "$FAIL" != curl ]',
 }
@@ -55,6 +56,7 @@ class DeployTest(unittest.TestCase):
         done = self.deploy(self.new)
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         self.assertEqual((self.head(), self.index.read_text()), (self.new, "novo\n"))
+        self.assertIn("docker compose up -d --no-build api proxy\n", self.calls.read_text())
         self.calls.unlink()
         self.assertEqual(self.deploy(self.old).returncode, 0)
         self.assertEqual(self.head(), self.new)
