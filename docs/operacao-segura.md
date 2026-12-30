@@ -47,11 +47,11 @@ Precisa de `age`, `zstd` e da chave privada, que só deve ficar no servidor dura
 scripts/restaurar.sh <pasta-do-dia> <pasta-do-dia-mais-recente> <chave-age.txt> --substituir-dados
 ```
 
-O script confere os arquivos do banco e dos documentos antes de alterar algo, restaura num banco novo e só então troca. O banco anterior continua no servidor como `nomos_anterior`. As exclusões vêm do backup mais recente, para que um caso apagado depois do dia escolhido não volte.
+O script confere os arquivos do banco e dos documentos antes de alterar algo, restaura num banco novo e só então troca. O banco e os documentos anteriores continuam no servidor, como `nomos_anterior` e `private_blobs/.anterior`. As exclusões vêm do backup mais recente, para que um caso apagado depois do dia escolhido não volte.
 
 Numa máquina nova, recrie antes o `.env` a partir do `nomos-env.age` do dia escolhido. Numa máquina em uso cuja `NOMOS_DATA_KEY` mudou desde então, restaure e faça a rotação abaixo com a chave daquele dia em `NOMOS_DATA_KEY_PREVIOUS`.
 
-Depois de conferir os dados, apague o `nomos_anterior` com o comando que o script mostra e remova a chave privada do servidor.
+Depois de conferir os dados, apague os dados anteriores com os comandos que o script mostra, antes de qualquer rotação de chave, e remova a chave privada do servidor.
 
 ## Rotação de chaves
 

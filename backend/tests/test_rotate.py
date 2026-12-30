@@ -3,12 +3,12 @@ import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from cryptography.exceptions import InvalidTag
 
 from nomos.security import crypto
-from nomos.security.rotate import reencrypt, rotate_files
+from nomos.security.rotate import COLUMNS, main, reencrypt, rotate_files, rotate_rows
 
 KEYS = {name: base64.b64encode(name.encode() * 32).decode() for name in "abc"}
 
@@ -49,6 +49,37 @@ class RotateTest(unittest.TestCase):
         self.assertEqual(rotate_files(), 0)
         self.assertEqual(crypto.read_blob("caso", "v1"), b"original")
         self.assertEqual([path.name for path in Path(os.environ["NOMOS_BLOB_ROOT"]).glob("*/*")], ["v1.enc"])
+
+    def test_missing_or_repeated_key_is_refused(self):
+        for previous in (None, "a"):
+            self.use("a", previous=previous)
+            with self.assertRaisesRegex(SystemExit, "NOMOS_DATA_KEY_PREVIOUS"):
+                main()
+
+    def test_unlisted_encrypted_column_stops_before_any_change(self):
+        conn = Mock()
+        conn.execute.return_value = [*COLUMNS, ("new_table", "secret_ciphertext")]
+        with self.assertRaisesRegex(SystemExit, "secret_ciphertext"):
+            rotate_rows(conn)
+        conn.execute.assert_called_once()
+
+    def test_rows_move_to_the_new_key(self):
+        old = crypto.encrypt(b"nota", b"m1")
+        self.use("b", previous="a")
+        updates = []
+
+        def execute(statement, params=None, **_):
+            sql = str(statement)
+            if "information_schema" in sql:
+                return list(COLUMNS)
+            if sql.startswith("UPDATE"):
+                updates.append((sql, params))
+            return [("m1", old)] if sql.startswith("SELECT id,question_ciphertext") else []
+
+        self.assertEqual(rotate_rows(Mock(execute=execute)), 1)
+        [(sql, params)] = updates
+        self.assertIn("UPDATE chat_message SET question_ciphertext", sql)
+        self.assertEqual((params["id"], crypto.decrypt(params["data"], b"m1")), ("m1", b"nota"))
 
 
 if __name__ == "__main__":

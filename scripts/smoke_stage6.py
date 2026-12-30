@@ -186,9 +186,17 @@ worker.process_one(create_engine(os.environ['WORKER_DATABASE_URL']))
         volumes.write_bytes(sealed[:-1] + bytes([sealed[-1] ^ 1]))
         assert restore(project, backup, newest, key).returncode != 0
         assert not database_exists(project, "nomos_novo"), "a tampered backup reached the database"
+        # A document newer than the backup must leave the active files, and an open SQL client must not stop the swap.
+        compose(project, "exec", "-T", "api", "sh", "-c", "mkdir /app/private_blobs/newer && touch /app/private_blobs/newer/v.enc")
+        client = subprocess.Popen(command(project, "exec", "-T", "db", "psql", "-U", "nomos_admin", "-d", "nomos",
+                                          "-c", "SELECT pg_sleep(600)"),
+                                  cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         volumes.write_bytes(sealed)
         restored = restore(project, backup, newest, key)
         assert restored.returncode == 0, restored.stderr[-1800:]
+        assert client.wait(timeout=10) != 0, "the open SQL client should have been disconnected"
+        compose(project, "exec", "-T", "api", "sh", "-c",
+                "cd /app/private_blobs && [ ! -e newer ] && [ -e .anterior/newer/v.enc ]")
         assert database_exists(project, "nomos_anterior")
         wait_ready()
         for table in ("legal_case", "document", "private_chunk", "private_vector", "ingestion_job", "case_law"):
@@ -231,6 +239,10 @@ assert not (Path('/app/private_blobs')/sys.argv[1]).exists()
     statuses = [call("/api/v1/auth/login", method="POST", payload={"email": "x", "password": "x"}) for _ in range(20)]
     assert statuses[0][0] == 422 and statuses[-1][0] == 429, statuses
     assert "Muitas solicitações" in statuses[-1][1]["detail"], statuses[-1]
+    other_client = {"X-Forwarded-For": "203.0.113.8"}
+    for path in ("login", "reset-password"):
+        assert call(f"/api/v1/auth/{path}", method="POST", payload={})[0] == 429, path
+        assert call(f"/api/v1/auth/{path}", method="POST", payload={}, headers=other_client)[0] == 422, path
     assert call("/health/live")[0] == 200, "the login limit must not block the rest of the API"
     print("Stage 6 smoke passed: injection, authorization, deletion during job, encrypted backup restore, "
           "tombstone replay, key rotation and rate limit")

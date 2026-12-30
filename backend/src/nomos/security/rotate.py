@@ -65,7 +65,7 @@ def rotate_rows(conn) -> int:
 
 
 def main() -> None:
-    if not os.environ.get("NOMOS_DATA_KEY_PREVIOUS"):
+    if os.environ.get("NOMOS_DATA_KEY_PREVIOUS", "") in ("", os.environ["NOMOS_DATA_KEY"]):
         raise SystemExit("Set NOMOS_DATA_KEY_PREVIOUS to the old key and NOMOS_DATA_KEY to the new one")
     engine = create_engine(os.environ["DATABASE_URL"])
     with engine.begin() as conn:
