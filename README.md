@@ -97,7 +97,7 @@ Para inspecionar o banco, use DBeaver ou pgAdmin em `127.0.0.1:5432`, banco `nom
 
 Com a variável `DEPLOY_ENABLED=true` no repositório, todo push na `main` que passa na CI é publicado: o job `deploy` de `.github/workflows/mvp.yml` entra no servidor por SSH e executa `scripts/deploy.sh` com o commit testado. Sem a variável, o job é pulado.
 
-O script compila tudo antes de mexer no que está no ar, copia o banco, recria os serviços do Compose (menos o `frontend`), espera `/health/ready` e só então troca `frontend/dist`. A API fica fora do ar por alguns segundos. O detalhe de cada deploy fica no servidor, ao lado da pasta do projeto: `nomos-deploy.log` e `nomos-antes-do-deploy.dump`, a cópia do banco, trocada a cada deploy.
+O script compila tudo antes de mexer no que está no ar, copia o banco, recria os serviços do Compose (menos o `frontend`), espera `/health/ready` e só então troca `frontend/dist`. A API fica fora do ar por alguns segundos. O detalhe de cada deploy fica no servidor, dentro de `.git`: `deploy.log` e `antes-do-deploy.dump`, a cópia do banco, trocada a cada deploy.
 
 Não há volta automática. Se a API não ficar pronta, o job falha e o frontend anterior continua no ar; corrija ou reverta na `main`, e o push seguinte publica. Uma migração já aplicada não é desfeita pela reversão do código.
 
