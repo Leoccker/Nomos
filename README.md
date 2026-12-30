@@ -93,6 +93,23 @@ Os limites ficam na tabela `plan` e podem ser alterados no banco sem novo deploy
 
 Para inspecionar o banco, use DBeaver ou pgAdmin em `127.0.0.1:5432`, banco `nomos`, usuário `nomos_admin`, com a senha `NOMOS_DB_PASSWORD` do `.env`. Esse usuário pode alterar dados, então prefira o modo somente leitura.
 
+## Deploy
+
+Com a variável `DEPLOY_ENABLED=true` no repositório, todo push na `main` que passa na CI é publicado: o job `deploy` de `.github/workflows/mvp.yml` entra no servidor por SSH e executa `scripts/deploy.sh` com o commit testado. Sem a variável, o job é pulado.
+
+O script compila tudo antes de mexer no que está no ar, copia o banco, recria os serviços do Compose (menos o `frontend`), espera `/health/ready` e só então troca `frontend/dist`. A API fica fora do ar por alguns segundos. O detalhe de cada deploy fica no servidor, dentro de `.git`: `deploy.log` e `antes-do-deploy.dump`, a cópia do banco, trocada a cada deploy.
+
+Não há volta automática. Se a API não ficar pronta, o job falha e o frontend anterior continua no ar; corrija ou reverta na `main`, e o push seguinte publica. Uma migração já aplicada não é desfeita pela reversão do código.
+
+Para configurar, uma vez:
+
+1. No servidor, atualize o projeto para um commit que tenha `scripts/deploy.sh`. O servidor precisa de Git, Node, Python 3 e Docker com Compose.
+2. Crie uma chave SSH só para isso e instale a parte pública em `authorized_keys` presa ao script: `restrict,command="/opt/nomos/scripts/deploy.sh" ssh-ed25519 ...`.
+3. No GitHub, crie o ambiente `production`, limitado à branch `main`, com os secrets `DEPLOY_SSH_KEY` (chave privada), `DEPLOY_KNOWN_HOSTS` (linha do `known_hosts` do servidor, conferida) e `DEPLOY_TARGET` (`usuario@servidor`).
+4. Crie a variável `DEPLOY_ENABLED=true` no repositório. Para pausar o deploy, apague-a.
+
+A chave só executa o script, mas quem consegue enviar para a `main` decide o que roda no servidor. Proteja a branch.
+
 ## Verificação
 
 ```sh
