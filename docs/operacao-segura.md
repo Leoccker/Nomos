@@ -2,12 +2,12 @@
 
 Os comandos rodam na pasta do Nomos no servidor. O ensaio automático de tudo isto é o `scripts/smoke_stage6.py`.
 
-## Primeiro deploy desta versão
+## O serviço `proxy`
 
-O serviço `proxy` (nginx) passou a ocupar a porta `127.0.0.1:8000`, que antes era da API. O Caddy continua apontando para o mesmo endereço, mas o deploy precisa subir também o `proxy`; sem ele, o site fica fora do ar:
+O `proxy` (nginx) ocupa a porta `127.0.0.1:8000`, para onde o Caddy aponta; a API não publica mais porta. O `scripts/deploy.sh` já sobe os dois. Num deploy manual, inclua o `proxy`, senão o site fica fora do ar:
 
 ```sh
-docker compose up -d api proxy worker atualizador
+docker compose up -d --build api proxy worker atualizador
 ```
 
 ## Limite de taxa
@@ -23,7 +23,7 @@ Quem passa do limite recebe HTTP 429. O bloqueio por conta (5 senhas erradas em 
 
 O IP vem do `X-Forwarded-For` que o Caddy envia. Se um dia houver outro proxy na frente do Caddy, como uma CDN, configure `trusted_proxies` nele; sem isso, todos os visitantes contam como um só.
 
-Depois de mudar o arquivo: `docker compose restart proxy`.
+O arquivo faz parte da imagem do `proxy`, então uma mudança nele entra no próximo deploy.
 
 ## Backup
 
