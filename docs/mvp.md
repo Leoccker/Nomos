@@ -50,7 +50,7 @@ Ficam para depois do MVP: geração de contestação cível, exportações PDF/D
 - auditoria e exclusão repetida;
 - simulação de restauração de linha e blob removidos pelo `reconcile`.
 
-O isolamento do histórico de conversa é coberto por `smoke_stage45.py`, e o backup cifrado por `smoke_stage6.py`. A operação real de backup e a retenção continuam pré-requisitos de implantação.
+O isolamento do histórico de conversa é coberto por `smoke_stage45.py`, e o backup cifrado por `smoke_stage6.py`. A rotina de backup, a retenção e a rotação de chaves estão em [operação segura](operacao-segura.md); ativá-las no servidor continua pré-requisito de implantação.
 
 ### 3. Documentos de caso e jobs — concluída tecnicamente na API
 

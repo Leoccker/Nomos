@@ -515,7 +515,7 @@ Os três estados retornam HTTP 200. A abstenção é um resultado válido, não 
 | `NOMOS_LLM_MODEL` | `gemini-4-helium` (Gemini) | Nome do modelo, validado por regex. |
 | `OPENAI_API_KEY` | — | Alternativa ao Gemini. |
 | `NOMOS_CONTEXT_TOKENS` | `100000` | Tamanho estimado do caso enviado ao gerador; acima dele, só vão as páginas mais relevantes. |
-| `NOMOS_DATA_KEY` | — | Chave AES-256 (base64, 32 bytes) usada para cifrar mensagens e citações. |
+| `NOMOS_DATA_KEY` | — | Chave AES-256 (base64, 32 bytes) usada para cifrar mensagens e citações. Para trocá-la, ver [operação segura](operacao-segura.md). |
 
 ## 13. Observações e pontos de atenção
 

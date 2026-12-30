@@ -37,7 +37,7 @@ A coluna **Estado** vale para 30/11/2026, com o recorte CF/ADCT:
 | RNF01 | p95 de busca, primeiro progresso e resposta validada sob carga/hardware documentados; falhas reportadas. | G | Parcial: medido só com o E5 (busca p95 810 ms, meta 500 ms não atingida); refazer com Gemini |
 | RNF02 | Claims sem suporte ou com ID fabricado não chegam ao cliente; prompt hostil não burla o portão. | C,L | Implementado estruturalmente (`test_answer.py`, `smoke_stage6.py`); revisão humana pendente |
 | RNF03 | Inventário/retenção documentados; exclusão e restauração sem ressurgimento; egresso minimizado. | F,K,L | Parcial: exclusão e restauração ensaiadas; o caso inteiro vai ao gerador em casos normais e os embeddings são hospedados para todos |
-| RNF04 | RLS/pool, criptografia, gestão de chaves, temporários e backup ensaiados. | F,K | Parcial: RLS, AES-GCM e backup cifrado ensaiados; volumes cifrados e rotação de chave pendentes |
+| RNF04 | RLS/pool, criptografia, gestão de chaves, temporários e backup ensaiados. | F,K | Parcial: RLS, AES-GCM, backup cifrado e rotação de chave ensaiados; volumes cifrados pendentes |
 | RNF05 | Rotas sem violações críticas, fluxo de teclado e tarefas humanas com sucesso/tempo registrados. | H,I | Parcial: contraste e teclado revisados; sem `axe-core` nem participantes |
 | RNF06 | Benchmark com corpus real e sintético 100× registra qualidade, p95, memória e deleção por caso. | B,G / ADR-001 | Não iniciado |
 | RNF07 | Reinício de API/worker e falha do provedor preservam dados confirmados, exibem erro e permitem retentativa. | G,J | Parcial: falha do gerador cai no caminho local com aviso; retentativa de extração; reinício não ensaiado |
@@ -67,7 +67,7 @@ O MVP usa apenas CF/ADCT. Esta tabela registra a evidência do recorte e não en
 |---|---|---|
 | Corpus, contas, documentos e isolamento | `smoke.sh`, `smoke_stage23.py` e `smoke_stage45.py`, na CI; testes unitários de parser | Implementado e verificado na CI |
 | Citações e abstenção | Validação literal de trechos; claims falsas e instrução hostil rejeitadas nos testes; `gemini-embedding-2` com 15/18 no 1º lugar da busca vetorial em amostra exploratória (ADR-002) | Funcional; validade jurídica e generalização pendentes |
-| Exclusão e recuperação | `smoke_stage6.py`: job em andamento, `pg_dump`, blobs, backup cifrado e ledger de exclusão reaplicado | Verificado em Compose descartável; procedimento de produção pendente |
+| Exclusão e recuperação | `smoke_stage6.py`: job em andamento, `pg_dump`, blobs, backup cifrado e ledger de exclusão reaplicado | Verificado em Compose descartável; procedimento em `docs/operacao-segura.md`, a ativar no servidor |
 | Desempenho | Medido com o E5 antes de 15/10/2026: busca p95 810 ms; resposta local p95 648 ms (1 cliente) e 1250 ms (5 clientes) | Meta de busca p95 < 500 ms não atingida; repetir com Gemini |
 | Geração hospedada e custos | Gemini integrado em casos normais desde 27/09/2026; `gemini-4-helium` padrão desde 18/12/2026 (mediana de 4 s e cerca de US$ 0,007 por pergunta na [comparação com o hydrogen](docs/experiments/2026-12-18-helium-vs-hydrogen/README.md); antes, `gemini-4-hydrogen`, desde 30/11/2026); zero chamadas no caso confidencial com gerador espião | Custo e latência medidos só em amostra exploratória; repetir no conjunto revisado |
 | Avaliação final e usabilidade | 150 perguntas em rascunho; ferramenta de congelamento testada sinteticamente; interface inspecionada em 375/1024/1366 px | Revisão humana, holdout final e tarefas com usuários pendentes |

@@ -50,7 +50,7 @@ docker compose run --rm admin create-user --email pessoa@example.org
 - O texto da busca lexical fica em claro no PostgreSQL. Com dados reais, use volumes cifrados para banco, arquivos e backups.
 - O volume `deletion_ledger` fica fora do backup do banco. O serviço `reconcile` reaplica as exclusões antes de a API subir, inclusive depois de uma restauração.
 - A Gemini API usada é de plano pago. Uma chave de plano gratuito não deve receber dados reais ([ADR-003](docs/adr/003-geracao-hospedada.md)).
-- A rotação de chaves e a política de backup ainda precisam ser definidas antes de produção.
+- Backup cifrado, restauração, rotação de chaves e limite de taxa: [operação segura](docs/operacao-segura.md).
 
 ## Atualização das leis
 
@@ -103,9 +103,9 @@ PYTHONPATH=backend/src python3 -m unittest discover -s backend/tests -v
 ./scripts/smoke.sh                                       # subida, importação, API e idempotência
 python3 scripts/smoke_stage23.py --project <projeto>     # contas, isolamento, documentos, OCR, exclusão
 python3 scripts/smoke_stage45.py --project <projeto>     # busca, citações, chat e modo confidencial
-python3 scripts/smoke_stage6.py --project nomos-stage6 --disposable   # injeção, backup e restauração
+python3 scripts/smoke_stage6.py --project nomos-stage6 --disposable   # injeção, backup, restauração, rotação de chave e limite de taxa
 ```
 
-`smoke_stage45` e `smoke_stage6` usam o adaptador determinístico de `docker-compose.test-embeddings.yml`, que não chama o Google. A CI (`.github/workflows/mvp.yml`) roda tudo isso.
+O `smoke_stage6` precisa do `gpg`. `smoke_stage45` e `smoke_stage6` usam o adaptador determinístico de `docker-compose.test-embeddings.yml`, que não chama o Google. A CI (`.github/workflows/mvp.yml`) roda tudo isso.
 
 A avaliação está em [avaliação do MVP](docs/avaliacao-mvp.md) e os experimentos em [`docs/experiments/`](docs/experiments/README.md). Ainda não há teste final nem validação jurídica humana. A política de recuperação com reranker local está desligada por padrão; ver [ajuste da recuperação](docs/ajuste-recuperacao.md).

@@ -78,11 +78,21 @@ services:
     volumes:
       - private_blobs:/app/private_blobs
       - deletion_ledger:/app/deletion_ledger
-    ports:
-      - "127.0.0.1:8000:8000"
     depends_on:
       reconcile:
         condition: service_completed_successfully
+
+  # The only published way into the API: rate limits per client IP.
+  proxy:
+    image: nginx:1.30-alpine
+    restart: unless-stopped
+    volumes:
+      - ./deploy/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    ports:
+      - "127.0.0.1:8000:8080"
+    depends_on:
+      api:
+        condition: service_started
 
   reconcile:
     build:
@@ -193,6 +203,24 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg://nomos_admin:${NOMOS_DB_PASSWORD:?Set NOMOS_DB_PASSWORD in .env}@db:5432/nomos
     entrypoint: ["python", "-m", "nomos.security.admin"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  # Run with api and worker stopped; see docs/operacao-segura.md.
+  rotate-key:
+    profiles: ["tools"]
+    build:
+      context: ./backend
+      target: base
+    environment:
+      DATABASE_URL: postgresql+psycopg://nomos_admin:${NOMOS_DB_PASSWORD:?Set NOMOS_DB_PASSWORD in .env}@db:5432/nomos
+      NOMOS_DATA_KEY: ${NOMOS_DATA_KEY:?Set NOMOS_DATA_KEY in .env}
+      NOMOS_DATA_KEY_PREVIOUS: ${NOMOS_DATA_KEY_PREVIOUS:-}
+      NOMOS_BLOB_ROOT: /app/private_blobs
+    volumes:
+      - private_blobs:/app/private_blobs
+    command: ["python", "-m", "nomos.security.rotate"]
     depends_on:
       migrate:
         condition: service_completed_successfully
