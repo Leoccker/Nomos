@@ -16,7 +16,7 @@ As regras ficam em [`deploy/nginx.conf`](../deploy/nginx.conf) e valem por IP:
 
 | Rotas | Limite | Folga |
 |---|---|---|
-| Login e troca de senha | 20 por minuto | 10 |
+| Login, troca de senha e exclusão de conta | 20 por minuto | 10 |
 | Todas as outras | 20 por segundo | 60 |
 
 Quem passa do limite recebe HTTP 429. O bloqueio por conta (5 senhas erradas em 15 minutos) e a cota de perguntas do plano continuam valendo na API. Os números são iniciais: reveja-os com o uso real, porque um escritório inteiro pode sair pelo mesmo IP.
@@ -36,7 +36,7 @@ A rotina já existe na VPS, fora deste repositório: o `cron` (`/etc/cron.d/nomo
 | `nomos-env.age` | `.env`, com a `NOMOS_DATA_KEY` e as senhas daquele dia |
 
 - **Chave privada do `age`:** abre os três arquivos, inclusive a `NOMOS_DATA_KEY`. Guarde-a fora da VPS e fora do Google Drive, em dois lugares seguros. Sem ela, nenhum backup abre.
-- **Retenção:** um caso excluído ainda existe, cifrado, nos backups antigos do Drive. Defina por quantos dias guardá-los e informe isso aos escritórios.
+- **Retenção:** um caso, documento ou conta excluídos ainda existem, cifrados, nos backups antigos do Drive. O prazo escolhido é de 7 dias; a limpeza dos mais antigos é feita na rotina da VPS, não neste repositório.
 - **Conferência:** veja de tempos em tempos se o arquivo do dia chegou ao Drive e restaure um backup real numa máquina de teste a cada três meses.
 
 ### Restaurar
@@ -47,7 +47,7 @@ Precisa de `age`, `zstd` e da chave privada, que só deve ficar no servidor dura
 scripts/restaurar.sh <pasta-do-dia> <pasta-do-dia-mais-recente> <chave-age.txt> --substituir-dados
 ```
 
-O script confere os arquivos do banco e dos documentos antes de alterar algo, restaura num banco novo e só então troca. O banco e os documentos anteriores continuam no servidor, como `nomos_anterior` e `private_blobs/.anterior`. As exclusões vêm do backup mais recente, para que um caso apagado depois do dia escolhido não volte.
+O script confere os arquivos do banco e dos documentos antes de alterar algo, restaura num banco novo e só então troca. O banco e os documentos anteriores continuam no servidor, como `nomos_anterior` e `private_blobs/.anterior`. As exclusões vêm do backup mais recente, para que um caso, documento, chat ou conta apagados depois do dia escolhido não voltem.
 
 Numa máquina nova, recrie antes o `.env` a partir do `nomos-env.age` do dia escolhido. Numa máquina em uso cuja `NOMOS_DATA_KEY` mudou desde então, restaure e faça a rotação abaixo com a chave daquele dia em `NOMOS_DATA_KEY_PREVIOUS`.
 

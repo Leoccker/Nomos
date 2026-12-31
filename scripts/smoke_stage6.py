@@ -137,7 +137,12 @@ print('hostile source did not become an answer')
                   for question in ("Chat que será excluído", "Chat que continua")]
     for method in ("GET", "DELETE"):
         expect(*call(f"/api/v1/cases/{keep_case}/chat/{gone['chat_id']}", method=method, token=outsider), 404)
-    # A real pg_dump plus encrypted blob archive, before deleting the case and the chat.
+    extra = expect(*call(f"/api/v1/cases/{keep_case}/documents", method="POST", token=owner,
+                         raw=b"Documento avulso que sera excluido depois do backup.",
+                         headers={"Content-Type": "text/plain", "X-Filename": "avulso.txt"}), 202)
+    assert wait_version(keep_case, extra["document_id"], extra["version_id"], owner)["processing_status"] == "ready"
+    outsider_case = expect(*call("/api/v1/cases", method="POST", token=outsider, payload={"title": "Conta excluída"}), 201)["id"]
+    # A real pg_dump plus encrypted blob archive, before deleting the case, the chat, the document and the account.
     with TemporaryDirectory(prefix="nomos-stage6-") as directory:
         backup, newest, key = (Path(directory) / name for name in ("backup", "newest", "key.txt"))
         subprocess.run(["age-keygen", "-o", str(key)], check=True, capture_output=True)
@@ -145,13 +150,10 @@ print('hostile source did not become an answer')
         # The case really is in the backup, so its absence after the restore comes from the ledger.
         assert restored_case.encode() in compose(project, "exec", "-T", "db", "pg_restore", "--data-only",
                                                  "-t", "legal_case", "-f", "-", input_data=dump)
-        # Force an in-flight extraction, then delete its case before publication.
+        # Force an in-flight extraction, then delete its document or its case before publication.
         race_case = expect(*call("/api/v1/cases", method="POST", token=owner,
                                   payload={"title": "Job em andamento", "is_confidential": True}), 201)["id"]
         compose(project, "stop", "worker")
-        expect(*call(f"/api/v1/cases/{race_case}/documents", method="POST", token=owner,
-                     raw=b"Sentinela do job em andamento com direito de defesa.",
-                     headers={"Content-Type": "text/plain", "X-Filename": "lento.txt"}), 202)
         slow_worker = """import os,time
 from sqlalchemy import create_engine
 import nomos.documents.worker as worker
@@ -163,21 +165,30 @@ def slow(data,media):
 worker.extract=slow
 worker.process_one(create_engine(os.environ['WORKER_DATABASE_URL']))
 """
-        process = subprocess.Popen(command(project, "run", "-T", "--no-deps", "--rm",
-                                           "--entrypoint", "python", "worker", "-c", slow_worker),
-                                   cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-        ready, _, _ = select.select([process.stdout], [], [], 40)
-        if not ready or process.stdout.readline().strip() != "extraction_started":
-            process.kill()
-            raise AssertionError("slow worker did not claim the queued job")
-        expect(*call(f"/api/v1/cases/{race_case}", method="DELETE", token=owner), 204)
-        _, worker_error = process.communicate(timeout=20)
-        assert process.returncode == 0, worker_error[-1000:]
+        for whole_case in (False, True):
+            racing = expect(*call(f"/api/v1/cases/{race_case}/documents", method="POST", token=owner,
+                                  raw=b"Sentinela do job em andamento com direito de defesa.",
+                                  headers={"Content-Type": "text/plain", "X-Filename": "lento.txt"}), 202)
+            process = subprocess.Popen(command(project, "run", "-T", "--no-deps", "--rm",
+                                               "--entrypoint", "python", "worker", "-c", slow_worker),
+                                       cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            ready, _, _ = select.select([process.stdout], [], [], 40)
+            if not ready or process.stdout.readline().strip() != "extraction_started":
+                process.kill()
+                raise AssertionError("slow worker did not claim the queued job")
+            target = "" if whole_case else f"/documents/{racing['document_id']}"
+            expect(*call(f"/api/v1/cases/{race_case}{target}", method="DELETE", token=owner), 204)
+            _, worker_error = process.communicate(timeout=20)
+            assert process.returncode == 0, worker_error[-1000:]
+            for table in ("document", "private_chunk", "ingestion_job"):
+                assert database_count(project, table, race_case) == 0, table
         for table in ("legal_case", "document", "private_chunk", "private_vector", "ingestion_job", "case_law"):
             assert database_count(project, table, race_case) == 0, table
         expect(*call(f"/api/v1/cases/{restored_case}", method="DELETE", token=owner), 204)
         assert database_count(project, "legal_case", restored_case) == 0
         expect(*call(f"/api/v1/cases/{keep_case}/chat/{gone['chat_id']}", method="DELETE", token=owner), 204)
+        expect(*call(f"/api/v1/cases/{keep_case}/documents/{extra['document_id']}", method="DELETE", token=owner), 204)
+        expect(*call("/api/v1/auth/delete-account", method="POST", token=outsider, payload={"password": password}), 204)
         # The second backup holds the newer ledger, which the restore of the first one must use.
         pack_backup(project, newest, key)
         compose(project, "exec", "-T", "api", "rm", "/app/deletion_ledger/deletions.log")
@@ -202,6 +213,12 @@ worker.process_one(create_engine(os.environ['WORKER_DATABASE_URL']))
         for table in ("legal_case", "document", "private_chunk", "private_vector", "ingestion_job", "case_law"):
             assert database_count(project, table, restored_case) == 0, table
         assert database_count(project, "legal_case", keep_case) == 1
+        assert database_count(project, "document", keep_case) == 1, "the deleted document came back"
+        assert database_count(project, "legal_case", outsider_case) == 0
+        assert emails[1].encode() not in compose(project, "exec", "-T", "db", "psql", "-U", "nomos_admin",
+                                                 "-d", "nomos", "-Atc", "SELECT email FROM app_user")
+        compose(project, "exec", "-T", "api", "sh", "-c",
+                f"cd /app/private_blobs/{keep_case} && [ -e {hostile['version_id']}.enc ] && [ ! -e {extra['version_id']}.enc ]")
         # The injection probe and the kept chat; the deleted chat stays out.
         assert database_count(project, "chat_message", keep_case) == 2
         expect(*call(f"/api/v1/cases/{restored_case}", token=owner), 404)

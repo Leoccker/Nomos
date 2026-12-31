@@ -11,6 +11,7 @@ import type { AuditEvent, Case, CaseDocument, CaseSection, Chat, ChatMode, Citat
 import type { Question } from './AskForm'
 import { AuditDialog } from './AuditDialog'
 import { CaseHeader } from './CaseHeader'
+import { DeleteAccountDialog } from './DeleteAccountDialog'
 import { DeleteDialog } from './DeleteDialog'
 import { CaseSidebar } from './CaseSidebar'
 import { CopilotPanel } from './CopilotPanel'
@@ -34,6 +35,8 @@ export function WorkspacePage({ token, caseId: requestedId, section, requestedCh
   const [auditEvents, setAuditEvents] = useState<AuditEvent[] | null>(null)
   const [deleting, setDeleting] = useState<Case | null>(null)
   const [deletingChat, setDeletingChat] = useState<Chat | null>(null)
+  const [deletingDocument, setDeletingDocument] = useState<CaseDocument | null>(null)
+  const [deletingAccount, setDeletingAccount] = useState(false)
   const [busy, setBusy] = useState('')
   // Pergunta em andamento; só aparece no chat em que foi feita.
   const [pending, setPending] = useState<(Question & { caseId: string; chatId: string | null }) | null>(null)
@@ -55,7 +58,7 @@ export function WorkspacePage({ token, caseId: requestedId, section, requestedCh
   const restore = () => { opener.current?.focus(); opener.current = null }
   const dismissReader = () => { setReader(null); restore() }
   const dismissAudit = () => { setAuditEvents(null); restore() }
-  const dismissDelete = () => { setDeleting(null); setDeletingChat(null); restore() }
+  const dismissDelete = () => { setDeleting(null); setDeletingChat(null); setDeletingDocument(null); setDeletingAccount(false); restore() }
   const dismissChat = () => { setChatOpen(false); restore() }
 
   useEscape(chatOpen && !deletingChat, dismissChat)
@@ -156,6 +159,19 @@ export function WorkspacePage({ token, caseId: requestedId, section, requestedCh
     })
     removing.current = ''
     setDeletingChat(null); setTimeout(restore)
+  }
+
+  async function deleteDocument() {
+    if (!deletingDocument || !caseId) return
+    const target = deletingDocument.id
+    await run('delete-document', async () => {
+      await request(token, `/api/v1/cases/${caseId}/documents/${target}`, { method: 'DELETE' })
+      // O leitor pode estar mostrando o texto do documento que acabou de sair.
+      setReader(null); refreshDocuments(); setAnnounce('Documento excluído')
+      // O botão que abriu o diálogo sumiu com o documento.
+      opener.current = document.getElementById('main')
+    })
+    setDeletingDocument(null); setTimeout(restore)
   }
 
   async function vote(messageId: string, value: Vote) {
@@ -276,7 +292,7 @@ export function WorkspacePage({ token, caseId: requestedId, section, requestedCh
 
   return <div className="grid h-screen min-h-[560px] grid-cols-[282px_minmax(0,1fr)_auto] overflow-hidden bg-paper max-laptop:grid-cols-[252px_minmax(0,1fr)] max-mobile:block max-mobile:h-dvh max-mobile:min-h-0">
     <SkipLink />
-    <CaseSidebar cases={cases} caseId={caseId} open={caseMenu} onClose={() => setCaseMenu(false)} onNewCase={newCase} onSelect={selectCase} onDelete={item => { remember(); setDeleting(item) }} onCorpus={onCorpus} onLogout={onLogout} />
+    <CaseSidebar cases={cases} caseId={caseId} open={caseMenu} onClose={() => setCaseMenu(false)} onNewCase={newCase} onSelect={selectCase} onDelete={item => { remember(); setDeleting(item) }} onCorpus={onCorpus} onLogout={onLogout} onDeleteAccount={() => { remember(); setDeletingAccount(true) }} />
 
     <main className={`flex min-h-0 min-w-0 flex-col overflow-y-auto bg-paper max-mobile:h-dvh ${mobileView === 'chat' ? 'max-mobile:hidden' : ''}`} id="main" tabIndex={-1}>
       <div className="focus-on-dark hidden items-center justify-between bg-navy-dark px-4 py-2.5 text-white max-mobile:flex">
@@ -305,7 +321,7 @@ export function WorkspacePage({ token, caseId: requestedId, section, requestedCh
               ? <ProfilePanel key={selected.id} token={token} caseId={selected.id} canEdit={selected.is_owner} onError={setError} />
               : section === 'leis'
               ? <LawsPanel laws={laws} onOpen={openLaw} onRemove={removeLaw} onOpenCurrent={openCurrentLaw} onSaveNote={saveNote} onAdd={article => saveLaw(article.source_version_id, `${article.norm_label} · Art. ${article.article_ref}`)} />
-              : <DocumentsPanel documents={documents} uploading={busy === 'upload'} onUpload={upload} onOpen={openDocument} />}
+              : <DocumentsPanel documents={documents} uploading={busy === 'upload'} canDelete={selected.is_owner} onUpload={upload} onOpen={openDocument} onDelete={item => { remember(); setDeletingDocument(item) }} />}
             {reader && <SourceReader reader={reader} onClose={dismissReader} />}
             <div className="mt-[18px] flex gap-2 rounded-md bg-amber-bg p-[11px] text-amber">
               <span className="text-16" aria-hidden="true">ℹ</span>
@@ -347,6 +363,10 @@ export function WorkspacePage({ token, caseId: requestedId, section, requestedCh
     {deleting && <DeleteDialog what="caso" title={`nº ${deleting.number} · ${deleting.title}`} busy={busy === 'delete'} onConfirm={deleteCase} onClose={dismissDelete}>
       Isso apaga de vez os documentos, as perguntas, as leis salvas e o perfil deste caso, para todos que têm acesso. Não dá para desfazer.
     </DeleteDialog>}
+    {deletingDocument && <DeleteDialog what="documento" title={deletingDocument.name} busy={busy === 'delete-document'} onConfirm={deleteDocument} onClose={dismissDelete}>
+      Isso apaga de vez o arquivo, todas as versões e o texto usado nas buscas. As respostas e os trechos já citados nos chats continuam; para apagá-los, exclua também o chat. Não dá para desfazer.
+    </DeleteDialog>}
+    {deletingAccount && <DeleteAccountDialog token={token} onDeleted={onLogout} onClose={dismissDelete} />}
     {deletingChat && <DeleteDialog what="chat" title={deletingChat.title} busy={busy === 'delete-chat'} onConfirm={deleteChat} onClose={dismissDelete}>
       Isso apaga de vez as perguntas, as respostas e as citações deste chat. Os documentos e as leis salvas do caso continuam. Não dá para desfazer.
     </DeleteDialog>}

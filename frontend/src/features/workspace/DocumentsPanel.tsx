@@ -1,7 +1,7 @@
 import { statusLabel } from '../../lib/labels'
 import type { CaseDocument } from '../../lib/types'
 
-type Props = { documents: CaseDocument[]; uploading: boolean; onUpload: (file: File) => void; onOpen: (document: CaseDocument) => void }
+type Props = { documents: CaseDocument[]; uploading: boolean; canDelete: boolean; onUpload: (file: File) => void; onOpen: (document: CaseDocument) => void; onDelete: (document: CaseDocument) => void }
 
 function UploadControl({ compact, uploading, onUpload }: { compact: boolean; uploading: boolean; onUpload: (file: File) => void }) {
   return <label
@@ -17,11 +17,11 @@ function UploadControl({ compact, uploading, onUpload }: { compact: boolean; upl
   </label>
 }
 
-function DocumentItem({ document, onOpen }: { document: CaseDocument; onOpen: () => void }) {
+function DocumentItem({ document, onOpen, onDelete }: { document: CaseDocument; onOpen: () => void; onDelete?: () => void }) {
   const ready = Boolean(document.current_version_id)
   const status = document.latest_processing_status || document.processing_status || 'queued'
-  return <li className="min-w-0">
-    <button className="flex min-h-[62px] w-full items-center gap-3 rounded-md border border-border bg-surface-2 px-3.5 py-3 text-left enabled:hover:border-navy disabled:cursor-default" onClick={onOpen} disabled={!ready}>
+  return <li className="flex min-w-0 items-stretch rounded-md border border-border bg-surface-2 has-[button:first-child:enabled:hover]:border-navy">
+    <button className="flex min-h-[62px] min-w-0 flex-1 items-center gap-3 rounded-md px-3.5 py-3 text-left disabled:cursor-default" onClick={onOpen} disabled={!ready}>
       <span className="grid size-[35px] flex-none place-items-center rounded-md bg-blue-bg text-12 font-bold text-blue-tag">{document.name.split('.').pop()?.toUpperCase() || 'ARQ'}</span>
       <span className="flex min-w-0 flex-1 flex-col gap-[3px]">
         <strong className="text-12 wrap-anywhere text-navy-dark">{document.name}</strong>
@@ -30,10 +30,11 @@ function DocumentItem({ document, onOpen }: { document: CaseDocument; onOpen: ()
       </span>
       <span className="text-12 whitespace-nowrap text-navy-2 max-mobile:hidden">{ready ? 'Abrir texto ›' : 'Aguarde'}</span>
     </button>
+    {onDelete && <button className="min-w-11 flex-none rounded-r-[calc(var(--radius-md)-1px)] px-3 text-12 font-semibold text-red hover:bg-red-bg" aria-label={`Excluir documento: ${document.name}`} onClick={onDelete}>Excluir</button>}
   </li>
 }
 
-export function DocumentsPanel({ documents, uploading, onUpload, onOpen }: Props) {
+export function DocumentsPanel({ documents, uploading, canDelete, onUpload, onOpen, onDelete }: Props) {
   return <section aria-label="Documentos do caso">
     <div className="mb-[13px] flex items-center justify-between">
       <h2 className="text-14 text-navy-dark">Documentos do caso</h2>
@@ -42,6 +43,6 @@ export function DocumentsPanel({ documents, uploading, onUpload, onOpen }: Props
     <UploadControl compact={documents.length > 0} uploading={uploading} onUpload={onUpload} />
     {documents.length === 0
       ? <p className="mx-0.5 my-3 text-12 leading-[1.6] text-muted">Os documentos enviados aparecerão aqui. Você também pode perguntar ao copiloto apenas sobre a legislação.</p>
-      : <ul className="mt-[17px] flex flex-col gap-2">{documents.map(document => <DocumentItem key={document.id} document={document} onOpen={() => onOpen(document)} />)}</ul>}
+      : <ul className="mt-[17px] flex flex-col gap-2">{documents.map(document => <DocumentItem key={document.id} document={document} onOpen={() => onOpen(document)} onDelete={canDelete ? () => onDelete(document) : undefined} />)}</ul>}
   </section>
 }

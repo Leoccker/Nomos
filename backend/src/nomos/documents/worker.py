@@ -43,7 +43,9 @@ def process_one(engine) -> bool:
     with engine.begin() as conn:
         _context(conn, job)
         # RLS returns no row if the lease expired or deletion blocked the case.
-        current = conn.execute(text("SELECT id FROM ingestion_job WHERE id=:id AND lease_token=:lease"),
+        # The lock makes a document deletion wait for this publication, or this one find no document.
+        current = conn.execute(text("""SELECT j.id FROM ingestion_job j JOIN document_version v ON v.id=j.version_id
+            JOIN document d ON d.id=v.document_id WHERE j.id=:id AND j.lease_token=:lease FOR UPDATE OF d"""),
                                {"id": job["job_id"], "lease": job["lease_token"]}).scalar_one_or_none()
         if current is None:
             return True

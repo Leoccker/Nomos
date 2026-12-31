@@ -222,6 +222,27 @@ with create_engine(os.environ['DATABASE_URL']).begin() as conn:
     assert "audit.read" not in [entry["operation"] for entry in audit]
     assert "audit.read" in [entry["operation"] for entry in
                             expect(*call(f"/api/v1/cases/{a}/auditoria", token=alice), 200)]
+    # One document goes with both versions, search text and files; the other documents of the case stay.
+    stored = f"""SELECT (SELECT count(*) FROM private_chunk WHERE version_id IN ('{version}','{second['version_id']}')),
+        (SELECT count(*) FROM document_version WHERE document_id='{doc}'),(SELECT count(*) FROM document WHERE case_id='{a}')"""
+    def database(statement):
+        return compose(args.project, "exec", "-T", "db", "psql", "-U", "nomos_admin", "-d", "nomos",
+                       "-Atqc", statement).decode().strip()
+    def files():
+        return set(compose(args.project, "exec", "-T", "api", "ls", f"/app/private_blobs/{a}").decode().split())
+    assert database(stored) == "2|2|3" and len(files()) == 4, (database(stored), files())
+    expect(*call(f"/api/v1/cases/{a}/documents/{doc}", method="DELETE", token=bob), 404)
+    expect(*call(f"/api/v1/cases/{b}/documents/{doc}", method="DELETE", token=alice), 404)
+    assert database(stored) == "2|2|3"
+    expect(*call(f"/api/v1/cases/{a}/documents/{doc}", method="DELETE", token=alice), 204)
+    assert database(stored) == "0|0|2", database(stored)
+    assert files() == {f"{pdf['version_id']}.enc", f"{blank['version_id']}.enc"}, files()
+    for method, path in (("GET", ""), ("DELETE", ""), ("GET", f"/versions/{version}/text")):
+        expect(*call(f"/api/v1/cases/{a}/documents/{doc}{path}", method=method, token=alice), 404)
+    found = expect(*call(f"/api/v1/cases/{a}/documents/search?q=defesa", token=alice), 200)
+    assert {item["version_id"] for item in found} == {pdf["version_id"]}, found
+    assert "document.delete" in [entry["operation"] for entry in
+                                 expect(*call(f"/api/v1/cases/{a}/auditoria", token=alice), 200)]
     expect(*call(f"/api/v1/cases/{a}", method="DELETE", token=alice), 204)
     expect(*call(f"/api/v1/cases/{a}", token=alice), 404)
     expect(*call(f"/api/v1/cases/{a}", method="DELETE", token=alice), 204)
@@ -266,6 +287,25 @@ assert not (Path('/app/private_blobs')/sys.argv[1]).exists()
     expect(*call("/api/v1/auth/me", token=bob), 401)
     expect(*call("/api/v1/auth/login", method="POST",
                  payload={"email": emails[1], "password": new_password}), 200)
+    # A case stuck in a failed deletion is hidden from its owner, but must go with the account too.
+    stuck = expect(*call("/api/v1/cases", method="POST", token=alice, payload={"title": "Preso"}), 201)["id"]
+    database(f"UPDATE legal_case SET status='deletion_failed' WHERE id='{stuck}'")
+    expect(*call("/api/v1/auth/delete-account", method="POST", payload={"password": password}), 401)
+    expect(*call("/api/v1/auth/delete-account", method="POST", token=alice, payload={"password": "errada"}), 403)
+    expect(*call(f"/api/v1/cases/{b}", token=alice), 200)
+    expect(*call("/api/v1/auth/delete-account", method="POST", token=alice, payload={"password": password}), 204)
+    expect(*call("/api/v1/auth/me", token=alice), 401)
+    expect(*call("/api/v1/auth/login", method="POST", payload={"email": emails[0], "password": password}), 401)
+    left = f"""SELECT (SELECT count(*) FROM app_user WHERE email='{emails[0]}'),
+        (SELECT count(*) FROM legal_case WHERE owner_id='{alice_id}'),
+        (SELECT count(*) FROM auth_session WHERE user_id='{alice_id}'),
+        (SELECT email||password_hash||active FROM app_user WHERE id='{alice_id}')"""
+    assert database(left) == f"0|0|0|deleted:{alice_id}false", database(left)
+    compose(args.project, "run", "-T", "--rm", "reconcile")  # replaying it again must not fail
+    # The address is free for a new account, and the other account is untouched.
+    compose(args.project, "run", "-T", "--rm", "admin", "create-user", "--email", emails[0],
+            "--password-stdin", input_data=(password + "\n").encode())
+    expect(*call("/api/v1/auth/login", method="POST", payload={"email": emails[1], "password": new_password}), 200)
     print("stage 2/3 API smoke passed: auth, two users, two cases, RLS, TXT/DOCX/PDF OCR, retry, version, search, audit, deletion")
 
 

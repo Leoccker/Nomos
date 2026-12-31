@@ -1,4 +1,4 @@
-"""Case and chat deletion: persist the tombstone before removing the rows, so no backup brings them back."""
+"""Case, document, chat and account deletion: persist the tombstone before removing the rows, so no backup brings them back."""
 
 import fcntl
 import os
@@ -10,9 +10,10 @@ from fastapi import HTTPException
 from sqlalchemy import text
 
 from nomos.security.context import RequestContext, audit, require_case, transaction
-from nomos.security.crypto import blob_root
+from nomos.security.crypto import blob_path, blob_root
 
 CHAT_GONE = "Este chat não existe mais."
+DOCUMENT_GONE = "Este documento não existe mais."
 
 
 def _append_tombstone(lines: str) -> None:
@@ -67,3 +68,33 @@ def delete_chat(context: RequestContext, case_id: UUID, chat_id: UUID) -> None:
         # Messages, citations and feedback go with the chat by cascade; the audit keeps only the event.
         conn.execute(text("DELETE FROM chat WHERE id=:chat AND case_id=:case"), target)
         audit(conn, context, case_id, "chat.delete")
+
+
+def delete_document(context: RequestContext, case_id: UUID, document_id: UUID) -> None:
+    with transaction(context=context, case_id=case_id) as conn:
+        require_case(conn, case_id, "editor")
+        target = {"document": document_id, "case": case_id}
+        # The lock keeps a new version or an extraction in progress from adding what would miss the tombstone.
+        if conn.execute(text("SELECT id FROM document WHERE id=:document AND case_id=:case FOR UPDATE"),
+                        target).scalar_one_or_none() is None:
+            raise HTTPException(404, DOCUMENT_GONE)
+        versions = conn.execute(text("SELECT id FROM document_version WHERE document_id=:document AND case_id=:case"),
+                                target).scalars().all()
+        # Version ids, not the document id: they also name the files that a restored backup brings back.
+        _append_tombstone("".join(f"{version} version\n" for version in versions))
+        for version in versions:
+            blob_path(str(case_id), str(version)).unlink(missing_ok=True)
+        # Versions, pages, search text, vectors and jobs go with the document by cascade.
+        conn.execute(text("DELETE FROM document WHERE id=:document AND case_id=:case"), target)
+        audit(conn, context, case_id, "document.delete")
+
+
+def delete_account(context: RequestContext) -> None:
+    with transaction(context=context) as conn:
+        cases = conn.execute(text("SELECT owned_case_ids()")).scalars().all()
+    for case_id in cases:
+        delete_case(context, case_id)
+    with transaction(context=context) as conn:
+        if not conn.execute(text("SELECT close_account()")).scalar_one():
+            raise HTTPException(409, "Um caso foi criado durante a exclusão. Tente de novo.")
+        _append_tombstone(f"{context.user_id} account\n")
