@@ -11,6 +11,7 @@ from nomos.documents.extract import MAX_BYTES
 from nomos.security.auth import current_context
 from nomos.security.context import RequestContext, audit, require_case, transaction
 from nomos.security.crypto import blob_path, decrypt, write_blob
+from nomos.security.delete import DOCUMENT_GONE, delete_document
 
 router = APIRouter(prefix="/api/v1/cases/{case_id}/documents", tags=["documents"])
 MEDIA = {".pdf": "application/pdf", ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -21,7 +22,7 @@ def _version(conn, document_id: UUID, case_id: UUID):
     row = conn.execute(text("SELECT id,current_version_id FROM document WHERE id=:id AND case_id=:case"),
                        {"id": document_id, "case": case_id}).one_or_none()
     if row is None:
-        raise HTTPException(404, "Document not found")
+        raise HTTPException(404, DOCUMENT_GONE)
     return row
 
 
@@ -59,7 +60,7 @@ async def _upload(request: Request, case_id: UUID, context: RequestContext,
                 locked = conn.execute(text("SELECT id FROM document WHERE id=:id AND case_id=:case FOR UPDATE"),
                                       {"id": document_id, "case": case_id}).scalar_one_or_none()
                 if locked is None:
-                    raise HTTPException(404, "Document not found")
+                    raise HTTPException(404, DOCUMENT_GONE)
                 number = conn.execute(text("SELECT COALESCE(MAX(version_no),0)+1 FROM document_version "
                                            "WHERE document_id=:id"), {"id": document_id}).scalar_one()
             else:
@@ -145,6 +146,11 @@ def get_document(case_id: UUID, document_id: UUID,
             j.attempts FROM document_version v JOIN ingestion_job j ON j.version_id=v.id
             WHERE v.document_id=:id ORDER BY v.version_no DESC"""), {"id": document_id})
         return {**dict(document), "versions": [dict(row) for row in versions.mappings()]}
+
+
+@router.delete("/{document_id}", status_code=204)
+def remove_document(case_id: UUID, document_id: UUID, context: RequestContext = Depends(current_context)) -> None:
+    delete_document(context, case_id, document_id)
 
 
 @router.get("/{document_id}/versions/{version_id}/text")

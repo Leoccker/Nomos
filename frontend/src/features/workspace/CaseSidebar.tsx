@@ -13,11 +13,12 @@ type Props = {
   onDelete: (item: Case) => void
   onCorpus: () => void
   onLogout: () => void
+  onDeleteAccount: () => void
 }
 
 const sideLink = 'mx-2.5 my-0.5 flex min-h-11 w-[calc(100%-20px)] items-center gap-[11px] rounded-md border-l-3 border-transparent px-3 py-[11px] text-left text-14 text-on-dark-soft hover:bg-[#1b304d] hover:text-white'
 
-export function CaseSidebar({ cases, caseId, open, onClose, onNewCase, onSelect, onDelete, onCorpus, onLogout }: Props) {
+export function CaseSidebar({ cases, caseId, open, onClose, onNewCase, onSelect, onDelete, onCorpus, onLogout, onDeleteAccount }: Props) {
   const [filter, setFilter] = useState('')
   // Menu "⋯" aberto: posição fixa na tela, porque a lista rola e cortaria o menu do último caso.
   const [menu, setMenu] = useState<{ item: Case; top: number; right: number; trigger: HTMLElement } | null>(null)
@@ -69,7 +70,8 @@ export function CaseSidebar({ cases, caseId, open, onClose, onNewCase, onSelect,
       </nav>
       <div className="flex-1" />
       <button className={`${sideLink} mt-2.5`} onClick={onCorpus}><span className="inline-grid w-[22px] place-items-center font-serif text-16" aria-hidden="true">§</span> Legislação</button>
-      <button className={`${sideLink} mb-5`} onClick={onLogout}>Sair da conta</button>
+      <button className={sideLink} onClick={onLogout}>Sair da conta</button>
+      <button className={`${sideLink} mb-5`} onClick={onDeleteAccount}>Excluir conta</button>
     </aside>
     {open && <button className="fixed inset-0 z-24 hidden bg-scrim max-mobile:block" aria-label="Fechar menu" onClick={onClose} />}
     {menu && <>

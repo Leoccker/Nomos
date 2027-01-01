@@ -42,6 +42,13 @@ export function logout(token: string) {
   fetch('/api/v1/auth/logout', { method: 'POST', headers: { Authorization: `Bearer ${token}` } }).catch(() => undefined)
 }
 
+export async function deleteAccount(token: string, password: string): Promise<void> {
+  const response = await fetch('/api/v1/auth/delete-account', { method: 'POST', ...json({ password }), headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' } })
+  if (response.status === 429) throw new Error('Muitas tentativas. Aguarde 15 minutos e tente de novo.')
+  if (response.status === 403) throw new Error('Senha incorreta.')
+  if (!response.ok) throw new Error('Não foi possível excluir a conta por completo. Tente de novo.')
+}
+
 export async function streamQuestion(token: string, caseId: string, payload: unknown, onProgress: (phase: string) => void, signal: AbortSignal): Promise<Omit<Message, 'question'>> {
   const response = await fetch(`/api/v1/cases/${caseId}/chat/stream`, {
     method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(payload), signal,

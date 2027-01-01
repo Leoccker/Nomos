@@ -16,6 +16,7 @@ from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import create_engine, text
 
 from nomos.security.context import RequestContext
+from nomos.security.delete import delete_account
 
 router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
 password_hasher = PasswordHasher(time_cost=3, memory_cost=65536, parallelism=2)
@@ -89,9 +90,12 @@ class ResetRequest(BaseModel):
     new_password: str = Field(min_length=12, max_length=1024)
 
 
-@router.post("/login")
-def login(payload: LoginRequest) -> dict:
-    email = str(payload.email).lower()
+class DeleteAccountRequest(BaseModel):
+    password: str = Field(max_length=1024)
+
+
+def _verified_user(email: str, password: str):
+    """The active user's id, or None; wrong passwords count toward the same limit wherever they are typed."""
     # Count the attempt before verifying, so a parallel burst cannot pass the check together.
     with login_failures_lock:
         if len(login_failures) > LOGIN_TRACKED_EMAILS:
@@ -105,21 +109,29 @@ def login(payload: LoginRequest) -> dict:
         row = connection.execute(text("SELECT id,password_hash FROM app_user WHERE email=:email AND active"),
                                  {"email": email}).one_or_none()
     try:
-        valid = _argon2(password_hasher.verify, row.password_hash if row else DUMMY_HASH, payload.password)
+        valid = _argon2(password_hasher.verify, row.password_hash if row else DUMMY_HASH, password)
         valid = bool(row) and valid
     except (VerifyMismatchError, VerificationError):
         valid = False
     if not valid:
-        raise HTTPException(status_code=401, detail="Invalid credentials")
+        return None
     with login_failures_lock:
         login_failures.pop(email, None)
+    return row.id
+
+
+@router.post("/login")
+def login(payload: LoginRequest) -> dict:
+    user_id = _verified_user(str(payload.email).lower(), payload.password)
+    if user_id is None:
+        raise HTTPException(status_code=401, detail="Invalid credentials")
     token = secrets.token_urlsafe(32)
     session_id = uuid4()
     with auth_engine().begin() as connection:
         connection.execute(text("""
             INSERT INTO auth_session(id,user_id,token_hash,expires_at)
             VALUES(:id,:user_id,:hash,:expires)
-        """), {"id": session_id, "user_id": row.id, "hash": hash_secret(token),
+        """), {"id": session_id, "user_id": user_id, "hash": hash_secret(token),
                 "expires": datetime.now(timezone.utc) + timedelta(hours=12)})
     return {"access_token": token, "token_type": "bearer", "expires_in": 43200}
 
@@ -138,6 +150,14 @@ def me(context: RequestContext = Depends(current_context)) -> dict:
         row = connection.execute(text("SELECT id,email FROM app_user WHERE id=:id"),
                                  {"id": context.user_id}).mappings().one()
     return dict(row)
+
+
+@router.post("/delete-account", status_code=204)
+def remove_account(payload: DeleteAccountRequest, context: RequestContext = Depends(current_context)) -> None:
+    # An open session is not enough: whoever finds the screen unlocked must not be able to erase everything.
+    if _verified_user(me(context)["email"], payload.password) is None:
+        raise HTTPException(status_code=403, detail="Senha incorreta.")
+    delete_account(context)
 
 
 @router.post("/reset-password")

@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { Modal } from '../../components/Modal'
 
-type Props = { what: 'caso' | 'chat'; title: string; busy: boolean; onConfirm: () => void; onClose: () => void; children: ReactNode }
+type Props = { what: 'caso' | 'chat' | 'documento'; title: string; busy: boolean; onConfirm: () => void; onClose: () => void; children: ReactNode }
 
 export function DeleteDialog({ what, title, busy, onConfirm, onClose, children }: Props) {
   // Enquanto exclui, não fecha: fechar daria a impressão de ter cancelado uma exclusão que segue no servidor.
