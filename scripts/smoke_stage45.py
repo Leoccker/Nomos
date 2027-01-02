@@ -311,6 +311,11 @@ print('history per chat, deletion wins over generation')
     assert "event: error" in blocked and "event: result" not in blocked, blocked
     detail = json.loads(blocked.split("event: error\ndata: ")[1])["detail"]
     assert "70 perguntas deste mês do plano Profissional" in detail, detail
+    # The administrator plan has no quota, but its questions are still counted.
+    compose(args.project, "run", "-T", "--rm", "admin", "set-plan", "--email", email, "--plan", "administrador")
+    usage(f"UPDATE chat_usage SET questions=5000 WHERE user_id='{user_id}' AND day={today}")
+    expect(*question(), 200)
+    assert usage(f"SELECT questions FROM chat_usage WHERE user_id='{user_id}' AND day={today}").strip() == "5001"
     print("Stage 4/5 smoke passed: vector retrieval, citations, saved chats, feedback, isolation, egress, quota")
 
 

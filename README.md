@@ -103,6 +103,9 @@ O plano define quantas perguntas cada pessoa pode fazer no chat, por dia e por m
 | `essencial` | 25 | 300 |
 | `profissional` | 70 | 1.000 |
 | `escritorio` | 180 | 3.000 |
+| `administrador` | sem limite | sem limite |
+
+O `administrador` só tira o limite de perguntas: não dá acesso a casos ou documentos de outras pessoas. O plano só muda por este comando, no servidor:
 
 ```sh
 docker compose run --build --rm admin set-plan --email pessoa@example.org --plan profissional
