@@ -181,6 +181,15 @@ def _with_transition_notice(claims: list[dict], built: CaseContext) -> list[dict
     return claims
 
 
+def _add_cancelled(conn, built: CaseContext, named_in: str) -> list[Candidate]:
+    cancelled = cancelled_sumulas(conn, named_in)
+    if cancelled:
+        built.sources.update({item.id: item for item in cancelled})
+        built.payload["sumulas_canceladas"] = [{"id": item.id, "rotulo": item.label, "texto": item.text}
+                                               for item in cancelled]
+    return cancelled
+
+
 def _named_with_court(items: list[Candidate], question: str) -> list[Candidate]:
     """Without the court, "Súmula 603" may be another one: only the model, which reads the whole question, can tell."""
     return [item for item in items if (item.article_ref, item.norm) in sumula_mentions(question)]
@@ -324,11 +333,7 @@ def _contextual(conn, context: RequestContext, case_id: UUID, scope: str, questi
     allow_search = "legislation" in SCOPE_TYPES[scope]
     laws = [item for item in built.sources.values() if item.source_type == "legislation"]
     _add_transitions(conn, built, laws)
-    cancelled = cancelled_sumulas(conn, question) if allow_search else []
-    if cancelled:
-        built.sources.update({item.id: item for item in cancelled})
-        built.payload["sumulas_canceladas"] = [{"id": item.id, "rotulo": item.label, "texto": item.text}
-                                               for item in cancelled]
+    cancelled = _add_cancelled(conn, built, question) if allow_search else []
     _require_chat(conn, case_id, chat_id)  # deleted since the history was read: do not send it
     reply = hosted_answer(question, built.payload, policy, allow_search=allow_search, thinking=thinking)
     queries: list[str] = []
@@ -343,6 +348,8 @@ def _contextual(conn, context: RequestContext, case_id: UUID, scope: str, questi
         found = sorted(merged.values(), key=lambda item: -item.score)[:10]
         built.payload["resultados_busca"] = _excerpts("busca", found, built)
         _add_transitions(conn, built, laws + found)
+        # A súmula may be named only in a document or earlier in the chat: the model then asks for it by number.
+        _add_cancelled(conn, built, "; ".join([question, *queries]))
         _require_chat(conn, case_id, chat_id)
         reply = hosted_answer(question, built.payload, policy, allow_search=False, thinking=thinking)
     problems: list[str] = []

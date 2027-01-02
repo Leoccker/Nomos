@@ -37,7 +37,8 @@ ART145 = "Art. 145. Os Municípios poderão instituir taxas, em razão do exerc�
 EC141 = "Art. 6º I - 2 (dois) meses após a publicação, a duração não excederá a 42 (quarenta e duas) horas semanais;"
 
 DECISION = "A Segunda Seção, na sessão de 22/08/2018, determinou o CANCELAMENTO da Súmula 603 do STJ (DJe 27/08/2018)."
-CANCELLED = {("stj", "603"): f"Súmula 603 (cancelada)\nÉ vedado ao banco mutuante reter os salários.\n{DECISION}",
+CANCELLED = {("stj", "357"): "Súmula 357 (revogada)\nA pedido do assinante.\nEm 27/05/2009, determinou a REVOGAÇÃO da Súmula 357 do STJ.",
+             ("stj", "603"): f"Súmula 603 (cancelada)\nÉ vedado ao banco mutuante reter os salários.\n{DECISION}",
              ("sv", "9"): "Súmula Vinculante 9 (cancelada)\nO art. 127 foi recebido.\nPublicação do enunciado: DJE de 20-6-2008."}
 
 
@@ -313,6 +314,26 @@ class CaseContextChatTests(unittest.TestCase):
         for question in ("O banco pode reter salário?", "O que diz a Súmula 603 do TST?", "O que diz a Súmula 7 do STJ?"):
             _, generator, _ = self.ask(question, answer())
             self.assertNotIn("sumulas_canceladas", self.sent(generator))
+
+    def test_several_cancelled_sumulas_and_numbers_shared_by_courts(self):
+        result, _, _ = self.ask("As Súmulas 357 e 603 do STJ ainda valem?", answer())
+        self.assertEqual([claim["text"][:36] for claim in result["claims"]],
+                         ["A Súmula 357 do STJ foi revogada e n", "A Súmula 603 do STJ foi cancelada e "])
+        self.assertIn("27/05/2009", result["claims"][0]["text"])
+        # The numbers belong to the other court: neither of these súmulas was cancelled.
+        _, generator, _ = self.ask("A Súmula Vinculante 603 e a Súmula 9 do STJ valem?", answer())
+        self.assertNotIn("sumulas_canceladas", self.sent(generator))
+        # It may be the STF's common one, which the Nomos does not have: no automatic notice.
+        result, generator, _ = self.ask("A Súmula 9 do STF ainda vale?", answer())
+        self.assertEqual(self.sent(generator)["sumulas_canceladas"][0]["rotulo"], "STF, Súmula Vinculante 9")
+        self.assertEqual(result["claims"], [])
+
+    def test_cancelled_sumula_named_by_the_model_search(self):
+        result, generator, _ = self.ask("A súmula citada no contrato ainda vale?",
+                                        {"action": "search", "queries": ["Súmula 603 do STJ"]},
+                                        answer("A Súmula 603 do STJ foi cancelada em 22/08/2018 [1].", (1, "sumula-stj603", DECISION)))
+        self.assertEqual(self.sent(generator, 1)["sumulas_canceladas"][0]["rotulo"], "STJ, Súmula 603")
+        self.assertEqual((result["status"], len(result["claims"])), ("answered", 1))
 
     def test_confidential_case_shows_the_cancelled_sumula(self):
         self.store.confidential[CASE] = True
