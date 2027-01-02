@@ -354,6 +354,15 @@ class AnswerGateTests(unittest.TestCase):
                      "references": [{"evidence_id": sumula.id, "quote": sumula.text}]}
             self.assertEqual(bool(verified_claims([claim], [sumula])), accepted, name)
 
+    def test_sumula_of_another_court_is_not_the_cited_one(self):
+        sumula = Candidate(id="stj7", source_type="legislation", source_version_id="v1", content_sha256="c" * 64,
+                           text="A pretensão de simples reexame de prova não enseja recurso especial.", label="STJ, Súmula 7")
+        for name, accepted in (("Súmula 7 do STJ", True), ("Súmula nº 7/STJ", True), ("Súmula 7", True),
+                               ("Súmula 7 do STF", False), ("Súmula Vinculante 7", False), ("Súmula 8 do STJ", False)):
+            claim = {"kind": "law", "text": f"A {name} impede o reexame de prova em recurso especial.",
+                     "references": [{"evidence_id": sumula.id, "quote": sumula.text}]}
+            self.assertEqual(bool(verified_claims([claim], [sumula])), accepted, name)
+
     def test_thousands_separator_in_the_article_is_the_same_article(self):
         law = Candidate(id="cc", source_type="legislation", source_version_id="v1", content_sha256="c" * 64,
                         text="Perderá por ato judicial o poder familiar o pai ou a mãe que:", label="CC, Art. 1.638",

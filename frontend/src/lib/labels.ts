@@ -22,6 +22,8 @@ export const hangs = (line: string) => /^(§|Parágrafo único|[IVXLC]+\s*[-–�
 
 type Item = Pick<Article, 'unit' | 'article_ref'>
 export const itemName = (item: Item) => `${item.unit} ${item.article_ref}`
+// De onde vem o texto: a sigla das súmulas é a do tribunal.
+export const sourceName = (item: Pick<Article, 'unit'> & { norm_label: string }) => item.unit === 'Art.' ? 'Planalto' : item.norm_label
 export const revokedLabel = (item: Item) => item.unit === 'Art.' ? 'Revogado' : 'Cancelada'
 
 // O mesmo corte que o backend faz na lista de chats.

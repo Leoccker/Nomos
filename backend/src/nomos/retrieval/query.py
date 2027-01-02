@@ -51,14 +51,28 @@ def named_laws(query: str) -> set[str]:
     return keys | {"adct"} if "cf" in keys else keys  # the ADCT is part of the Constitution
 
 
-_SUMULA = re.compile(r"\b(?:súmulas?\s+vinculantes?|sumulas?\s+vinculantes?|sv)\s*(?:n(?:[º°o.]|\s)*)?(\d{1,3})(?![\w-]|\.\d)")
+_COURT = r"(stj|stf|superior tribunal de justiça|supremo tribunal federal)"
+# "Súmula 7 do STJ", "súmulas 5 e 7/STJ", "STJ, Súmula nº 7", "Súmula Vinculante 11", "SV 11".
+_SUMULA = re.compile(rf"(?:\b{_COURT}[\s,:]+)?\b(?:s[úu]mulas?(\s+vinculantes?)?|(sv))\s*(?:n(?:[º°o.]|\s)*)?"
+                     r"(\d{1,3}(?:(?:,\s*|\s+e\s+)\d{1,3})*)(?![\w-]|\.\d)"
+                     rf"(?:(?:\s*[/,(]\s*|\s+)(?:d[oa]\s+)?{_COURT}\b)?", re.I)
+
+
+def sumula_mentions(text: str) -> list[tuple[str, str | None]]:
+    """Number and source ("sv", "stj", "stf") of each súmula named; None when the text does not say which court."""
+    found = []
+    for before, binding, short, numbers, after in _SUMULA.findall(text):
+        court = (after or before).casefold()
+        key = "sv" if binding or short else "stj" if court in ("stj", "superior tribunal de justiça") else "stf" if court else None
+        found.extend((str(int(number)), key) for number in re.findall(r"\d+", numbers))
+    return found
 
 
 def article_reference(query: str) -> tuple[str, str | None] | None:
     match = re.search(r"\bart(?:igo)?\.?\s*(\d{1,4}(?:\.\d{3})*)[º°o]?((?:-[a-z]){0,2})[º°]?(?![\w.-])", query.casefold())
     if match is None:
-        sumula = _SUMULA.search(query.casefold())
-        return (str(int(sumula[1])), "sv") if sumula else None
+        # Without the court, "Súmula 7" may be the STF's or the STJ's.
+        return next((mention for mention in sumula_mentions(query) if mention[1] in norms()), None)
     ref = (match.group(1).replace(".", "") + match.group(2)).upper()
     lowered = query.casefold()
     after = f" {normalize(lowered[match.end():])} "

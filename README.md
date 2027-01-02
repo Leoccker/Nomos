@@ -43,7 +43,7 @@ docker compose run --rm admin create-user --email pessoa@example.org
 - **Chats:** cada caso guarda vários chats, que podem ser reabertos ou excluídos de vez. O modelo só recebe o histórico do chat aberto.
 - **Modo confidencial:** nenhum modelo gera resposta; o copiloto mostra só os trechos encontrados. Perguntas e trechos ainda vão ao Google para gerar os embeddings ([ADR-002](docs/adr/002-embeddings-mvp.md)).
 - **Corpus:** CF, ADCT, CC, CDC, CLT, CP, CPC, CPP, CTN, ECA, EC 141/2026, LEP, LGPD, LOAS, DL 911/1969 e Leis 5.478/1968, 6.830/1980, 7.716/1989, 8.213/1991, 8.245/1991, 9.099/1995, 9.514/1997, 10.741/2003, 11.101/2005, 11.340/2006 e 11.343/2006 (8.071 artigos), a partir de snapshots do [Planalto](https://www.planalto.gov.br/ccivil_03/constituicao/constituicao.htm) fixados por SHA-256. A data da coleta, a lista de artigos e os apelidos de cada lei ficam em [`backend/data/manifests/`](backend/data/manifests/). Artigos revogados aparecem na navegação, mas ficam fora da busca. A vigência em data específica ainda não é validada.
-- **Jurisprudência:** as súmulas vinculantes do STF de 1 a 63, menos a 30, que nunca foi publicada. A 9, cancelada, aparece na navegação e fica fora da busca. Súmulas dos outros tribunais e decisões ainda não entraram.
+- **Jurisprudência:** as súmulas vinculantes do STF de 1 a 63, menos a 30, que nunca foi publicada. A 9, cancelada, aparece na navegação e fica fora da busca. Também as súmulas do STJ de 1 a 676: 30 estão canceladas ou revogadas e seguem a mesma regra; as alteradas trazem só a redação atual. Súmulas comuns do STF, as do TST e as decisões ainda não entraram.
 
 ## Dados e segurança
 
@@ -74,6 +74,13 @@ As súmulas vinculantes ficam fora dessa rotina, porque o [site do STF](https://
 
 ```bash
 PYTHONPATH=backend/src python3 -c "from pathlib import Path; from nomos.ingestion.planalto import update; print(update(Path('backend/data/manifests/sv.json'), Path('/tmp/sv.htm').read_bytes(), None))"
+```
+
+As do STJ saem do [PDF oficial](https://scon.stj.jus.br/docs_internet/jurisprudencia/tematica/download/SU/Verbetes/VerbetesSTJ.pdf), que pode demorar a trazer súmulas novas. Baixe o arquivo em `/tmp/stj.pdf` e fixe a versão nova:
+
+```bash
+pdftotext -layout /tmp/stj.pdf - | PYTHONPATH=backend/src python3 -m nomos.ingestion.stj > /tmp/stj.htm
+PYTHONPATH=backend/src python3 -c "from pathlib import Path; from nomos.ingestion.planalto import update; print(update(Path('backend/data/manifests/stj.json'), Path('/tmp/stj.htm').read_bytes(), None))"
 ```
 
 O comando `planalto` também serve, sem a opção, para trazer ao repositório a versão que o serviço já publicou. Os testes e a avaliação usam a versão do repositório; para medir com ela, pare o `atualizador` e rode `ingest` e `index-public`.

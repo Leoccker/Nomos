@@ -91,7 +91,7 @@ export function CorpusPage({ token, norm, selectedRef, onWorkspace, onLogout }: 
           <div>
             <Overline>{isLaw ? 'CONSULTA À LEGISLAÇÃO' : 'CONSULTA À JURISPRUDÊNCIA'}</Overline>
             <h1 className="mt-[3px] mb-[5px] text-28 leading-[1.2] max-tablet:text-20">{current.title}</h1>
-            <p className="text-14 text-muted max-tablet:text-12">{isLaw ? 'Texto integral, navegação por artigo e busca no corpus oficial.' : 'Enunciados publicados pelo STF, com busca por tema.'}</p>
+            <p className="text-14 text-muted max-tablet:text-12">{isLaw ? 'Texto integral, navegação por artigo e busca no corpus oficial.' : `Enunciados publicados pelo ${current.label}, com busca por tema.`}</p>
           </div>
           <span className="inline-flex items-center rounded-lg bg-blue-bg px-[11px] py-1.5 text-12 font-semibold whitespace-nowrap text-blue-tag max-phone:hidden"><span aria-hidden="true">◇</span>&nbsp; {current.label}</span>
         </div>
@@ -121,7 +121,7 @@ export function CorpusPage({ token, norm, selectedRef, onWorkspace, onLogout }: 
             <LawSearch norm={current} query={query} validation={validation} results={results} searching={searching} onQuery={setQuery} onSubmit={submitSearch} onShowResults={() => setOutlineOpen(true)} />
           </div>
           {current.unchecked_since && <p className="mb-[18px] rounded-md bg-amber-bg px-3 py-2 text-12 leading-normal text-amber">Desde {current.unchecked_since.split('-').reverse().join('/')} não foi possível atualizar este texto pelo Planalto. Ele pode estar desatualizado: confira a fonte antes de usar.</p>}
-          {!isLaw && <p className="mb-[18px] rounded-md bg-amber-bg px-3 py-2 text-12 leading-normal text-amber">As súmulas não se atualizam sozinhas: confira no STF se há súmula nova, revista ou cancelada.</p>}
+          {!isLaw && <p className="mb-[18px] rounded-md bg-amber-bg px-3 py-2 text-12 leading-normal text-amber">As súmulas não se atualizam sozinhas: confira no {current.label} se há súmula nova, revista ou cancelada.</p>}
           {error && <ErrorCard className="mb-[18px]" title="Não foi possível carregar a consulta." message={error} action="Tentar novamente" onAction={reload} />}
           <p className="sr-only" role="status">{detail && !loadingDetail ? `${itemName(detail)} carregado` : ''}</p>
           <div>

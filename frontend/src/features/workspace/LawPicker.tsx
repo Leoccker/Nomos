@@ -30,7 +30,7 @@ export function LawPicker({ laws, onAdd, onClose }: Props) {
       const norms = await loadNorms()
       const { ref, norm } = parseLawQuery(term, norms)
       const found = ref
-        ? (await Promise.all((norm ? [norm] : norms.filter(item => item.unit === 'Art.').map(item => item.key)).map(item => findArticle(ref, item)))).flat()
+        ? (await Promise.all((norm ? [norm] : norms.filter(item => (item.unit === 'Art.') !== /^s[úu]mula/i.test(term)).map(item => item.key)).map(item => findArticle(ref, item)))).flat()
         : await readJson<Article[]>(`/api/v1/corpus/search?q=${encodeURIComponent(term)}&norm=all&limit=20`)
       if (run === latest.current) setResults(found)
     } catch (cause) {
@@ -44,7 +44,7 @@ export function LawPicker({ laws, onAdd, onClose }: Props) {
     <form role="search" className="flex flex-col gap-2" onSubmit={search}>
       <label className="text-12 text-navy-dark" htmlFor="law-query">Pesquisar por artigo, súmula ou tema</label>
       <div className="flex gap-2">
-        <input id="law-query" autoFocus value={query} onChange={event => setQuery(event.target.value)} maxLength={200} placeholder="Ex.: art. 5º, XI · súmula vinculante 11 · habeas corpus" className="min-h-8 min-w-0 flex-1 rounded-md border border-border-strong bg-white px-2 text-12" />
+        <input id="law-query" autoFocus value={query} onChange={event => setQuery(event.target.value)} maxLength={200} placeholder="Ex.: art. 5º, XI · súmula 7 do STJ · habeas corpus" className="min-h-8 min-w-0 flex-1 rounded-md border border-border-strong bg-white px-2 text-12" />
         <button type="submit" className="min-h-6 rounded-md border border-border-strong bg-white px-2 text-12 text-navy-dark">Buscar</button>
         <button type="button" className="min-h-6 rounded-md border border-border-strong bg-white px-2 text-12 text-muted" onClick={onClose}>Fechar</button>
       </div>
