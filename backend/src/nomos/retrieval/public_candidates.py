@@ -6,7 +6,7 @@ from sqlalchemy.engine import Connection
 from nomos.ingestion.norms import article_label, norm_of, norms, transition_rule, urns
 from nomos.retrieval.glossary import load_glossary, match_terms
 from nomos.retrieval.models import Candidate
-from nomos.retrieval.query import QUOTED_RE, _terms, article_reference, named_laws
+from nomos.retrieval.query import QUOTED_RE, _terms, article_reference, named_laws, sumula_mentions
 from nomos.retrieval.ranking import RetrievalConfig
 
 def _public_candidate(row) -> Candidate:
@@ -54,6 +54,22 @@ def transition_rules(conn, items: list[Candidate], as_of: date | None = None) ->
     return [_public_candidate(row) for urn, ref in sorted(rules) for row in conn.execute(text(
         f"{_FIELDS} {_BASE} AND n.urn=:urn AND p.article_ref=:ref ORDER BY pc.chunk_no,pc.id"),
         {"urn": urn, "ref": ref, "as_of": as_of or date.today()}).mappings()]
+
+
+def cancelled_sumulas(conn, question: str) -> list[Candidate]:
+    """Súmulas no longer in force that the question names by number: the index leaves them out, so they are read here."""
+    # "Súmula 603" may be the STJ's or the STF's, and "Súmula 9 do STF" may be the binding one.
+    wanted = {(norms()[key].urn, number) for number, court in sumula_mentions(question)
+              for key in {None: ("sv", "stj"), "stf": ("sv",)}.get(court, (court,)) if key in norms()}
+    if not wanted:
+        return []
+    rows = conn.execute(text("""SELECT 'sumula-'||p.id AS id,pv.text,pv.content_sha256,pv.id AS source_version_id,
+        p.urn,p.article_ref,n.urn AS norm_urn,ns.source_url,pv.valid_from,pv.valid_to,pv.fonte_alteracao
+        FROM provision_version pv JOIN provision p ON p.id=pv.provision_id JOIN norm n ON n.id=p.norm_id
+        JOIN norm_snapshot ns ON ns.id=pv.snapshot_id AND ns.active
+        WHERE pv.source_status='revogado' AND n.urn=ANY(:urns) AND p.article_ref=ANY(:refs) ORDER BY p.id"""),
+        {"urns": sorted({urn for urn, _ in wanted}), "refs": sorted({ref for _, ref in wanted})}).mappings().all()
+    return [_public_candidate(row) for row in rows if (row.norm_urn, row.article_ref) in wanted]
 
 
 def collect_public(conn: Connection, question: str, *, index_id: str,

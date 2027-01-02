@@ -21,8 +21,8 @@ from nomos.retrieval.answer import (EgressPolicy, hosted_answer, paragraph_claim
 from nomos.retrieval.evidence_menu import UNTRUSTED_INSTRUCTION
 from nomos.retrieval.hybrid import Candidate, retrieve
 from nomos.retrieval.models import without_context_header
-from nomos.retrieval.public_candidates import FIRST_DAY, transition_rules
-from nomos.retrieval.query import article_reference
+from nomos.retrieval.public_candidates import FIRST_DAY, cancelled_sumulas, transition_rules
+from nomos.retrieval.query import article_reference, sumula_mentions
 from nomos.security.auth import current_context
 from nomos.security.context import RequestContext, audit, require_case, transaction
 from nomos.security.crypto import decrypt, encrypt
@@ -181,6 +181,28 @@ def _with_transition_notice(claims: list[dict], built: CaseContext) -> list[dict
     return claims
 
 
+def _named_with_court(items: list[Candidate], question: str) -> list[Candidate]:
+    """Without the court, "Súmula 603" may be another one: only the model, which reads the whole question, can tell."""
+    return [item for item in items if (item.article_ref, item.norm) in sumula_mentions(question)]
+
+
+def _with_cancelled_notice(claims: list[dict], cancelled: list[Candidate], built: CaseContext) -> list[dict]:
+    """First, that the súmula asked about is no longer in force, unless the answer states it."""
+    notices = []
+    for item in cancelled:
+        if any(re.search(r"(?i)\b(?:cancel|supera|revog)", claim["text"]) for claim in claims for reference in claim["references"]
+               if (cited := built.sources[reference["evidence_id"]]).norm == item.norm and cited.article_ref == item.article_ref):
+            continue
+        # The text opens with "Súmula 603 (cancelada)"; the STJ's ends with who cancelled it and when, the STF's does not.
+        title, *_, last = item.text.split("\n")
+        decision = last if re.search("CANCEL|REVOG", last) else ""
+        norm = norms()[item.norm]
+        status = title.rpartition("(")[2].rstrip(")")
+        notices.append({"text": f"A {norm.unit} {item.article_ref} do {norm.label} foi {status} e não vale mais. {decision}".strip(),
+                        "kind": "law", "references": [{"evidence_id": item.id, "quote": decision or title}]})
+    return notices + claims
+
+
 def _tokens(value) -> int:
     # shortcut: about 4 characters per token for Portuguese JSON; switch to the provider's token count if it drifts.
     return len(json.dumps(value, ensure_ascii=False)) // 4
@@ -291,7 +313,7 @@ def _resolve(conn, case_id: UUID, built: CaseContext, source_id: str, quote: str
     law = built.sources.get(source_id)
     if law is None:
         return None
-    # Saved laws have no retrieval chunk; source_version_id and content_sha256 freeze the article text.
+    # Saved laws and cancelled súmulas have no retrieval chunk; source_version_id and content_sha256 freeze the article text.
     return source_id, {**_citation(law), "chunk_id": None}
 
 
@@ -302,6 +324,11 @@ def _contextual(conn, context: RequestContext, case_id: UUID, scope: str, questi
     allow_search = "legislation" in SCOPE_TYPES[scope]
     laws = [item for item in built.sources.values() if item.source_type == "legislation"]
     _add_transitions(conn, built, laws)
+    cancelled = cancelled_sumulas(conn, question) if allow_search else []
+    if cancelled:
+        built.sources.update({item.id: item for item in cancelled})
+        built.payload["sumulas_canceladas"] = [{"id": item.id, "rotulo": item.label, "texto": item.text}
+                                               for item in cancelled]
     _require_chat(conn, case_id, chat_id)  # deleted since the history was read: do not send it
     reply = hosted_answer(question, built.payload, policy, allow_search=allow_search, thinking=thinking)
     queries: list[str] = []
@@ -335,7 +362,8 @@ def _contextual(conn, context: RequestContext, case_id: UUID, scope: str, questi
         repaired = True
     citations: dict[str, dict] = {}
     safe_claims = []
-    for claim in _with_transition_notice(claims, built):
+    claims = _with_cancelled_notice(_with_transition_notice(claims, built), _named_with_court(cancelled, question), built)
+    for claim in claims:
         resolved = [_resolve(conn, case_id, built, reference["evidence_id"], reference["quote"])
                     for reference in claim["references"]]
         if None in resolved:
@@ -412,7 +440,10 @@ def _ask(case_id: UUID, payload: Ask, context: RequestContext) -> dict:
         with transaction(context=context, case_id=case_id) as conn:
             shown = [item for item in found[:5] if item.source_type in meta.get("approved_sources", SCOPE_TYPES["all"])]
             citations = [_citation(item) for item in shown + transition_rules(conn, shown, payload.as_of)] if supported else []
-        nearest_topics = [] if supported else list(dict.fromkeys(item.label for item in found[:3]))
+            if payload.scope != "case":
+                citations = [{**_citation(item), "chunk_id": None}
+                             for item in _named_with_court(cancelled_sumulas(conn, question), question)] + citations
+        nearest_topics = [] if citations else list(dict.fromkeys(item.label for item in found[:3]))
     status = response_status(safe_claims, citations, generator_status)
     notice = _notice(citations, payload.as_of)
     if payload.as_of and payload.scope != "case" and status == "insufficient_basis":

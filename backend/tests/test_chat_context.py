@@ -36,6 +36,10 @@ ART145 = "Art. 145. Os Municípios poderão instituir taxas, em razão do exerc�
 
 EC141 = "Art. 6º I - 2 (dois) meses após a publicação, a duração não excederá a 42 (quarenta e duas) horas semanais;"
 
+DECISION = "A Segunda Seção, na sessão de 22/08/2018, determinou o CANCELAMENTO da Súmula 603 do STJ (DJe 27/08/2018)."
+CANCELLED = {("stj", "603"): f"Súmula 603 (cancelada)\nÉ vedado ao banco mutuante reter os salários.\n{DECISION}",
+             ("sv", "9"): "Súmula Vinculante 9 (cancelada)\nO art. 127 foi recebido.\nPublicação do enunciado: DJE de 20-6-2008."}
+
 
 class Result:
     def __init__(self, rows=(), scalar=None):
@@ -136,6 +140,12 @@ class Store:
             return Result(row for row in self.citations if row.message_id in params["ids"])
         if "FROM chat_citation" in sql:
             return Result(row for row in self.citations if row.case == case and same(row.message_id, "id"))
+        if "pv.source_status='revogado'" in sql:
+            return Result(Row(id=f"sumula-{key}{ref}", text=value, content_sha256="f" * 64, source_version_id=70, urn=f"urn:{key};{ref}",
+                              article_ref=ref, norm_urn=norms()[key].urn, source_url="https://stj.jus.br",
+                              valid_from=None, valid_to=None, fonte_alteracao=None)
+                          for (key, ref), value in CANCELLED.items()
+                          if ref in params["refs"] and norms()[key].urn in params["urns"])
         if "FROM public_chunk" in sql:
             return Result([Row(id="ec-6", text=EC141, content_sha256="e" * 64, source_version_id=7, urn="urn:ec!art6",
                                article_ref="6", norm_urn=params["urn"], source_url="https://planalto.gov.br",
@@ -270,6 +280,48 @@ class CaseContextChatTests(unittest.TestCase):
             today.today.return_value = date(2027, 12, 16)
             result, _, _ = self.ask("Qual a jornada?", answer(limit, quoted))
             self.assertEqual(len(result["claims"]), 1)
+
+    def test_cancelled_sumula_asked_by_number_is_said_to_be_cancelled(self):
+        for question, text, quote in (
+                ("A Súmula 603 do STJ ainda vale?", f"A Súmula 603 do STJ foi cancelada e não vale mais. {DECISION}", DECISION),
+                ("O que diz a Súmula Vinculante 9?", "A Súmula Vinculante 9 do STF foi cancelada e não vale mais.",
+                 "Súmula Vinculante 9 (cancelada)")):
+            with self.subTest(question=question):
+                result, generator, _ = self.ask(question, answer(), chat_id=None)
+                sent, = self.sent(generator)["sumulas_canceladas"]
+                self.assertIn("(cancelada)", sent["texto"])
+                claim, = result["claims"]
+                citation, = result["citations"]
+                self.assertEqual((result["status"], claim["text"]), ("answered", text))
+                self.assertEqual(claim["supports"], [{"citation_id": citation["id"], "quote": quote}])
+                self.assertIn(quote, citation["quoted_text"])
+                self.assertIsNone(citation["chunk_id"])
+
+    def test_cancelled_sumula_notice_is_not_repeated_nor_guessed(self):
+        said = "A Súmula 603 do STJ foi cancelada em 22/08/2018 [1]."
+        result, _, _ = self.ask("A Súmula 603 do STJ ainda vale?", answer(said, (1, "sumula-stj603", DECISION)))
+        self.assertEqual([claim["text"] for claim in result["claims"]], [said[:-5] + "."])
+        # The answer that uses it as if it were in force comes after the notice.
+        result, _, _ = self.ask("A Súmula 603 do STJ ainda vale?", answer(
+            "O banco não pode reter os salários do cliente [1].", (1, "sumula-stj603", "É vedado ao banco mutuante reter os salários")))
+        self.assertIn("foi cancelada e não vale mais", result["claims"][0]["text"])
+        self.assertEqual(len(result["claims"]), 2)
+        # Without the court the model reads it and decides; by subject, or from another court, it stays out.
+        result, generator, _ = self.ask("A Súmula 603 ainda vale?", answer())
+        self.assertIn("sumulas_canceladas", self.sent(generator))
+        self.assertEqual(result["status"], "insufficient_basis")
+        for question in ("O banco pode reter salário?", "O que diz a Súmula 603 do TST?", "O que diz a Súmula 7 do STJ?"):
+            _, generator, _ = self.ask(question, answer())
+            self.assertNotIn("sumulas_canceladas", self.sent(generator))
+
+    def test_confidential_case_shows_the_cancelled_sumula(self):
+        self.store.confidential[CASE] = True
+        result, generator, _ = self.ask("A Súmula 603 do STJ ainda vale?")
+        generator.assert_not_called()
+        self.assertEqual(result["status"], "evidence_only")
+        self.assertTrue(result["citations"][0]["quoted_text"].startswith("Súmula 603 (cancelada)"))
+        for question, scope in (("A Súmula 603 ainda vale?", "all"), ("A Súmula 603 do STJ ainda vale?", "case")):
+            self.assertEqual(self.ask(question, scope=scope)[0]["status"], "insufficient_basis")
 
     def test_dated_question_reads_the_saved_law_of_that_day(self):
         old = "Art. 7º XXIX - b) até dois anos após a extinção do contrato, para o trabalhador rural;"
