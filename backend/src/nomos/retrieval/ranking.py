@@ -15,6 +15,9 @@ from nomos.retrieval.query import article_reference, contains_expression, covera
 ALL_SCOPES = frozenset({"public", "case", "all"})
 # Measured on 209 questions over the whole corpus: 92% of the answerable and 10% of the others pass (word coverage: 74%, 36%).
 LAW_SIMILARITY = {"gemini-embedding-2@768d": 0.70}
+# Measured on two fictitious cases (scripts/avaliar_confidencial.py): 33 of 36 answerable and no off-topic question pass.
+# It does not tell apart a question about the case that its documents leave unanswered.
+DOCUMENT_SIMILARITY = {"gemini-embedding-2@768d": 0.58}
 
 
 @dataclass(frozen=True)
@@ -27,8 +30,10 @@ class RetrievalConfig:
     lexical_threshold: float = 0.60
     lexical_floor: float = 0.10
     semantic_thresholds: dict[str, dict[str, float]] = field(default_factory=dict)
-    # Laws pass by similarity under a measured model; case documents and other models keep word coverage.
+    # Under a measured model, laws pass by similarity and case documents by similarity or word coverage, which still
+    # finds a bare name or number; other models keep word coverage.
     law_similarity: dict[str, float] = field(default_factory=lambda: dict(LAW_SIMILARITY))
+    document_similarity: dict[str, float] = field(default_factory=lambda: dict(DOCUMENT_SIMILARITY))
     passage_gate: bool = False
     reranker_enabled: bool = False
     # Numeric profiles serve the legacy candidate gate; the passage gate needs {"threshold", "policy"}.
@@ -119,8 +124,9 @@ class RetrievalConfig:
         enabled, weight = fields.pop("glossary_enabled"), fields.pop("glossary_weight")
         pin, meaning = fields.pop("glossary_pin"), fields.pop("glossary_meaning")
         approval = fields.pop("glossary_approval")
-        if not fields["law_similarity"]:
-            fields.pop("law_similarity")
+        for name in ("law_similarity", "document_similarity"):
+            if not fields[name]:
+                fields.pop(name)
         if fields.pop("quote_rule"):
             fields["quote_rule"] = "quoted-expression-v1"
         if enabled:
@@ -129,7 +135,7 @@ class RetrievalConfig:
                                   "meaning": meaning, **({"approval": True} if approval else {})}
         settings = {"version": "weighted-rrf-sufficiency-v3", "evidence_limit": 5,
                     "reranker_candidates": fields.pop("reranker_candidate_limit"), "reranker_quotes_per_candidate": 6,
-                    "retrieval_tiebreak": "chunk_id_ascending", **fields}
+                    "retrieval_tiebreak": "similarity_then_chunk_id", **fields}
         fingerprint = hashlib.sha256(json.dumps(settings, sort_keys=True).encode()).hexdigest()
         return {"sha256": fingerprint, **settings}
 
@@ -137,7 +143,7 @@ class RetrievalConfig:
 def gate_policy(config: RetrievalConfig) -> str:
     """Identity of the passage decision a threshold was calibrated for; thresholds never transfer across it."""
     neutral = replace(config, reranker_enabled=True, passage_gate=True, reranker_thresholds={},
-                      semantic_thresholds={}, law_similarity={}, reranker_scopes=ALL_SCOPES)
+                      semantic_thresholds={}, law_similarity={}, document_similarity={}, reranker_scopes=ALL_SCOPES)
     return neutral.identity()["sha256"][:16]
 
 
@@ -167,7 +173,8 @@ def fuse(lexical: list[Candidate], dense: list[Candidate], *, exact=(), precise=
                 current.similarity = item.similarity
     results = []
     counts: dict[tuple, int] = {}
-    for item in sorted(ranked.values(), key=lambda value: (-value.score, value.id)):
+    # Opposite ranks in two lists tie often, and ids are random: the vector decides before them.
+    for item in sorted(ranked.values(), key=lambda value: (-value.score, -(value.similarity or 0.0), value.id)):
         if item.source_type == "legislation":
             key = (item.norm, item.article_ref, item.source_version_id)
             explicit = reference and item.article_ref == reference[0] and (
@@ -237,6 +244,11 @@ def sufficiency(query: str, candidates: list[Candidate], *, model: str, revision
                     (item.rerank_score for item in scored), default=None),
                 "sufficient": bool(matched and passed)}
     laws = [item for item in evidence if item.source_type == "legislation"]
+    documents = [item for item in evidence if item.source_type != "legislation"]
+    document_threshold = config.document_similarity.get(f"{model}@{revision}")
+    similar_document = document_threshold is not None and any(
+        item.similarity is not None and math.isfinite(item.similarity) and item.similarity >= document_threshold
+        for item in documents)
     law_threshold = config.law_similarity.get(f"{model}@{revision}")
     by_similarity = law_threshold is not None and laws and not required
     similarities = [item.similarity for item in (laws if by_similarity else evidence) if item.similarity is not None
@@ -244,15 +256,15 @@ def sufficiency(query: str, candidates: list[Candidate], *, model: str, revision
     similarity = max(similarities, default=None)
     if by_similarity:
         # With thousands of articles some always share words with the question, so words no longer show support.
-        documents = [item for item in evidence if item.source_type != "legislation"]
         approved = [source for source, passed in (
             ("legislation", similarity is not None and similarity >= law_threshold),
-            ("case_document", documents and coverage(query, documents, window=5) >= config.lexical_threshold)) if passed]
+            ("case_document", similar_document
+             or documents and coverage(query, documents, window=5) >= config.lexical_threshold)) if passed]
         return {"coverage": lexical, "semantic_similarity": similarity, "semantic_threshold": law_threshold,
                 "explicit_article_match": True, "approved_sources": approved, "sufficient": bool(approved)}
     threshold = config.semantic_thresholds.get(f"{model}@{revision}", {}).get(scope)
     semantic = (threshold is not None and similarity is not None and similarity >= threshold
                 and lexical >= config.lexical_floor)
     return {"coverage": lexical if matched else 0.0, "semantic_similarity": similarity,
-            "semantic_threshold": threshold, "explicit_article_match": bool(matched),
-            "sufficient": bool(evidence and matched and (lexical >= config.lexical_threshold or semantic))}
+            "semantic_threshold": document_threshold if similar_document else threshold, "explicit_article_match": bool(matched),
+            "sufficient": bool(evidence and matched and (lexical >= config.lexical_threshold or semantic or similar_document))}
