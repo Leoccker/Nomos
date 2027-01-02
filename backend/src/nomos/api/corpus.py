@@ -18,6 +18,7 @@ router = APIRouter(prefix="/api/v1/corpus", tags=["corpus"])
 class NormSummary(BaseModel):
     key: str
     label: str
+    unit: str
     title: str
     name: str
     aliases: list[str]
@@ -27,6 +28,7 @@ class NormSummary(BaseModel):
 class ArticleSummary(BaseModel):
     norm: str
     norm_label: str
+    unit: str
     urn: str
     article_ref: str
     heading_path: str
@@ -71,7 +73,7 @@ def _urn(key: str) -> str:
 def _article(row, as_of: date | None = None) -> dict:
     norm = norm_of(row["norm_urn"])
     rule = None if row.get("valid_to") else transition_rule(norm.key, row["article_ref"], as_of)
-    return {**row, "norm": norm.key, "norm_label": norm.label, "transition": rule and {
+    return {**row, "norm": norm.key, "norm_label": norm.label, "unit": norm.unit, "transition": rule and {
         "norm": rule[0].key, "norm_label": rule[0].label, "article_ref": rule[1]}}
 
 

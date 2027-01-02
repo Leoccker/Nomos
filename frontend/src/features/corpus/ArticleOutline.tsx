@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { Skeleton } from '../../components/Skeleton'
-import { sectionName } from '../../lib/labels'
+import { itemName, revokedLabel, sectionName } from '../../lib/labels'
 import type { Article, Norm } from '../../lib/types'
 
 type Props = {
@@ -35,8 +35,8 @@ function ArticleLink({ article, selected, withExcerpt, onOpen }: { article: Arti
     onClick={onOpen}
     aria-current={selected ? 'page' : undefined}
   >
-    <span>Art. {article.article_ref}</span>
-    {article.source_status === 'revogado' && <small className="text-12 text-red">Revogado</small>}
+    <span>{itemName(article)}</span>
+    {article.source_status === 'revogado' && <small className="text-12 text-red">{revokedLabel(article)}</small>}
     {withExcerpt && <em className="mt-[5px] line-clamp-2 text-12 text-muted not-italic">{article.excerpt}</em>}
   </button>
 }
@@ -65,11 +65,11 @@ export function ArticleOutline({ norm, articles, results, selectedRef, search, l
         <h2 className="mt-1.5 mb-0.5 text-14">{norm.title}</h2>
         <p className="mb-[17px] text-12 leading-[1.45] text-muted">{norm.name}</p>
       </div>
-      {search && <button className="mb-[13px] p-1 text-left text-12 font-semibold text-navy-2 max-tablet:min-h-11" onClick={onClearSearch}>← Voltar a todos os artigos</button>}
-      {loading && !results ? <Skeleton variant="list" label="Carregando lista de artigos" />
+      {search && <button className="mb-[13px] p-1 text-left text-12 font-semibold text-navy-2 max-tablet:min-h-11" onClick={onClearSearch}>← Voltar à lista completa</button>}
+      {loading && !results ? <Skeleton variant="list" label="Carregando lista" />
         : searching ? <p className={message}>Buscando no texto…</p>
-        : visible.length === 0 ? <p className={message}>{search ? 'Nenhum artigo encontrado.' : 'O corpus ainda não está disponível.'}</p>
-        : <nav aria-label="Artigos da norma">
+        : visible.length === 0 ? <p className={message}>{search ? 'Nada encontrado.' : 'O corpus ainda não está disponível.'}</p>
+        : <nav aria-label="Itens da norma">
           {groupArticles(visible, Boolean(results)).map((group, index) => <div className="mb-4" key={`${group.label}-${index}`}>
             <h3 className="mx-[5px] mb-1.5 text-12 leading-[1.4] tracking-[.04em] text-muted uppercase">{group.label}</h3>
             {group.items.map(article => <ArticleLink

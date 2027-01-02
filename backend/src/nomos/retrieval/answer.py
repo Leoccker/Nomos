@@ -89,7 +89,8 @@ def _supported_numbers(statement: str, references: list[dict[str, str]],
     claim_numbers = set(re.findall(r"\b\d+(?:[.,]\d+)*\b", statement))
     quote_numbers = set(re.findall(r"\b\d+(?:[.,]\d+)*\b", quotes))
     label_numbers = set(re.findall(r"\b\d+(?:[.,]\d+)*\b", labels))
-    article_numbers = set(re.findall(r"\bart(?:igo)?\.?\s*(\d+(?:[.,]\d+)*)", statement, re.I))
+    article_numbers = set(re.findall(r"\b(?:art(?:igo)?\.?|(?:s[úu]mula(?:\s+vinculante)?|sv)(?:\s+n[º°o.]*)?)\s*(\d+(?:[.,]\d+)*)",
+                                     statement, re.I))
     cited_articles = {number.replace(".", "") for number in label_numbers}
     permitted = quote_numbers | _spelled_values(quotes) | {
         number for number in article_numbers if number.replace(".", "") in cited_articles}
@@ -368,13 +369,14 @@ _CONTEXT_INSTRUCTION = (
     "Se houver data_de_referencia, responda com a lei que valia nessa data: os textos de lei do contexto já são os da "
     "época. Para citar a data, escreva-a como DD/MM/AAAA. Se um texto de lei trouxer aviso de redação histórica "
     "indisponível, ele é o texto atual: diga que a redação naquela data não foi verificada. "
+    "Súmula marcada como cancelada, superada ou revogada não vale mais: não a use como fundamento. "
     "Diferencie o que os documentos afirmam do que é inferência; alegação não é fato comprovado, e não conclua que "
     "houve crime ou ilegalidade sem base. Se o contexto não sustentar uma resposta, devolva action answer com "
     "resposta e citacoes vazias. Se o contexto trouxer revisao, sua resposta anterior foi descartada na conferência "
     "pelos problemas listados: devolva a resposta inteira corrigida, seguindo estas regras."
 )
 _SEARCH_RULE = (
-    " Se precisar de dispositivos que não estão no contexto, devolva action search. A busca só alcança estas normas: "
+    " Se precisar de dispositivos ou súmulas que não estão no contexto, devolva action search. A busca só alcança estas normas: "
     "{norms}. Envie até 3 consultas curtas e específicas sobre o tema do caso em queries, citando a norma quando "
     "souber, e deixe resposta e citacoes vazias. "
     "Só há uma rodada de busca."

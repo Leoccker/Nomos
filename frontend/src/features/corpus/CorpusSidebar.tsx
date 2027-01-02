@@ -39,11 +39,11 @@ export function CorpusSidebar({ norms, norm, open, onClose, onChooseNorm, onWork
       <div className={`mx-[18px] mt-[30px] mb-2.5 text-12 font-bold tracking-[.08em] text-on-dark-muted ${rail}`}>BIBLIOTECA JURÍDICA</div>
       <SideLink icon="⌂" label="Meus casos" onClick={onWorkspace} />
       <nav className="flex min-h-0 flex-1 flex-col overflow-y-auto" aria-label="Normas">
-        {norms.map(item => <SideLink key={item.key} icon="§" label={item.title} short={item.label} active={norm === item.key} onClick={() => onChooseNorm(item.key)} />)}
+        {norms.map(item => <SideLink key={item.key} icon="§" label={item.title} short={item.unit === 'Art.' ? item.label : 'SV'} active={norm === item.key} onClick={() => onChooseNorm(item.key)} />)}
       </nav>
       <div className="mx-4 flex items-center gap-[11px] border-t border-[#2c3b50] px-0.5 pt-4 pb-5 text-14 leading-[1.4] text-white tablet:max-desktop:mx-2.5 tablet:max-desktop:justify-center tablet:max-desktop:px-0 tablet:max-desktop:py-3">
         <span className="grid size-[34px] flex-none place-items-center rounded-full bg-blue-bg text-16 text-navy-dark" aria-hidden="true">⚖</span>
-        <span className={rail}>Corpus público<br /><small className="text-12 text-on-dark-muted">Texto consolidado do Planalto</small></span>
+        <span className={rail}>Corpus público<br /><small className="text-12 text-on-dark-muted">Textos do Planalto e do STF</small></span>
         <button onClick={onLogout} className="ml-auto min-h-6 px-1 py-2 text-12 text-white underline">Sair</button>
       </div>
     </aside>

@@ -130,6 +130,8 @@ def parse_page(raw: bytes, manifest: dict) -> dict[str, list[Article]]:
     `wrapped_headings` tells that names in capitals may go on in the next paragraph (CPP).
     `quoted_articles` are struck articles of another law, in the middle of an article of this one (Lei 5.478, art. 19).
     """
+    if manifest.get("kind") == "sumulas":
+        return parse_sumulas(raw, manifest)
     parser = Paragraphs()
     parser.feed(raw.decode(manifest["encoding"]))
     sections: dict[str, list[Article]] = {}
@@ -152,6 +154,38 @@ def parse_page(raw: bytes, manifest: dict) -> dict[str, list[Article]]:
                                       quoted_articles=spec.get("quoted_articles", ()))
         end = boundary
     return {key: sections[key] for key in manifest["norms"]}
+
+
+# "Súmula Vinculante 9 (cancelada)".
+SUMULA_RE = re.compile(r"Súmula(?: Vinculante)? (\d+)(?: \((\w+)\))?")
+
+
+def parse_sumulas(raw: bytes, manifest: dict) -> dict[str, list[Article]]:
+    """Each title opens a súmula. A cancelled one keeps its wording, so its text starts with the title that says so."""
+    parser = Paragraphs()
+    parser.feed(raw.decode(manifest["encoding"]))
+    (key, spec), = manifest["norms"].items()
+    found: list[tuple[str, str | None, list[str]]] = []
+    for line, _ in parser.paragraphs:
+        if title := SUMULA_RE.fullmatch(line):
+            if title[2] not in (None, "cancelada", "superada", "revogada"):
+                raise ValueError(f"Situação desconhecida: {line}")
+            found.append((title[1], title[2], [line] if title[2] else []))
+        elif found and not re.match(r"s[úu]mula\b", line, re.I):  # a mistyped title would join the text above it
+            found[-1][2].append(line)
+        else:
+            raise ValueError(f"Título de súmula não reconhecido: {line[:120]}")
+    articles = []
+    for ref, status, lines in found:
+        if len(lines) == (1 if status else 0):
+            raise ValueError(f"Súmula sem enunciado: {ref}")
+        body = "\n".join(lines)
+        if "está pendente de publicação" in body:  # approved but never published (SV 30): there is no wording yet
+            continue
+        articles.append(Article(ref=ref, urn=f"{spec['norm_urn']};{ref}", heading_path=spec["title"], text=body,
+                                content_sha256=sha256(body.encode("utf-8")).hexdigest(),
+                                source_status="revogado" if status else "texto_consolidado"))
+    return {key: articles}
 
 
 def split_revoked(paragraphs: list[tuple[str, str]]) -> Iterator[tuple[str, str]]:

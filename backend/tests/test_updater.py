@@ -4,9 +4,10 @@ from unittest import TestCase, main
 from unittest.mock import MagicMock, patch
 
 from nomos.ingestion import updater
-from nomos.ingestion.norms import manifest_paths, norms
+from nomos.ingestion.norms import by_hand, manifest_paths, norms
 
 EVERY_PAGE = [path.stem for path in manifest_paths()]
+BY_HAND = [path.stem for path in manifest_paths() if by_hand(path)]  # always published as the repository has them
 EVERY_LAW = {norm.urn for norm in norms().values()}
 
 
@@ -67,10 +68,10 @@ class UpdaterTests(TestCase):
         self.assertEqual(set(connection.execute.call_args.args[1]["urns"]), EVERY_LAW)
 
     def test_offline_keeps_published_laws_and_fills_missing_ones(self):
-        self.assertEqual(self.published(refresh=self.offline, before=EVERY_LAW), [])
-        self.assertEqual(self.published(refresh=self.offline, before=EVERY_LAW - {norms()["cdc"].urn}), ["cdc"])
+        self.assertEqual(self.published(refresh=self.offline, before=EVERY_LAW), BY_HAND)
+        self.assertEqual(self.published(refresh=self.offline, before=EVERY_LAW - {norms()["cdc"].urn}), ["cdc", *BY_HAND])
         self.assertEqual(self.published(refresh=self.offline, before=set()), EVERY_PAGE)
-        self.assertEqual(self.unchecked, EVERY_LAW)
+        self.assertEqual(self.unchecked, EVERY_LAW - {norms()["sv"].urn})
         # On an empty database the notice only sticks if it comes after the laws exist.
         self.assertGreater(self.steps.index("mark"), self.steps.index("publish"))
 

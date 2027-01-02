@@ -17,15 +17,17 @@ class Norm:
     name: str
     urn: str
     aliases: tuple[str, ...]
+    # What its items are called: "Art.", or "Súmula Vinculante" for the STF's.
+    unit: str = "Art."
     # An amendment's own article that says, until a date, how an article it changed applies. The notice, checked by
     # a person against that article, goes into answers that quote the changed passage without the limit in_force.
     transition: dict | None = None
 
 
 def article_label(norm: Norm, ref: str) -> str:
-    """"CC, Art. 1.240-A": the way the law writes it, and the header of its chunks."""
+    """"CC, Art. 1.240-A" or "STF, Súmula Vinculante 11": the way the source writes it, and the header of its chunks."""
     number, *suffix = ref.split("-")
-    return f"{norm.label}, Art. {'-'.join((f'{int(number):,}'.replace(',', '.'), *suffix))}"
+    return f"{norm.label}, {norm.unit} {'-'.join((f'{int(number):,}'.replace(',', '.'), *suffix))}"
 
 
 def manifest_paths(data: Path = DATA) -> list[Path]:
@@ -36,9 +38,14 @@ def manifest_paths(data: Path = DATA) -> list[Path]:
 @lru_cache(maxsize=1)
 def norms() -> dict[str, Norm]:
     return {key: Norm(key, spec["label"], spec["title"], spec["name"], spec["norm_urn"], tuple(spec["aliases"]),
-                      spec.get("transition"))
+                      spec.get("unit", "Art."), spec.get("transition"))
             for path in manifest_paths()
             for key, spec in json.loads(path.read_text(encoding="utf-8"))["norms"].items()}
+
+
+def by_hand(path: Path) -> bool:
+    """The STF refuses automated access, so a person updates the súmulas in the repository (see the README)."""
+    return json.loads(path.read_text(encoding="utf-8")).get("kind") == "sumulas"
 
 
 def transition_rule(key: str | None, ref: str | None, as_of: date | None = None) -> tuple[Norm, str] | None:

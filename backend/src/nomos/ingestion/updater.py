@@ -9,7 +9,7 @@ import time
 from sqlalchemy import create_engine, text
 
 from nomos.ingestion.cli import publish_page
-from nomos.ingestion.norms import manifest_paths
+from nomos.ingestion.norms import by_hand, manifest_paths
 from nomos.ingestion.parser import Paragraphs
 from nomos.ingestion.planalto import refresh
 from nomos.ingestion.senado import missing_changes
@@ -46,6 +46,9 @@ def mark_unchecked(connection, paths) -> None:
 def run_once(engine) -> None:
     checked = set()
     for path in manifest_paths():
+        if by_hand(path):
+            checked.add(path)  # the repository is its source
+            continue
         try:
             print(refresh(path) or f"{path.stem}: nada mudou no Planalto.", flush=True)
             checked.add(path)
