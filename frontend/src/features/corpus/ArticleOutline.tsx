@@ -31,7 +31,7 @@ function ArticleLink({ article, selected, withExcerpt, onOpen }: { article: Arti
   return <button
     className={`my-px w-full min-h-[38px] rounded-sm p-2 text-left text-14 max-tablet:min-h-11
       ${withExcerpt ? 'block' : 'flex items-center justify-between gap-1'}
-      ${selected ? 'bg-blue-bg font-bold text-navy-dark' : 'text-ink hover:bg-[#f4f0e8]'}`}
+      ${selected ? 'bg-blue-bg font-bold text-ink' : 'text-ink hover:bg-paper'}`}
     onClick={onOpen}
     aria-current={selected ? 'page' : undefined}
   >
@@ -61,11 +61,11 @@ export function ArticleOutline({ norm, articles, results, selectedRef, search, l
     >
       <button className="absolute top-2 right-2 hidden size-10 text-20 text-muted max-tablet:block" onClick={onClose} aria-label="Fechar índice">×</button>
       <div className="px-1">
-        <span className="text-12 font-bold tracking-[.09em] text-navy-2">CORPUS PÚBLICO</span>
+        <span className="text-12 font-bold tracking-[.09em] text-navy">CORPUS PÚBLICO</span>
         <h2 className="mt-1.5 mb-0.5 text-14">{norm.title}</h2>
         <p className="mb-[17px] text-12 leading-[1.45] text-muted">{norm.name}</p>
       </div>
-      {search && <button className="mb-[13px] p-1 text-left text-12 font-semibold text-navy-2 max-tablet:min-h-11" onClick={onClearSearch}>← Voltar a todos os artigos</button>}
+      {search && <button className="mb-[13px] p-1 text-left text-12 font-semibold text-navy max-tablet:min-h-11" onClick={onClearSearch}>← Voltar a todos os artigos</button>}
       {loading && !results ? <Skeleton variant="list" label="Carregando lista de artigos" />
         : searching ? <p className={message}>Buscando no texto…</p>
         : visible.length === 0 ? <p className={message}>{search ? 'Nenhum artigo encontrado.' : 'O corpus ainda não está disponível.'}</p>
@@ -82,6 +82,6 @@ export function ArticleOutline({ norm, articles, results, selectedRef, search, l
           </div>)}
         </nav>}
     </aside>
-    {open && <button className="absolute inset-0 z-24 hidden bg-[rgba(11,23,40,.3)] max-tablet:block" onClick={onClose} aria-label="Fechar índice" />}
+    {open && <button className="absolute inset-0 z-24 hidden bg-scrim max-tablet:block" onClick={onClose} aria-label="Fechar índice" />}
   </>
 }

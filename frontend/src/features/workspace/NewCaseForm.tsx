@@ -14,7 +14,7 @@ export function NewCaseForm({ busy, onCreate, onCancel }: Props) {
   }
 
   return <form className="rounded-md border border-border bg-surface px-5 py-[18px]" onSubmit={submit}>
-    <h2 className="mb-3 text-16 text-navy">Novo caso</h2>
+    <h2 className="mb-3 text-16">Novo caso</h2>
     <div className="flex flex-wrap items-center gap-2.5">
       <label className="sr-only" htmlFor="case-title">Nome do caso</label>
       <input className="min-w-[180px] flex-1 rounded-md border border-border-strong bg-white p-[11px] max-mobile:basis-full" id="case-title" required maxLength={180} placeholder="Nome do caso" value={title} onChange={event => setTitle(event.target.value)} />

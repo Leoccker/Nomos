@@ -37,7 +37,7 @@ export function ProfilePanel({ token, caseId, canEdit, onError }: Props) {
 
   if (!profile) return <p className="text-12 text-muted">Carregando perfil…</p>
   return <form className="rounded-md border border-border bg-surface px-5 py-[18px]" aria-label="Perfil do caso" onSubmit={submit}>
-    <h2 className="mb-3 text-14 text-navy-dark">Perfil do caso</h2>
+    <h2 className="mb-3 text-14 text-ink">Perfil do caso</h2>
     <div className="grid grid-cols-2 gap-3 max-mobile:grid-cols-1">
       {fields.map(field => <label key={field.key} className="flex flex-col gap-1 text-12 text-muted">{field.label}
         <input className={input} disabled={!canEdit} maxLength={field.max} list={field.key === 'area' ? 'case-areas' : undefined} value={profile[field.key]} onChange={event => change(field.key, event.target.value)} />

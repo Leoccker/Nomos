@@ -41,10 +41,10 @@ export function LawPicker({ laws, onAdd, onClose }: Props) {
 
   return <div className="mb-3 rounded-md border border-border bg-surface-2 p-3" onKeyDown={keys}>
     <form role="search" className="flex flex-col gap-2" onSubmit={search}>
-      <label className="text-12 text-navy-dark" htmlFor="law-query">Pesquisar por artigo, inciso ou tema</label>
+      <label className="text-12 text-ink" htmlFor="law-query">Pesquisar por artigo, inciso ou tema</label>
       <div className="flex gap-2">
         <input id="law-query" autoFocus value={query} onChange={event => setQuery(event.target.value)} maxLength={200} placeholder="Ex.: art. 5º, XI · 121-A · habeas corpus" className="min-h-8 min-w-0 flex-1 rounded-md border border-border-strong bg-white px-2 text-12" />
-        <button type="submit" className="min-h-6 rounded-md border border-border-strong bg-white px-2 text-12 text-navy-dark">Buscar</button>
+        <button type="submit" className="min-h-6 rounded-md border border-border-strong bg-white px-2 text-12 text-ink">Buscar</button>
         <button type="button" className="min-h-6 rounded-md border border-border-strong bg-white px-2 text-12 text-muted" onClick={onClose}>Fechar</button>
       </div>
       {message && <p role="alert" className="text-12 text-red">{message}</p>}
@@ -56,11 +56,11 @@ export function LawPicker({ laws, onAdd, onClose }: Props) {
         const isSaved = saved.has(lawKey(article))
         return <li key={article.urn} className="flex min-w-0 items-start gap-2 rounded-md border border-border bg-white p-2.5">
           <div className="flex min-w-0 flex-1 flex-col gap-[3px]">
-            <strong className="text-12 text-navy-dark">{article.norm_label} · Art. {article.article_ref}{article.source_status === 'revogado' && <span className="ml-2 rounded-lg bg-amber-bg px-2 py-0.5 text-amber">Revogado</span>}</strong>
+            <strong className="text-12 text-ink">{article.norm_label} · Art. {article.article_ref}{article.source_status === 'revogado' && <span className="ml-2 rounded-lg bg-paper px-2 py-0.5 text-ink">Revogado</span>}</strong>
             <small className="text-12 wrap-anywhere text-muted">{article.heading_path}</small>
             <small className="line-clamp-2 text-12 leading-[1.5] wrap-anywhere text-muted">{article.excerpt}</small>
           </div>
-          <button type="button" aria-disabled={isSaved} aria-label={`${isSaved ? 'Adicionada' : 'Adicionar'}: ${article.norm_label} Art. ${article.article_ref}`} className="min-h-6 shrink-0 rounded-md border border-border-strong bg-white px-2 text-12 text-navy-dark aria-disabled:text-muted" onClick={() => { if (!isSaved) onAdd(article) }}>{isSaved ? 'Adicionada ✓' : 'Adicionar'}</button>
+          <button type="button" aria-disabled={isSaved} aria-label={`${isSaved ? 'Adicionada' : 'Adicionar'}: ${article.norm_label} Art. ${article.article_ref}`} className="min-h-6 shrink-0 rounded-md border border-border-strong bg-white px-2 text-12 text-ink aria-disabled:text-muted" onClick={() => { if (!isSaved) onAdd(article) }}>{isSaved ? 'Adicionada ✓' : 'Adicionar'}</button>
         </li>
       })}</ul>
     </>}

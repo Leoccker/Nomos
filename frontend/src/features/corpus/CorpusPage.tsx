@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ErrorCard } from '../../components/ErrorCard'
+import { Notice } from '../../components/Notice'
+import { BrandMark, BrandName } from '../../components/Brand'
 import { Overline } from '../../components/Overline'
 import { Skeleton } from '../../components/Skeleton'
 import { SkipLink } from '../../components/SkipLink'
@@ -73,17 +75,17 @@ export function CorpusPage({ token, norm, selectedRef, onWorkspace, onLogout }: 
     <SkipLink />
     <CorpusSidebar norms={norms} norm={norm} open={drawerOpen} onClose={() => setDrawerOpen(false)} onChooseNorm={chooseNorm} onWorkspace={onWorkspace} onLogout={onLogout} />
 
-    <div className="focus-on-dark row-start-1 hidden items-center gap-[9px] bg-navy-dark px-2.5 text-white max-tablet:flex">
+    <div className="focus-on-dark row-start-1 hidden items-center gap-[9px] bg-navy px-2.5 text-white max-tablet:flex">
       <button className="inline-grid h-11 w-10 place-items-center text-20 text-white" onClick={() => setDrawerOpen(true)} aria-label="Abrir navegação"><span aria-hidden="true">☰</span></button>
-      <span className="grid size-[27px] place-items-center rounded-md bg-white text-14 font-bold text-navy-dark">N</span>
-      <span className="flex flex-1 flex-col text-14 leading-[1.2] font-semibold">Nomos <small className="text-12 font-normal text-on-dark-muted">{current.title}</small></span>
-      <button className="min-h-11 rounded-lg border border-[#55708e] bg-[#263d5b] px-2.5 py-[7px] text-12 text-white" onClick={() => setOutlineOpen(true)}>Artigos</button>
+      <BrandMark className="size-6" />
+      <span className="flex flex-1 flex-col gap-1"><BrandName className="text-16" /><small className="text-12 font-normal text-on-dark-muted">{current.title}</small></span>
+      <button className="min-h-11 rounded-lg border border-on-dark-border px-2.5 py-[7px] text-12 text-white" onClick={() => setOutlineOpen(true)}>Artigos</button>
     </div>
 
     <main className="flex min-w-0 flex-col overflow-hidden max-tablet:row-start-2" id="main" tabIndex={-1}>
       <header className="flex-none border-b border-border bg-paper px-7 pt-6 max-tablet:px-5 max-tablet:pt-3.5 max-phone:px-3.5 max-phone:pt-3">
         <div className="mb-5 flex items-center gap-2 text-14 text-muted max-tablet:mb-2 max-phone:mb-[7px] max-phone:text-12">
-          <span>Biblioteca jurídica</span><span className="text-[#999]">/</span><strong className="font-semibold text-ink">{current.title}</strong>
+          <span>Biblioteca jurídica</span><span className="text-muted">/</span><strong className="font-semibold text-ink">{current.title}</strong>
         </div>
         <div className="flex items-center justify-between gap-5">
           <div>
@@ -91,7 +93,7 @@ export function CorpusPage({ token, norm, selectedRef, onWorkspace, onLogout }: 
             <h1 className="mt-[3px] mb-[5px] text-28 leading-[1.2] max-tablet:text-20">{current.title}</h1>
             <p className="text-14 text-muted max-tablet:text-12">Texto integral, navegação por artigo e busca no corpus oficial.</p>
           </div>
-          <span className="inline-flex items-center rounded-lg bg-blue-bg px-[11px] py-1.5 text-12 font-semibold whitespace-nowrap text-blue-tag max-phone:hidden"><span aria-hidden="true">◇</span>&nbsp; {current.label}</span>
+          <span className="inline-flex items-center rounded-lg bg-blue-bg px-[11px] py-1.5 text-12 font-semibold whitespace-nowrap text-navy max-phone:hidden"><span aria-hidden="true">◇</span>&nbsp; {current.label}</span>
         </div>
         <div className="mt-[23px] flex h-10 gap-6 max-tablet:mt-3 max-tablet:h-[34px] max-phone:mt-2.5 max-phone:h-8">
           <span className="inline-flex items-center border-b-3 border-navy px-0.5 text-14 font-bold text-navy">Legislação</span>
@@ -118,7 +120,7 @@ export function CorpusPage({ token, norm, selectedRef, onWorkspace, onLogout }: 
             <h2 className="mt-1 mb-5 text-16 leading-[1.4] max-phone:mb-4 max-phone:text-14">Texto integral <span className="font-normal max-phone:block">— navegação por título / capítulo / artigo</span></h2>
             <LawSearch norm={current} query={query} validation={validation} results={results} searching={searching} onQuery={setQuery} onSubmit={submitSearch} onShowResults={() => setOutlineOpen(true)} />
           </div>
-          {current.unchecked_since && <p className="mb-[18px] rounded-md bg-amber-bg px-3 py-2 text-12 leading-normal text-amber">Desde {current.unchecked_since.split('-').reverse().join('/')} não foi possível atualizar este texto pelo Planalto. Ele pode estar desatualizado: confira a fonte antes de usar.</p>}
+          {current.unchecked_since && <Notice className="mb-[18px]">Desde {current.unchecked_since.split('-').reverse().join('/')} não foi possível atualizar este texto pelo Planalto. Ele pode estar desatualizado: confira a fonte antes de usar.</Notice>}
           {error && <ErrorCard className="mb-[18px]" title="Não foi possível carregar a consulta." message={error} action="Tentar novamente" onAction={reload} />}
           <p className="sr-only" role="status">{detail && !loadingDetail ? `Art. ${detail.article_ref} carregado` : ''}</p>
           <div>

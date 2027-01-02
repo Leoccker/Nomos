@@ -15,7 +15,7 @@ type Props = {
 export function LawSearch({ norm, query, validation, results, searching, onQuery, onSubmit, onShowResults }: Props) {
   return <form onSubmit={onSubmit} role="search">
     <label className="mb-[7px] block text-12 font-semibold" htmlFor="law-query">Buscar no texto integral de {norm.label}</label>
-    <div className="flex min-h-[42px] max-w-[520px] items-center overflow-hidden rounded-md border border-border-strong bg-surface focus-within:outline-3 focus-within:outline-offset-2 focus-within:outline-navy-2 max-tablet:min-h-11">
+    <div className="flex min-h-[42px] max-w-[520px] items-center overflow-hidden rounded-md border border-border-strong bg-surface focus-within:outline-3 focus-within:outline-offset-2 focus-within:outline-navy max-tablet:min-h-11">
       <span className="pr-2.5 pl-[13px] text-20 leading-none text-muted" aria-hidden="true">⌕</span>
       <input
         id="law-query"
@@ -26,13 +26,13 @@ export function LawSearch({ norm, query, validation, results, searching, onQuery
         aria-invalid={Boolean(validation)}
         aria-describedby={validation ? 'law-query-error' : undefined}
       />
-      <button className="self-stretch bg-navy px-[15px] text-14 font-semibold text-white hover:bg-navy-2 max-phone:px-[11px]" type="submit">Buscar</button>
+      <button className="self-stretch bg-navy px-[15px] text-14 font-semibold text-white hover:bg-ink max-phone:px-[11px]" type="submit">Buscar</button>
     </div>
     {validation && <p id="law-query-error" className="mt-[7px] text-12 font-semibold leading-normal text-red" role="alert">{validation}</p>}
     <p className="text-12 leading-normal font-semibold text-navy not-empty:mt-[7px]" role="status">
       {results && !searching ? <>
         {results.length} {results.length === 1 ? 'resultado' : 'resultados'}{' '}
-        <button type="button" className="hidden p-1 font-bold text-navy-2 underline max-tablet:inline" onClick={onShowResults}>Ver lista</button>
+        <button type="button" className="hidden p-1 font-bold text-navy underline max-tablet:inline" onClick={onShowResults}>Ver lista</button>
       </> : ''}
     </p>
     <p className="mt-[7px] mb-6 text-12 leading-normal text-muted">Busca textual em {norm.title}. Artigos revogados não aparecem nos resultados.</p>

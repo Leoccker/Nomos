@@ -3,7 +3,7 @@ import type { Case, CaseSection } from '../../lib/types'
 type Props = { selected?: Case; auditBusy: boolean; onAudit: () => void; onDelete: () => void; section: CaseSection; onDocuments: () => void; onLaws: () => void; onProfile: () => void; onChat: () => void }
 
 const tab = 'min-h-[43px] border-b-2 px-0.5 py-2.5 text-14 font-semibold whitespace-nowrap'
-const on = 'border-navy text-navy-dark'
+const on = 'border-navy text-ink'
 const off = 'border-transparent text-muted'
 
 export function ConfidentialBadge({ confidential }: { confidential: boolean }) {
@@ -15,8 +15,8 @@ export function CaseHeader({ selected, auditBusy, section, onAudit, onDelete, on
     <span className="mb-3 block truncate text-12 text-muted">Casos / {selected ? `nº ${selected.number} · ${selected.title}` : 'Novo caso'}</span>
     <div className="flex items-center justify-between gap-3.5 max-mobile:items-start">
       <div className="flex min-w-0 flex-wrap items-center gap-3 max-mobile:gap-2">
-        <h1 className="text-20 leading-[1.3] wrap-anywhere text-navy-dark">{selected?.title || 'Meus casos'}</h1>
-        {selected && <span className={`rounded-lg px-2.5 py-[5px] text-12 font-bold whitespace-nowrap ${selected.is_confidential ? 'bg-green-bg text-green' : 'bg-blue-bg text-blue-tag'}`}>
+        <h1 className="text-20 leading-[1.3] wrap-anywhere text-ink">{selected?.title || 'Meus casos'}</h1>
+        {selected && <span className={`rounded-lg px-2.5 py-[5px] text-12 font-bold whitespace-nowrap ${selected.is_confidential ? 'bg-navy text-white' : 'bg-blue-bg text-navy'}`}>
           <ConfidentialBadge confidential={selected.is_confidential} />
         </span>}
       </div>

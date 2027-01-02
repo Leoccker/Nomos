@@ -97,7 +97,7 @@ function ResizeHandle({ width, onResize }: { width: number | null; onResize: (va
     onPointerMove={drag}
     onDoubleClick={() => onResize(null)}
     onKeyDown={keys}
-  ><span className="block h-full w-0.5 bg-transparent group-hover:bg-navy-2 group-focus-visible:bg-navy-2 group-active:bg-navy-2" /></div>
+  ><span className="block h-full w-0.5 bg-transparent group-hover:bg-navy group-focus-visible:bg-navy group-active:bg-navy" /></div>
 }
 
 export function CopilotPanel(props: Props) {
@@ -135,7 +135,7 @@ export function CopilotPanel(props: Props) {
       <header className="flex flex-none items-start justify-between gap-2.5 border-b border-border px-[18px] pt-[17px] pb-3 max-mobile:items-center max-mobile:px-4 max-mobile:py-[13px]">
         <button className="hidden px-[7px] py-[3px] text-20 text-navy max-mobile:block" onClick={props.onOpenCases} aria-label="Abrir casos"><span aria-hidden="true">☰</span></button>
         <div className="flex min-w-0 flex-col gap-[3px] max-mobile:flex-1">
-          <strong className="text-14 text-navy-dark">Copiloto Jurídico</strong>
+          <strong className="text-14 text-ink">Copiloto Jurídico</strong>
           <span className="truncate text-12 text-muted">{selected ? `Sobre: ${selected.title}` : 'Selecione um caso para começar'}</span>
         </div>
         <button className="hidden flex-none text-20 leading-none text-muted max-laptop:block" onClick={props.onClose} aria-label="Fechar copiloto">×</button>

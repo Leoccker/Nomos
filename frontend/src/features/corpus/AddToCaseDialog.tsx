@@ -57,7 +57,7 @@ export function AddToCaseDialog({ token, detail, fragment, onClose }: Props) {
       <a ref={link} className="inline-flex min-h-11 items-center rounded-md bg-navy px-4 text-14 font-semibold text-white" href={`#/casos/${added.item.id}/leis`}>Abrir leis do caso</a>
       <button className="min-h-11 rounded-md border border-border-strong px-4 text-14 font-semibold text-navy">Continuar lendo</button>
     </form> : <>
-      <label className="mb-1.5 block text-12 font-bold text-navy-2" htmlFor="add-case-search">Buscar por nº, título ou cliente</label>
+      <label className="mb-1.5 block text-12 font-bold text-navy" htmlFor="add-case-search">Buscar por nº, título ou cliente</label>
       <input
         data-autofocus id="add-case-search" type="search" value={query} onChange={event => setQuery(event.target.value)}
         className="min-h-11 w-full rounded-md border border-border-strong bg-surface px-3 text-14"

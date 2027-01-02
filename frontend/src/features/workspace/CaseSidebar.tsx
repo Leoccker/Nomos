@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { BrandCopy, BrandMark } from '../../components/Brand'
+import { BrandMark, BrandName } from '../../components/Brand'
 import { useEscape } from '../../hooks/a11y'
 import type { Case } from '../../lib/types'
 
@@ -15,7 +15,7 @@ type Props = {
   onLogout: () => void
 }
 
-const sideLink = 'mx-2.5 my-0.5 flex min-h-11 w-[calc(100%-20px)] items-center gap-[11px] rounded-md border-l-3 border-transparent px-3 py-[11px] text-left text-14 text-on-dark-soft hover:bg-[#1b304d] hover:text-white'
+const sideLink = 'mx-2.5 my-0.5 flex min-h-11 w-[calc(100%-20px)] items-center gap-[11px] rounded-md px-3 py-[11px] text-left text-14 text-white hover:bg-on-dark-hover'
 
 export function CaseSidebar({ cases, caseId, open, onClose, onNewCase, onSelect, onDelete, onCorpus, onLogout }: Props) {
   const [filter, setFilter] = useState('')
@@ -29,13 +29,13 @@ export function CaseSidebar({ cases, caseId, open, onClose, onNewCase, onSelect,
 
   return <>
     <aside
-      className={`focus-on-dark flex h-full min-w-0 flex-col overflow-hidden bg-navy-dark text-white
+      className={`focus-on-dark flex h-full min-w-0 flex-col overflow-hidden bg-navy text-white
         max-mobile:drawer max-mobile:fixed max-mobile:inset-y-0 max-mobile:left-0 max-mobile:z-25 max-mobile:w-[min(84vw,280px)] max-mobile:shadow-[10px_0_30px_var(--color-shadow)]
         ${open ? 'max-mobile:delay-0' : 'max-mobile:invisible max-mobile:-translate-x-[105%]'}`}
       aria-label="Navegação principal"
     >
-      <div className="flex items-center gap-2.5 px-[18px] pt-6 pb-[18px]"><BrandMark /><BrandCopy /></div>
-      <button className="mx-[18px] mb-3.5 min-h-10 rounded-md bg-white text-14 font-bold text-navy-dark" onClick={onNewCase}>+ Novo caso</button>
+      <div className="flex items-center gap-2.5 px-[18px] pt-6 pb-[18px]"><BrandMark /><BrandName /></div>
+      <button className="mx-[18px] mb-3.5 min-h-10 rounded-md border border-on-dark-border text-14 font-bold text-white hover:bg-on-dark-hover" onClick={onNewCase}>+ Novo caso</button>
       <label className="sr-only" htmlFor="case-search">Buscar caso</label>
       <input
         className="mx-[18px] mb-[11px] min-h-10 rounded-md border border-on-dark-border bg-on-dark-fill px-[11px] py-2.5 text-14 text-white placeholder:text-on-dark-muted [&::-webkit-search-cancel-button]:invert"
@@ -48,15 +48,15 @@ export function CaseSidebar({ cases, caseId, open, onClose, onNewCase, onSelect,
           const opened = menu?.item.id === item.id
           return <div key={item.id} className="group relative">
             <button
-              className={`flex min-h-[63px] w-full flex-col gap-[5px] rounded-md border-l-3 p-3 pr-10 text-left text-on-dark hover:bg-on-dark-hover ${active ? 'border-white bg-on-dark-hover' : 'border-transparent'}`}
+              className={`flex min-h-[63px] w-full flex-col gap-[5px] rounded-md p-3 pr-10 text-left ${active ? 'bg-white text-ink' : 'text-white hover:bg-on-dark-hover'}`}
               aria-current={active ? 'page' : undefined}
               onClick={() => onSelect(item.id)}
             >
               <strong className="text-14 leading-[1.3] wrap-anywhere">{item.title}</strong>
-              <small className="text-12 text-on-dark-muted">nº {item.number} · {item.is_confidential ? <><span aria-hidden="true">🔒</span> Confidencial</> : 'Normal'}</small>
+              <small className={`text-12 ${active ? 'text-muted' : 'text-on-dark-muted'}`}>nº {item.number} · {item.is_confidential ? <><span aria-hidden="true">🔒</span> Confidencial</> : 'Normal'}</small>
             </button>
             {item.is_owner && <button
-              className={`absolute top-2 right-1.5 grid size-8 place-items-center rounded-md text-18 leading-none text-on-dark-muted hover:bg-[#1b304d] hover:text-white focus-visible:opacity-100 group-hover:opacity-100 max-mobile:opacity-100 ${opened ? 'opacity-100' : 'opacity-0'}`}
+              className={`absolute top-2 right-1.5 grid size-8 place-items-center rounded-md text-18 leading-none ${active ? 'text-muted hover:bg-paper hover:text-ink' : 'text-on-dark-muted hover:bg-on-dark-hover hover:text-white'} focus-visible:opacity-100 group-hover:opacity-100 max-mobile:opacity-100 ${opened ? 'opacity-100' : 'opacity-0'}`}
               aria-label={`Ações do caso ${item.title}`} aria-haspopup="menu" aria-expanded={opened}
               onClick={event => {
                 const rect = event.currentTarget.getBoundingClientRect()
@@ -68,7 +68,7 @@ export function CaseSidebar({ cases, caseId, open, onClose, onNewCase, onSelect,
         {cases.length === 0 && <p className="px-[9px] text-12 leading-normal text-on-dark-muted">Nenhum caso ainda. Crie o primeiro para começar.</p>}
       </nav>
       <div className="flex-1" />
-      <button className={`${sideLink} mt-2.5`} onClick={onCorpus}><span className="inline-grid w-[22px] place-items-center font-serif text-16" aria-hidden="true">§</span> Legislação</button>
+      <button className={`${sideLink} mt-2.5`} onClick={onCorpus}><span className="inline-grid w-[22px] place-items-center text-16" aria-hidden="true">§</span> Legislação</button>
       <button className={`${sideLink} mb-5`} onClick={onLogout}>Sair da conta</button>
     </aside>
     {open && <button className="fixed inset-0 z-24 hidden bg-scrim max-mobile:block" aria-label="Fechar menu" onClick={onClose} />}

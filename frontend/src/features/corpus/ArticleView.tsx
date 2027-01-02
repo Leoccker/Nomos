@@ -1,3 +1,4 @@
+import { Notice } from '../../components/Notice'
 import { articleLines, effectiveDateNotice, hangs, hasEffectiveDate } from '../../lib/labels'
 import type { Article, ArticleDetail } from '../../lib/types'
 
@@ -9,15 +10,15 @@ const addButton = 'inline-grid size-7 shrink-0 place-items-center rounded-md bor
 export function ArticleView({ detail, previous, next, onGo, onAdd }: Props) {
   const revoked = detail.source_status === 'revogado'
   return <>
-    <div className="mb-2.5 text-12 leading-normal font-bold tracking-[.04em] text-navy-2 uppercase">{detail.heading_path}</div>
-    <div className="rounded-md border border-border bg-surface px-7 py-6 shadow-[0_3px_10px_rgba(21,38,64,.04)] max-phone:px-4 max-phone:py-[17px]">
+    <div className="mb-2.5 text-12 leading-normal font-bold tracking-[.04em] text-navy uppercase">{detail.heading_path}</div>
+    <div className="rounded-md border border-border bg-surface px-7 py-6 shadow-[0_3px_10px_rgba(18,22,43,.04)] max-phone:px-4 max-phone:py-[17px]">
       <div className="mb-[13px] flex flex-wrap items-center gap-2.5">
         <h3 className="text-16">Art. {detail.article_ref}</h3>
         <button className={addButton} title="Adicionar a um caso" aria-label={`Adicionar ${detail.norm_label}, Art. ${detail.article_ref}, a um caso`} onClick={() => onAdd()}><span aria-hidden="true">+</span></button>
-        <span className={`rounded-lg px-2.5 py-1 text-12 font-bold ${revoked ? 'bg-red-bg text-red' : 'bg-blue-bg text-blue-tag'}`}>{revoked ? 'Revogado' : 'Texto consolidado'}</span>
+        <span className={`rounded-lg px-2.5 py-1 text-12 font-bold ${revoked ? 'bg-red-bg text-red' : 'bg-blue-bg text-navy'}`}>{revoked ? 'Revogado' : 'Texto consolidado'}</span>
       </div>
-      {hasEffectiveDate(detail.text) && <p className="mb-3 rounded-md bg-amber-bg px-3 py-2 text-12 leading-normal text-amber">{effectiveDateNotice}</p>}
-      {detail.transition && <p className="mb-3 rounded-md bg-amber-bg px-3 py-2 text-12 leading-normal text-amber">Este artigo tem regra de transição: a redação abaixo ainda não vale por inteiro. Veja <a className="font-bold underline" href={`#/lei/${detail.transition.norm}/${detail.transition.article_ref}`}>{detail.transition.norm_label}, Art. {detail.transition.article_ref}</a>.</p>}
+      {hasEffectiveDate(detail.text) && <Notice>{effectiveDateNotice}</Notice>}
+      {detail.transition && <Notice>Este artigo tem regra de transição: a redação abaixo ainda não vale por inteiro. Veja <a className="font-bold underline" href={`#/lei/${detail.transition.norm}/${detail.transition.article_ref}`}>{detail.transition.norm_label}, Art. {detail.transition.article_ref}</a>.</Notice>}
       <div className="font-serif text-16 leading-[1.75] wrap-anywhere text-ink max-phone:text-14">
         {articleLines(detail.text).map((line, index) => hangs(line)
           ? <div key={index} className="flex items-start gap-2">
@@ -46,7 +47,7 @@ export function ArticleView({ detail, previous, next, onGo, onAdd }: Props) {
 
 export function ArticleEmpty() {
   return <div className="rounded-md border border-border bg-surface px-5 py-10 text-center">
-    <span className="font-serif text-28 text-navy-2">§</span>
+    <span className="text-28 text-navy">§</span>
     <h3 className="my-4 text-16">Selecione um artigo</h3>
     <p className="my-3.5 text-14 text-muted">Use o índice para navegar pelo texto da norma.</p>
   </div>

@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
+import { BrandMark, BrandName } from '../../components/Brand'
 import { EmptyState } from '../../components/EmptyState'
 import { ErrorCard } from '../../components/ErrorCard'
+import { Notice } from '../../components/Notice'
 import { SkipLink } from '../../components/SkipLink'
 import { useEscape, useTitle } from '../../hooks/a11y'
 import { json, mediaType, request, streamQuestion } from '../../lib/api'
@@ -279,9 +281,9 @@ export function WorkspacePage({ token, caseId: requestedId, section, requestedCh
     <CaseSidebar cases={cases} caseId={caseId} open={caseMenu} onClose={() => setCaseMenu(false)} onNewCase={newCase} onSelect={selectCase} onDelete={item => { remember(); setDeleting(item) }} onCorpus={onCorpus} onLogout={onLogout} />
 
     <main className={`flex min-h-0 min-w-0 flex-col overflow-y-auto bg-paper max-mobile:h-dvh ${mobileView === 'chat' ? 'max-mobile:hidden' : ''}`} id="main" tabIndex={-1}>
-      <div className="focus-on-dark hidden items-center justify-between bg-navy-dark px-4 py-2.5 text-white max-mobile:flex">
+      <div className="focus-on-dark hidden items-center justify-between bg-navy px-4 py-2.5 text-white max-mobile:flex">
         <button className="min-h-[38px] p-[7px]" aria-label="Abrir menu" onClick={() => setCaseMenu(true)}><span aria-hidden="true">☰</span></button>
-        <strong>Nomos</strong>
+        <span className="flex items-center gap-1.5"><BrandMark className="size-6" /><BrandName className="text-20" /></span>
         <button className="min-h-[38px] p-[7px]" onClick={() => setMobileView('chat')}>Copiloto</button>
       </div>
       <CaseHeader
@@ -307,10 +309,7 @@ export function WorkspacePage({ token, caseId: requestedId, section, requestedCh
               ? <LawsPanel laws={laws} onOpen={openLaw} onRemove={removeLaw} onOpenCurrent={openCurrentLaw} onSaveNote={saveNote} onAdd={article => saveLaw(article.source_version_id, `${article.norm_label} · Art. ${article.article_ref}`)} />
               : <DocumentsPanel documents={documents} uploading={busy === 'upload'} onUpload={upload} onOpen={openDocument} />}
             {reader && <SourceReader reader={reader} onClose={dismissReader} />}
-            <div className="mt-[18px] flex gap-2 rounded-md bg-amber-bg p-[11px] text-amber">
-              <span className="text-16" aria-hidden="true">ℹ</span>
-              <p className="text-12 leading-[1.55]">O texto consolidado da legislação não confirma vigência em uma data específica. Confira a versão e a origem ao usar uma citação.</p>
-            </div>
+            <Notice className="mt-[18px]">O texto consolidado da legislação não confirma vigência em uma data específica. Confira a versão e a origem ao usar uma citação.</Notice>
           </>}
       </div>
     </main>
