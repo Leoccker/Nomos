@@ -22,7 +22,7 @@ from nomos.retrieval.evidence_menu import UNTRUSTED_INSTRUCTION
 from nomos.retrieval.hybrid import Candidate, retrieve
 from nomos.retrieval.models import without_context_header
 from nomos.retrieval.public_candidates import FIRST_DAY, cancelled_sumulas, transition_rules
-from nomos.retrieval.query import article_reference, sumula_mentions
+from nomos.retrieval.query import article_reference, past_dates, sumula_mentions
 from nomos.security.auth import current_context
 from nomos.security.context import RequestContext, audit, require_case, transaction
 from nomos.security.crypto import decrypt, encrypt
@@ -84,16 +84,30 @@ def _citation(item: Candidate) -> dict:
             else "vigente_na_data" if item.valid_from else "texto_consolidado_sem_validacao_de_vigencia"}
 
 
-def _notice(citations: list[dict], as_of: date | None) -> str:
+def _notice(as_of: date | None) -> str:
     if as_of is None:
         return "A vigência em data específica não foi validada para o texto consolidado."
-    laws = [item for item in citations if item["source_type"] == "legislation"]
     notice = [f"Consulta à lei vigente em {as_of:%d/%m/%Y}."]
-    if current := sorted({norms()[item["norm"]].label for item in laws if not item["valid_from"]}):
-        notice.append(f"{', '.join(current)}: redação histórica não disponível, o texto mostrado é o atual.")
     if as_of > date.today():
         notice.append("Mudanças ainda não publicadas não são conhecidas.")
     return " ".join(notice)
+
+
+def _asked_date(question: str, as_of: date | None) -> str:
+    """The date of the "Lei vigente em" field or, without it, the past one the question writes; empty when there is none."""
+    written = [f"{as_of:%d/%m/%Y}"] if as_of else past_dates(question)
+    return "" if not written else f"de {written[0]}" if len(written) == 1 else "das datas citadas na pergunta"
+
+
+def _wording_warning(citations: list[dict], asked: str) -> str | None:
+    """Shown above the answer, whatever the model wrote: these laws are quoted in today's text, not in that of the date."""
+    if not asked:
+        return None
+    # An amendment's own transition rule is read together with the Constitution, which has its history.
+    current = sorted({norm.label for item in citations if item["source_type"] == "legislation" and not item["valid_from"]
+                      and not (norm := norms()[item["norm"]]).transition})
+    return (f"O Nomos não tem a redação {asked} ({', '.join(current)}). O texto mostrado é o atual, que pode ser diferente."
+            if current else None)
 
 
 def _absence(conn, question: str, as_of: date) -> str:
@@ -331,6 +345,10 @@ def _contextual(conn, context: RequestContext, case_id: UUID, scope: str, questi
     policy = EgressPolicy(confidential=False, approved=True)
     built, context_meta = _case_context(conn, context, case_id, scope, question, chat_id, as_of)
     allow_search = "legislation" in SCOPE_TYPES[scope]
+    if allow_search and not as_of and (asked := _asked_date(question, None)):
+        built.payload["aviso_data"] = (
+            f"Os textos de lei deste contexto são os atuais: a redação {asked} não está nele. Responda com o texto atual, "
+            "sem afirmar o que valia na época, e só escreva essa data se citar um documento que a traga.")
     laws = [item for item in built.sources.values() if item.source_type == "legislation"]
     _add_transitions(conn, built, laws)
     cancelled = _add_cancelled(conn, built, question) if allow_search else []
@@ -452,7 +470,7 @@ def _ask(case_id: UUID, payload: Ask, context: RequestContext) -> dict:
                              for item in _named_with_court(cancelled_sumulas(conn, question), question)] + citations
         nearest_topics = [] if citations else list(dict.fromkeys(item.label for item in found[:3]))
     status = response_status(safe_claims, citations, generator_status)
-    notice = _notice(citations, payload.as_of)
+    notice = _notice(payload.as_of)
     if payload.as_of and payload.scope != "case" and status == "insufficient_basis":
         with transaction(context=context, case_id=case_id) as conn:
             notice += _absence(conn, question, payload.as_of)
@@ -466,7 +484,7 @@ def _ask(case_id: UUID, payload: Ask, context: RequestContext) -> dict:
               "claims": safe_claims, "citations": citations, "retrieval": meta,
               "generator_status": generator_status, "generator_error": generator_error,
               "confidential": confidential, "as_of": payload.as_of and payload.as_of.isoformat(),
-              "notice": notice}
+              "notice": notice, "wording_warning": _wording_warning(citations, _asked_date(question, payload.as_of))}
     with transaction(context=context, case_id=case_id) as conn:
         require_case(conn, case_id, "editor")
         # A chat deleted during generation stays deleted: the update finds no row, and holds the row otherwise.
