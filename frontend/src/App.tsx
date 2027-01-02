@@ -1,21 +1,34 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { CorpusPage } from './features/corpus/CorpusPage'
 import { WorkspacePage } from './features/workspace/WorkspacePage'
 import { decode, goArticle, goCase, useHash } from './hooks/useHash'
-import { logout as endSession } from './lib/api'
+import { logout as endSession, sessionEnded } from './lib/api'
 import { LoginPage } from './pages/LoginPage'
 
+// Com "lembrar", o token fica no localStorage e sobrevive ao fechar o navegador; sem, só vale para a aba.
+const storedToken = () => sessionStorage.getItem('nomos_token') || localStorage.getItem('nomos_token') || ''
+function storeToken(value: string, remember = false) {
+  sessionStorage.removeItem('nomos_token'); localStorage.removeItem('nomos_token')
+  if (value) (remember ? localStorage : sessionStorage).setItem('nomos_token', value)
+}
+
 export function App() {
-  const [token, setToken] = useState(() => sessionStorage.getItem('nomos_token') || '')
+  const [token, setToken] = useState(storedToken)
   const lastCase = useRef('')
   const hash = useHash()
   const [, route, first, second, third] = hash.split('/').map(decode)
   if (route === 'casos' && first) lastCase.current = hash
 
-  function login(value: string) { sessionStorage.setItem('nomos_token', value); setToken(value) }
+  // Um token guardado pode ter vencido ou sido revogado desde a última visita.
+  useEffect(() => {
+    const saved = storedToken()
+    if (saved) sessionEnded(saved).then(ended => { if (ended && storedToken() === saved) { storeToken(''); setToken('') } })
+  }, [])
+
+  function login(value: string, remember: boolean) { storeToken(value, remember); setToken(value) }
   function logout() {
     if (token) endSession(token)
-    sessionStorage.removeItem('nomos_token'); setToken(''); location.hash = ''
+    storeToken(''); setToken(''); location.hash = ''
   }
 
   if (!token) return <LoginPage onLogin={login} />

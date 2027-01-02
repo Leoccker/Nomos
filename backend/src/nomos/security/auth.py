@@ -24,6 +24,8 @@ password_hasher = PasswordHasher(time_cost=3, memory_cost=65536, parallelism=2)
 DUMMY_HASH = password_hasher.hash(secrets.token_urlsafe(32))
 # Each Argon2 call holds 64 MiB; cap concurrent calls so a login flood cannot exhaust memory.
 argon2_slots = BoundedSemaphore(4)
+SESSION_LIFETIME = timedelta(hours=12)
+REMEMBERED_LIFETIME = timedelta(days=30)
 LOGIN_WINDOW_SECONDS = 900
 LOGIN_MAX_FAILURES = 5
 LOGIN_TRACKED_EMAILS = 10_000
@@ -83,6 +85,7 @@ def current_context(authorization: str | None = Header(default=None)) -> Request
 class LoginRequest(BaseModel):
     email: EmailStr
     password: str
+    remember: bool = False
 
 
 class ResetRequest(BaseModel):
@@ -127,13 +130,14 @@ def login(payload: LoginRequest) -> dict:
         raise HTTPException(status_code=401, detail="Invalid credentials")
     token = secrets.token_urlsafe(32)
     session_id = uuid4()
+    lifetime = REMEMBERED_LIFETIME if payload.remember else SESSION_LIFETIME
     with auth_engine().begin() as connection:
         connection.execute(text("""
             INSERT INTO auth_session(id,user_id,token_hash,expires_at)
             VALUES(:id,:user_id,:hash,:expires)
         """), {"id": session_id, "user_id": user_id, "hash": hash_secret(token),
-                "expires": datetime.now(timezone.utc) + timedelta(hours=12)})
-    return {"access_token": token, "token_type": "bearer", "expires_in": 43200}
+                "expires": datetime.now(timezone.utc) + lifetime})
+    return {"access_token": token, "token_type": "bearer", "expires_in": int(lifetime.total_seconds())}
 
 
 @router.post("/logout")

@@ -26,9 +26,14 @@ class LoginHardeningTests(unittest.TestCase):
         auth.login_failures.clear()
         self.user = MagicMock(id="u1", password_hash=auth.password_hasher.hash("senha-correta-123"))
 
-    def _login(self, email, password, row):
+    def _login(self, email, password, row, **options):
         with patch.object(auth, "auth_engine", return_value=_engine(row)):
-            return auth.login(auth.LoginRequest(email=email, password=password))
+            return auth.login(auth.LoginRequest(email=email, password=password, **options))
+
+    def test_only_a_remembered_session_lasts_thirty_days(self):
+        for options, seconds in (({}, 12 * 3600), ({"remember": True}, 30 * 86400)):
+            response = self._login("alvo@example.org", "senha-correta-123", self.user, **options)
+            self.assertEqual(response["expires_in"], seconds)
 
     def test_unknown_email_still_pays_argon2(self):
         with patch.object(auth, "password_hasher", MagicMock(wraps=auth.password_hasher)) as hasher:
