@@ -29,7 +29,7 @@ export function CorpusPage({ token, norm, selectedRef, onWorkspace, onLogout }: 
   // Nome neutro enquanto a lista carrega ou se a norma do endereço não existe.
   const current = norms.find(item => item.key === norm) ?? { key: norm, label: 'Legislação', title: 'Legislação', name: 'Legislação', aliases: [], unchecked_since: null }
   useTitle(detail ? `Art. ${detail.article_ref} · ${detail.norm_label} · Nomos` : `${current.title} · Nomos`)
-  useEffect(() => { readerRef.current?.scrollTo({ top: 0 }) }, [norm, selectedRef])
+  useEffect(() => { readerRef.current?.scrollTo({ top: 0 }) }, [norm, selectedRef, detail?.source_version_id])
 
   function chooseNorm(next: string) {
     goArticle(next, '1')

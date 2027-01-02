@@ -63,10 +63,12 @@ class IntegrationTests(unittest.TestCase):
     def collect(self, question, config):
         statements = []
         row = SimpleNamespace(id='g', source_version_id='v', content_sha256='h', text='literal', urn='urn',
-                              norm_urn=norms()['cf'].urn, article_ref='60', source_url='official', similarity=.5)
+                              norm_urn=norms()['cf'].urn, article_ref='60', source_url='official', similarity=.5,
+                              valid_from=None, valid_to=None, fonte_alteracao=None)
         class Connection:
-            def execute(self, query, params):
-                statements.append((str(query), params)); return self
+            def execute(self, query, params=None):
+                if params: statements.append((str(query), params))
+                return self
             def mappings(self): return self
             def all(self): return [row]
         return collect_public(Connection(), question, index_id='i', vector=[1.0], config=config), statements
