@@ -173,6 +173,8 @@ def parse_sumulas(raw: bytes, manifest: dict) -> dict[str, list[Article]]:
             raise ValueError(f"Título de súmula não reconhecido: {line[:120]}")
     articles = []
     for ref, status, lines in found:
+        if len(lines) == (1 if status else 0):
+            raise ValueError(f"Súmula sem enunciado: {ref}")
         body = "\n".join(lines)
         if "está pendente de publicação" in body:  # approved but never published (SV 30): there is no wording yet
             continue

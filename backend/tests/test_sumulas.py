@@ -25,6 +25,12 @@ class SumulasTests(unittest.TestCase):
             with self.assertRaises(ValueError, msg=title):
                 parse(("Súmula Vinculante 1", "Um."), (title, "Dois."))
 
+    def test_sumula_without_wording_and_loose_text_are_refused(self):
+        for page in ("<h4>Súmula Vinculante 1</h4><h4>Súmula Vinculante 2</h4><p>Dois.</p>",
+                     "<h4>Súmula Vinculante 1 (cancelada)</h4>", "<p>Solto.</p><h4>Súmula Vinculante 1</h4><p>Um.</p>"):
+            with self.assertRaises(ValueError, msg=page):
+                parse_page(page.encode(), MANIFEST)
+
     def test_pinned_snapshot(self):
         items = {item.ref: item for item in validate((DATA / "raw" / MANIFEST["source_file"]).read_bytes(), MANIFEST)["sv"]}
         self.assertEqual(set(items), {str(number) for number in range(1, 64)} - {"30"})  # 30 was never published

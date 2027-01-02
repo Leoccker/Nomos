@@ -71,6 +71,6 @@ test('real aliases of laws whose names look alike', () => {
 })
 
 test('súmula vinculante pelo número', () => {
-  for (const input of ['súmula vinculante 11', 'Sumula Vinculante nº 11', 'SV 11']) assert.deepEqual(parseLawQuery(input), { ref: '11', norm: 'sv' }, input)
+  for (const input of ['súmula vinculante 11', 'Sumula Vinculante nº 11', 'SV 11', 'súmula vinculante 11 do STF', 'STF súmula vinculante 11']) assert.deepEqual(parseLawQuery(input), { ref: '11', norm: 'sv' }, input)
   assert.equal(parseLawQuery('súmula 7 do STJ').norm, null)
 })

@@ -16,7 +16,7 @@ export function parseLawQuery(input: string, norms: Norm[]): { ref: string | nul
   const word = normWord.exec(query)?.[1]
   const norm = aliases.find(({ alias }) => alias === word)?.key ?? null
   // "ADCT art. 2" e "art. 2 do ADCT" valem o mesmo: a norma sai antes de procurar o artigo.
-  const bare = query.replace(normWord, '').replace(/^\W+|\b(da|do|de)\s*$/g, '').trim().replace(/^n[º°o.]*\s*(?=\d)/, '')
+  const bare = query.replace(normWord, '').replace(/\bstf\b/, '').replace(/^\W+|\b(da|do|de)\s*$/g, '').trim().replace(/^n[º°o.]*\s*(?=\d)/, '')
   const found = head.exec(bare)
   if (!found) return { ref: null, norm }
   const rest = bare.slice(found[0].length).trim()

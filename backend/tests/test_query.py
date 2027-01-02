@@ -74,6 +74,8 @@ class QueryReferenceTests(unittest.TestCase):
             ("O que diz a Súmula Vinculante 11?", ("11", "sv")),
             ("sumula vinculante nº 11", ("11", "sv")),
             ("SV 11", ("11", "sv")),
+            ("Explique a Súmula Vinculante 11.", ("11", "sv")),
+            ("SV 11.5", None),
             ("A Súmula Vinculante 10 e o art. 97 da CF", ("97", "cf")),
             ("Pela súmula vinculante 9, art. 127 da LEP", ("127", "lep")),
             ("A Súmula 7 do STJ impede o recurso?", None)):

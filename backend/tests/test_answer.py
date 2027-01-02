@@ -349,7 +349,7 @@ class AnswerGateTests(unittest.TestCase):
         sumula = Candidate(id="sv11", source_type="legislation", source_version_id="v1", content_sha256="c" * 64,
                            text="Só é lícito o uso de algemas em casos de resistência e de fundado receio de fuga.",
                            label="STF, Súmula Vinculante 11")
-        for name, accepted in (("Súmula Vinculante 11", True), ("súmula vinculante nº 11", True), ("Súmula Vinculante 12", False)):
+        for name, accepted in (("Súmula Vinculante 11", True), ("súmula vinculante nº 11", True), ("SV 11", True), ("SV 12", False), ("Súmula Vinculante 12", False)):
             claim = {"kind": "law", "text": f"A {name} limita o uso de algemas.",
                      "references": [{"evidence_id": sumula.id, "quote": sumula.text}]}
             self.assertEqual(bool(verified_claims([claim], [sumula])), accepted, name)

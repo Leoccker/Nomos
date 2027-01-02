@@ -79,7 +79,7 @@ def _supported_numbers(statement: str, references: list[dict[str, str]],
     claim_numbers = set(re.findall(r"\b\d+(?:[.,]\d+)*\b", statement))
     quote_numbers = set(re.findall(r"\b\d+(?:[.,]\d+)*\b", quotes))
     label_numbers = set(re.findall(r"\b\d+(?:[.,]\d+)*\b", labels))
-    article_numbers = set(re.findall(r"\b(?:art(?:igo)?\.?|s[úu]mula(?:\s+vinculante)?(?:\s+n[º°o.]*)?)\s*(\d+(?:[.,]\d+)*)",
+    article_numbers = set(re.findall(r"\b(?:art(?:igo)?\.?|(?:s[úu]mula(?:\s+vinculante)?|sv)(?:\s+n[º°o.]*)?)\s*(\d+(?:[.,]\d+)*)",
                                      statement, re.I))
     cited_articles = {number.replace(".", "") for number in label_numbers}
     permitted = quote_numbers | _spelled_values(quotes) | {

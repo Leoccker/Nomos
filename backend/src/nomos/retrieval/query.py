@@ -51,7 +51,7 @@ def named_laws(query: str) -> set[str]:
     return keys | {"adct"} if "cf" in keys else keys  # the ADCT is part of the Constitution
 
 
-_SUMULA = re.compile(r"\b(?:súmulas?\s+vinculantes?|sumulas?\s+vinculantes?|sv)\s*(?:n(?:[º°o.]|\s)*)?(\d{1,3})(?![\w.-])")
+_SUMULA = re.compile(r"\b(?:súmulas?\s+vinculantes?|sumulas?\s+vinculantes?|sv)\s*(?:n(?:[º°o.]|\s)*)?(\d{1,3})(?![\w-]|\.\d)")
 
 
 def article_reference(query: str) -> tuple[str, str | None] | None:
