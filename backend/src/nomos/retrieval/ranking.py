@@ -135,7 +135,7 @@ class RetrievalConfig:
                                   "meaning": meaning, **({"approval": True} if approval else {})}
         settings = {"version": "weighted-rrf-sufficiency-v3", "evidence_limit": 5,
                     "reranker_candidates": fields.pop("reranker_candidate_limit"), "reranker_quotes_per_candidate": 6,
-                    "retrieval_tiebreak": "chunk_id_ascending", **fields}
+                    "retrieval_tiebreak": "similarity_then_chunk_id", **fields}
         fingerprint = hashlib.sha256(json.dumps(settings, sort_keys=True).encode()).hexdigest()
         return {"sha256": fingerprint, **settings}
 
@@ -247,7 +247,8 @@ def sufficiency(query: str, candidates: list[Candidate], *, model: str, revision
     documents = [item for item in evidence if item.source_type != "legislation"]
     document_threshold = config.document_similarity.get(f"{model}@{revision}")
     similar_document = document_threshold is not None and any(
-        item.similarity is not None and item.similarity >= document_threshold for item in documents)
+        item.similarity is not None and math.isfinite(item.similarity) and item.similarity >= document_threshold
+        for item in documents)
     law_threshold = config.law_similarity.get(f"{model}@{revision}")
     by_similarity = law_threshold is not None and laws and not required
     similarities = [item.similarity for item in (laws if by_similarity else evidence) if item.similarity is not None
@@ -265,5 +266,5 @@ def sufficiency(query: str, candidates: list[Candidate], *, model: str, revision
     semantic = (threshold is not None and similarity is not None and similarity >= threshold
                 and lexical >= config.lexical_floor)
     return {"coverage": lexical if matched else 0.0, "semantic_similarity": similarity,
-            "semantic_threshold": threshold, "explicit_article_match": bool(matched),
+            "semantic_threshold": document_threshold if similar_document else threshold, "explicit_article_match": bool(matched),
             "sufficient": bool(evidence and matched and (lexical >= config.lexical_threshold or semantic or similar_document))}

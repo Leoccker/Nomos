@@ -16,7 +16,7 @@ def candidate(identity, article="5", text="Todos são iguais perante a lei.", si
 
 class RankingTests(unittest.TestCase):
     def test_configuration_identity_records_the_retrieval_tiebreak(self):
-        self.assertEqual(ranking.RetrievalConfig().identity()["retrieval_tiebreak"], "chunk_id_ascending")
+        self.assertEqual(ranking.RetrievalConfig().identity()["retrieval_tiebreak"], "similarity_then_chunk_id")
 
     def test_vector_only_hit_survives_lexical_consensus(self):
         expected = candidate("target", "150")
@@ -118,7 +118,10 @@ class SufficiencyTests(unittest.TestCase):
             page.source_type = "case_document"
             return ranking.sufficiency(query, [page, *extra], model=model, revision=revision, scope=scope,
                                        config=ranking.RetrievalConfig())
-        self.assertTrue(decide("O gerente mandava trabalhar depois da hora?", 0.58)["sufficient"])
+        passed = decide("O gerente mandava trabalhar depois da hora?", 0.58)
+        self.assertTrue(passed["sufficient"])
+        self.assertEqual(passed["semantic_threshold"], 0.58)
+        self.assertFalse(decide("O gerente mandava trabalhar depois da hora?", float("inf"))["sufficient"])
         self.assertFalse(decide("O gerente mandava trabalhar depois da hora?", 0.57)["sufficient"])
         self.assertFalse(decide("O gerente mandava trabalhar depois da hora?", float("nan"))["sufficient"])
         # A bare name or number has low similarity, but its words are in the page.
