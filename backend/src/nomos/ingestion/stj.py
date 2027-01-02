@@ -27,7 +27,7 @@ def page(text: str) -> str:
         kind, *notes = NOTE_RE.split(body[judgment.end():])
         if kind.strip(" ."):
             raise ValueError(f"Súmula {number} com texto que o leitor não conhece: {kind[:120]}")
-        notes = [FORMER_RE.sub("", note).strip() for note in notes[1::2]]
+        notes = [note for note in (FORMER_RE.sub("", note).strip() for note in notes[1::2]) if note]
         status = {"ALTERADA": None}.get(status, status and status.lower())  # a changed súmula is in force
         entries[number] = (status, [body[:judgment.start()].strip(), f"{judgment[2]}.", *notes])
     numbers = sorted(map(int, entries))

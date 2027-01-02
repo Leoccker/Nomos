@@ -58,7 +58,11 @@ class SumulasTests(unittest.TestCase):
                          "<h4>Súmula 1 (cancelada)</h4>\n<p>Um.</p>\n<p>CORTE ESPECIAL, julgado em 1/1/1990.</p>\n<p>Cancelada.</p>\n"
                          "<h4>Súmula 2</h4>\n<p>Texto novo do estado-membro.</p>\n<p>TERCEIRA SEÇÃO, julgado em 10/9/2025, DJEN de 2/12/2025.</p>\n"
                          "<p>A Seção deliberou pela REVISÃO.</p>\n")
-        for broken in (entry.format("2", changed), first + entry.format("2", "Sem julgamento."),
+        revoked = entry.format("2 (SÚMULA REVOGADA)", "Dois. (SEGUNDA SEÇÃO, julgado em 1/1/1990) QUESTÃO DE ORDEM: Nota. "
+                               "MODIFICAÇÃO DE TEXTO: REDAÇÃO ANTERIOR: Velho. SÚMULA REVOGADA: Revogada.")
+        self.assertTrue(page(revoked + first).endswith("<h4>Súmula 2 (revogada)</h4>\n<p>Dois.</p>\n"
+                                                       "<p>SEGUNDA SEÇÃO, julgado em 1/1/1990.</p>\n<p>Nota.</p>\n<p>Revogada.</p>\n"))
+        for broken in (first + first, first + entry.format("3", "Três. (CORTE ESPECIAL, julgado em 1/1/1990)"), entry.format("2", changed), first + entry.format("2", "Sem julgamento."),
                        first + entry.format("2", "Dois. (CORTE ESPECIAL, julgado em 1/1/1990) AVISO: outro.")):
             with self.assertRaises(ValueError, msg=broken):
                 page(broken)

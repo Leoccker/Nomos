@@ -358,7 +358,9 @@ class AnswerGateTests(unittest.TestCase):
         sumula = Candidate(id="stj7", source_type="legislation", source_version_id="v1", content_sha256="c" * 64,
                            text="A pretensão de simples reexame de prova não enseja recurso especial.", label="STJ, Súmula 7")
         for name, accepted in (("Súmula 7 do STJ", True), ("Súmula nº 7/STJ", True), ("Súmula 7", True),
-                               ("Súmula 7 do STF", False), ("Súmula Vinculante 7", False), ("Súmula 8 do STJ", False)):
+                               ("Súmula 7 do STF", False), ("Súmula Vinculante 7", False), ("Súmula 8 do STJ", False),
+                               ("Súmula 7 do TST", False), ("Súmula 7 do TJSP", False), ("Súmula 7 do Tribunal Superior do Trabalho", False),
+                               ("Súmula 7 do STJ, como a Súmula 7 do TST,", False), ("Súmulas 5 e 7 do STJ", False)):
             claim = {"kind": "law", "text": f"A {name} impede o reexame de prova em recurso especial.",
                      "references": [{"evidence_id": sumula.id, "quote": sumula.text}]}
             self.assertEqual(bool(verified_claims([claim], [sumula])), accepted, name)

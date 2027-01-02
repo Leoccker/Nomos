@@ -51,7 +51,9 @@ def named_laws(query: str) -> set[str]:
     return keys | {"adct"} if "cf" in keys else keys  # the ADCT is part of the Constitution
 
 
-_COURT = r"(stj|stf|superior tribunal de justiça|supremo tribunal federal)"
+# Courts outside the corpus count too: "Súmula 7 do TST" names a source, and it is not the STJ.
+_COURT = (r"(stj|stf|superior tribunal de justi[çc]a|supremo tribunal federal|t(?:st|se|nu|rf|j)[\w-]*|"
+          r"tribunal (?:superior|regional|de justi[çc]a)|turma nacional)")
 # "Súmula 7 do STJ", "súmulas 5 e 7/STJ", "STJ, Súmula nº 7", "Súmula Vinculante 11", "SV 11".
 _SUMULA = re.compile(rf"(?:\b{_COURT}[\s,:]+)?\b(?:s[úu]mulas?(\s+vinculantes?)?|(sv))\s*(?:n(?:[º°o.]|\s)*)?"
                      r"(\d{1,3}(?:(?:,\s*|\s+e\s+)\d{1,3})*)(?![\w-]|\.\d)"
@@ -59,11 +61,12 @@ _SUMULA = re.compile(rf"(?:\b{_COURT}[\s,:]+)?\b(?:s[úu]mulas?(\s+vinculantes?)
 
 
 def sumula_mentions(text: str) -> list[tuple[str, str | None]]:
-    """Number and source ("sv", "stj", "stf") of each súmula named; None when the text does not say which court."""
+    """Number and source ("sv", "stj", "stf", another court) of each súmula named; None when the text does not say which court."""
     found = []
     for before, binding, short, numbers, after in _SUMULA.findall(text):
         court = (after or before).casefold()
-        key = "sv" if binding or short else "stj" if court in ("stj", "superior tribunal de justiça") else "stf" if court else None
+        key = ("sv" if binding or short else "stj" if court.startswith("superior") else "stf" if court.startswith("supremo")
+               else court or None)
         found.extend((str(int(number)), key) for number in re.findall(r"\d+", numbers))
     return found
 

@@ -83,7 +83,9 @@ class QueryReferenceTests(unittest.TestCase):
             ("STJ, Súmula 7.", ("7", "stj")),
             ("Aplicam-se as Súmulas 5 e 7 do Superior Tribunal de Justiça", ("5", "stj")),
             ("A Súmula 83 do STJ e a Súmula Vinculante 10", ("83", "stj")),
+            ("Súmula 7 do Superior Tribunal de Justica", ("7", "stj")),
             ("Súmula 279 do STF", None),
+            ("Súmula 331 do TST", None),
             ("A Súmula 7 impede o recurso?", None)):
             self.assertEqual(article_reference(question), expected, question)
 

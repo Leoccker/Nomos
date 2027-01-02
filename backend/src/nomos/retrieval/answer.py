@@ -83,11 +83,13 @@ def _supported_numbers(statement: str, references: list[dict[str, str]],
     article_numbers = set(re.findall(r"\bart(?:igo)?\.?\s*(\d+(?:[.,]\d+)*)", statement, re.I))
     cited_articles = {number.replace(".", "") for number in label_numbers}
     permitted = quote_numbers | _spelled_values(quotes) | {
-        number for number in article_numbers if number.replace(".", "") in cited_articles} | {
-        # "Súmula 11 do STF" may be the binding one; "Súmula 7 do STF" is never the STJ's.
-        number for number, key in sumula_mentions(statement) for item in references
-        for cited, source in sumula_mentions(by_id[item["evidence_id"]].label)
-        if number == cited and (key in (None, source) or (key, source) == ("stf", "sv"))}
+        number for number in article_numbers if number.replace(".", "") in cited_articles}
+    cited_sumulas = {mention for item in references for mention in sumula_mentions(by_id[item["evidence_id"]].label)}
+    named_sumulas = sumula_mentions(statement)
+    # "Súmula 11 do STF" may be the binding one; "Súmula 7 do STF" is never the STJ's.
+    unsupported = {number for number, key in named_sumulas if not any(
+        number == cited and (key in (None, source) or (key, source) == ("stf", "sv")) for cited, source in cited_sumulas)}
+    permitted |= {number for number, _ in named_sumulas} - unsupported
     if "1988" in label_numbers and re.search(r"(?i)\b(?:CF\s*/\s*1988|Constitui[çc][aã]o(?:\s+Federal|\s+da\s+Rep[úu]blica"
                                              r"(?:\s+Federativa\s+do\s+Brasil)?)?\s+(?:de\s+)?1988)\b", statement):
         permitted.add("1988")
