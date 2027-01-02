@@ -17,7 +17,7 @@ class Norm:
     name: str
     urn: str
     aliases: tuple[str, ...]
-    # What its items are called: "Art.", or "Súmula Vinculante" for the STF's.
+    # What its items are called: "Art.", or "Súmula Vinculante" (STF) or "Súmula" (STJ).
     unit: str = "Art."
     # An amendment's own article that says, until a date, how an article it changed applies. The notice, checked by
     # a person against that article, goes into answers that quote the changed passage without the limit in_force.
@@ -44,7 +44,7 @@ def norms() -> dict[str, Norm]:
 
 
 def by_hand(path: Path) -> bool:
-    """The STF refuses automated access, so a person updates the súmulas in the repository (see the README)."""
+    """The súmulas are updated by a person, in the repository (see the README): the STF refuses automated access."""
     return json.loads(path.read_text(encoding="utf-8")).get("kind") == "sumulas"
 
 

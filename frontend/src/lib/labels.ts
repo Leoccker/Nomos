@@ -31,7 +31,10 @@ export const hangs = (line: string) => /^(§|Parágrafo único|[IVXLC]+\s*[-–�
 
 type Item = Pick<Article, 'unit' | 'article_ref'>
 export const itemName = (item: Item) => `${item.unit} ${item.article_ref}`
-export const revokedLabel = (item: Item) => item.unit === 'Art.' ? 'Revogado' : 'Cancelada'
+// De onde vem o texto: a sigla das súmulas é a do tribunal.
+export const sourceName = (item: Pick<Article, 'unit'> & { norm_label: string }) => item.unit === 'Art.' ? 'Planalto' : item.norm_label
+// O texto da súmula que não vale mais começa pelo título com a situação: "Súmula 357 (revogada)".
+export const revokedLabel = (item: Pick<Article, 'unit' | 'excerpt'>) => item.unit === 'Art.' ? 'Revogado' : /^Súmula.*\(revogada\)/.test(item.excerpt) ? 'Revogada' : 'Cancelada'
 
 // O mesmo corte que o backend faz na lista de chats.
 export const chatTitle = (question: string) => question.length > 120 ? `${question.slice(0, 119)}…` : question

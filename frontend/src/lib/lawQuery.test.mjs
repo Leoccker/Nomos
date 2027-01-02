@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readdirSync, readFileSync } from 'node:fs'
 import { parseLawQuery as parse } from './lawQuery.ts'
+import { revokedLabel, sourceName } from './labels.ts'
 
 const norms = [
   { key: 'cf', aliases: ['constituição', 'constituição federal', 'cf', 'cf/88', 'cf/1988'] },
@@ -72,5 +73,19 @@ test('real aliases of laws whose names look alike', () => {
 
 test('súmula vinculante pelo número', () => {
   for (const input of ['súmula vinculante 11', 'Sumula Vinculante nº 11', 'SV 11', 'súmula vinculante 11 do STF', 'STF súmula vinculante 11']) assert.deepEqual(parseLawQuery(input), { ref: '11', norm: 'sv' }, input)
-  assert.equal(parseLawQuery('súmula 7 do STJ').norm, null)
+})
+
+test('súmula do STJ pelo número', () => {
+  for (const input of ['súmula 7 do STJ', 'Súmula nº 7/STJ', 'STJ, súmula 7', 'sumula 7 do Superior Tribunal de Justiça', 'súmula 07 do STJ', 'Súmula 7 (STJ)', 'Superior Tribunal de Justiça, Súmula 7']) assert.deepEqual(parseLawQuery(input), { ref: '7', norm: 'stj' }, input)
+  assert.deepEqual(parseLawQuery('súmula 7'), { ref: '7', norm: null })
+  assert.deepEqual(parseLawQuery('súmula 279 do STF'), { ref: null, norm: null })
+  assert.deepEqual(parseLawQuery('SV 09'), { ref: '9', norm: 'sv' })
+})
+
+test('fonte e situação de cada texto', () => {
+  const sumula = { unit: 'Súmula', norm_label: 'STJ', article_ref: '357', excerpt: 'Súmula 357 (revogada)\nA pedido do assinante (ou não)' }
+  assert.deepEqual([sourceName(sumula), revokedLabel(sumula)], ['STJ', 'Revogada'])
+  assert.equal(revokedLabel({ ...sumula, excerpt: 'Súmula 603 (cancelada)\nÉ vedado' }), 'Cancelada')
+  const article = { unit: 'Art.', norm_label: 'CC', article_ref: '1', excerpt: '(Revogado)' }
+  assert.deepEqual([sourceName(article), revokedLabel(article)], ['Planalto', 'Revogado'])
 })

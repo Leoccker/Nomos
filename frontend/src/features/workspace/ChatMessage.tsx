@@ -17,6 +17,7 @@ const statusStyle: Record<Message['status'], { answer: string; label: string; ic
 }
 
 const foot = 'mt-2 border-t border-hairline pt-2 text-12 leading-normal text-muted'
+// Sem resposta redigida (full), o cartão traz o trecho inteiro: o começo da página quase nunca é a parte que interessa.
 // Cartões de fonte: o foco do teclado recebe o mesmo destaque do mouse.
 const sourceCard = 'max-w-full rounded-lg border px-[9px] py-1.5 text-left transition hover:shadow-[0_1px_4px_var(--color-shadow)] focus-visible:shadow-[0_1px_4px_var(--color-shadow)]'
 const citedCard = 'border-border-strong bg-blue-bg text-navy-dark hover:border-navy hover:bg-[#dfe7f2] focus-visible:border-navy focus-visible:bg-[#dfe7f2]'
@@ -36,7 +37,7 @@ function ClaimLine({ claim, index, citations, numbers, onCitation }: { claim: Cl
   </p>
 }
 
-function SourceList({ title, items, numbers, muted, savedLaws, onCitation, onAddLaw }: { title?: string; items: Citation[]; numbers: Map<string, number>; muted?: boolean } & Pick<Props, 'savedLaws' | 'onCitation' | 'onAddLaw'>) {
+function SourceList({ title, items, numbers, muted, full, savedLaws, onCitation, onAddLaw }: { title?: string; items: Citation[]; numbers: Map<string, number>; muted?: boolean; full?: boolean } & Pick<Props, 'savedLaws' | 'onCitation' | 'onAddLaw'>) {
   return <section className="mt-2.5" aria-label={title ?? 'Trechos encontrados'}>
     {title && <h4 className="mb-1.5 text-12 font-bold tracking-[.04em] text-muted uppercase">{title}</h4>}
     <div className="flex flex-wrap gap-1.5">
@@ -44,7 +45,9 @@ function SourceList({ title, items, numbers, muted, savedLaws, onCitation, onAdd
         <button className={`${sourceCard} ${muted ? consultedCard : citedCard} ${citation.source_type === 'legislation' ? 'pr-8' : ''}`} onClick={() => onCitation(citation)}>
           <strong className="block text-12">[{numbers.get(citation.id)}] {citation.label}</strong>
           {citation.valid_to && <small className="block text-12 text-amber">Redação de {periodLabel(citation)}</small>}
-          <small className="mt-[3px] block text-12 leading-[1.4] text-muted">{citation.excerpt.slice(0, 130)}{citation.excerpt.length > 130 ? '…' : ''}</small>
+          {full
+            ? <span className="mt-[3px] block font-serif text-14 leading-[1.6] whitespace-pre-line wrap-anywhere text-ink">{citation.excerpt}</span>
+            : <small className="mt-[3px] block text-12 leading-[1.4] text-muted">{citation.excerpt.slice(0, 130)}{citation.excerpt.length > 130 ? '…' : ''}</small>}
         </button>
         {citation.source_type === 'legislation' && <SourceMenu label={citation.label} saved={savedLaws.has(lawKey(citation))} onAdd={() => onAddLaw(citation)} />}
       </div>)}
@@ -58,7 +61,7 @@ function Answer({ message, savedLaws, onCitation, onAddLaw }: Pick<Props, 'messa
   // Falha do provedor não é falta de base: diz que o sistema caiu e mostra só os trechos da busca local, se houver.
   if (message.generator_status === 'unavailable') return <>
     <p className="my-2 text-14 leading-[1.6]">{message.generator_error === 503 ? 'Erro 503: alta demanda por parte do provedor.' : `Erro${message.generator_error ? ` ${message.generator_error}` : ''}: o provedor do modelo não respondeu.`}</p>
-    {message.citations.length > 0 && <SourceList title="Trechos da busca local" items={message.citations} numbers={numbers} muted savedLaws={savedLaws} onCitation={onCitation} onAddLaw={onAddLaw} />}
+    {message.citations.length > 0 && <SourceList title="Trechos da busca local" items={message.citations} numbers={numbers} muted full savedLaws={savedLaws} onCitation={onCitation} onAddLaw={onAddLaw} />}
   </>
   if (message.status === 'insufficient_basis') return <>
     <p className="my-2 text-14 leading-[1.6]">{message.generator_status === 'no_supported_claims' ? 'Encontrei fontes, mas não consegui confirmar uma resposta com elas.' : 'Não encontrei suporte suficiente nas fontes consultadas para responder com segurança.'}</p>
@@ -69,7 +72,7 @@ function Answer({ message, savedLaws, onCitation, onAddLaw }: Pick<Props, 'messa
       ? <div>{message.claims.map((claim, index) => <ClaimLine key={index} claim={claim} index={index} citations={message.citations} numbers={numbers} onCitation={onCitation} />)}</div>
       : <p className="my-2 text-14 leading-[1.6]">Encontrei estes trechos para você conferir. Ainda não há resposta redigida por um modelo generativo.</p>}
     {cited.length > 0 && <SourceList title="Fontes citadas" items={cited} numbers={numbers} savedLaws={savedLaws} onCitation={onCitation} onAddLaw={onAddLaw} />}
-    {consulted.length > 0 && <SourceList title={cited.length > 0 ? 'Também consultadas' : undefined} items={consulted} numbers={numbers} muted={cited.length > 0} savedLaws={savedLaws} onCitation={onCitation} onAddLaw={onAddLaw} />}
+    {consulted.length > 0 && <SourceList title={cited.length > 0 ? 'Também consultadas' : undefined} items={consulted} numbers={numbers} muted={cited.length > 0} full={message.claims.length === 0} savedLaws={savedLaws} onCitation={onCitation} onAddLaw={onAddLaw} />}
   </>
 }
 

@@ -27,6 +27,6 @@ export function SourceReader({ reader, onClose }: { reader: Reader; onClose: () 
         : at < 0 ? reader.text
         : <>{reader.text.slice(0, at)}<mark ref={highlight} className="rounded-sm bg-highlight py-px text-inherit">{reader.excerpt}</mark>{reader.text.slice(at + reader.excerpt.length)}</>}
     </div>
-    {reader.source_url && <a className="text-12 font-bold" href={reader.source_url} target="_blank" rel="noreferrer">Abrir original no {reader.source_url.includes('stf.jus.br') ? 'STF' : 'Planalto'} ↗</a>}
+    {reader.source_url && <a className="text-12 font-bold" href={reader.source_url} target="_blank" rel="noreferrer">Abrir original no {reader.source_name} ↗</a>}
   </section>
 }

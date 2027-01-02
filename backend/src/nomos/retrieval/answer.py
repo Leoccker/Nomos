@@ -12,6 +12,7 @@ from typing import Any
 from nomos.ingestion.norms import norms
 from nomos.retrieval.models import Candidate
 from nomos.retrieval.evidence_menu import (UNTRUSTED_INSTRUCTION, build_menu, extract_options, eligible_options)
+from nomos.retrieval.query import sumula_mentions
 
 
 CONCLUSIVE_GUILT = re.compile(
@@ -89,11 +90,16 @@ def _supported_numbers(statement: str, references: list[dict[str, str]],
     claim_numbers = set(re.findall(r"\b\d+(?:[.,]\d+)*\b", statement))
     quote_numbers = set(re.findall(r"\b\d+(?:[.,]\d+)*\b", quotes))
     label_numbers = set(re.findall(r"\b\d+(?:[.,]\d+)*\b", labels))
-    article_numbers = set(re.findall(r"\b(?:art(?:igo)?\.?|(?:s[úu]mula(?:\s+vinculante)?|sv)(?:\s+n[º°o.]*)?)\s*(\d+(?:[.,]\d+)*)",
-                                     statement, re.I))
+    article_numbers = set(re.findall(r"\bart(?:igo)?\.?\s*(\d+(?:[.,]\d+)*)", statement, re.I))
     cited_articles = {number.replace(".", "") for number in label_numbers}
     permitted = quote_numbers | _spelled_values(quotes) | {
         number for number in article_numbers if number.replace(".", "") in cited_articles}
+    cited_sumulas = {mention for item in references for mention in sumula_mentions(by_id[item["evidence_id"]].label)}
+    named_sumulas = sumula_mentions(statement)
+    # "Súmula 11 do STF" may be the binding one; "Súmula 7 do STF" is never the STJ's.
+    unsupported = {number for number, key in named_sumulas if not any(
+        number == cited and (key in (None, source) or (key, source) == ("stf", "sv")) for cited, source in cited_sumulas)}
+    permitted |= {number for number, _ in named_sumulas} - unsupported
     if "1988" in label_numbers and re.search(r"(?i)\b(?:CF\s*/\s*1988|Constitui[çc][aã]o(?:\s+Federal|\s+da\s+Rep[úu]blica"
                                              r"(?:\s+Federativa\s+do\s+Brasil)?)?\s+(?:de\s+)?1988)\b", statement):
         permitted.add("1988")

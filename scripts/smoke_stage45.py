@@ -144,6 +144,10 @@ def main():
                          payload={"source_version_id": int(first["source_version_id"])}), 200)
     assert (saved["unit"], saved["article_ref"]) == ("Súmula Vinculante", "11"), saved
     expect(*call(f"/api/v1/cases/{normal_case}/laws/{first['source_version_id']}", method="DELETE", token=token), 204)
+    stj = expect(*call(f"/api/v1/cases/{normal_case}/chat", method="POST", token=token,
+                       payload={"question": "O que diz a Súmula 7 do STJ sobre reexame de prova?", "scope": "public"}), 200)
+    first = stj["citations"][0]
+    assert first["label"] == "STJ, Súmula 7" and "reexame de prova" in first["quoted_text"], stj
     cancelled = expect(*call("/api/v1/corpus/articles/9?norm=sv"), 200)
     assert cancelled["source_status"] == "revogado" and cancelled["text"].startswith("Súmula Vinculante 9 (cancelada)"), cancelled
     question = expect(*call(f"/api/v1/cases/{normal_case}/chat", method="POST", token=token,

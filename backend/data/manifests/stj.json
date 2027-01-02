@@ -1,0 +1,67 @@
+{
+  "kind": "sumulas",
+  "source_url": "https://scon.stj.jus.br/docs_internet/jurisprudencia/tematica/download/SU/Verbetes/VerbetesSTJ.pdf",
+  "encoding": "utf-8",
+  "required_text": [
+    "Súmula 676"
+  ],
+  "parser_version": "stj-1",
+  "norms": {
+    "stj": {
+      "norm_urn": "urn:lex:br:superior.tribunal.justica:sumula",
+      "name": "Súmulas do Superior Tribunal de Justiça",
+      "label": "STJ",
+      "unit": "Súmula",
+      "title": "Súmulas do STJ",
+      "aliases": [
+        "súmula do stj",
+        "súmulas do stj",
+        "súmula stj",
+        "súmula do superior tribunal de justiça",
+        "súmulas do superior tribunal de justiça"
+      ],
+      "base_article_range": [
+        1,
+        676
+      ],
+      "suffixed_articles": [],
+      "revoked_articles": [
+        "61",
+        "68",
+        "91",
+        "94",
+        "142",
+        "152",
+        "157",
+        "174",
+        "183",
+        "212",
+        "217",
+        "222",
+        "230",
+        "256",
+        "263",
+        "276",
+        "321",
+        "343",
+        "348",
+        "357",
+        "366",
+        "408",
+        "418",
+        "421",
+        "469",
+        "470",
+        "497",
+        "512",
+        "528",
+        "603"
+      ],
+      "expected_article_count": 676
+    }
+  },
+  "source_file": "stj-2eaaf88f1432ea0277c9e997d144a3b0ed164058db8acf64f76aa5091d5b6973.htm",
+  "source_sha256": "2eaaf88f1432ea0277c9e997d144a3b0ed164058db8acf64f76aa5091d5b6973",
+  "retrieved_on": "2027-01-02",
+  "etag": null
+}

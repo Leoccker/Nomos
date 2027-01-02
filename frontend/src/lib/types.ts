@@ -3,7 +3,7 @@ export type Norm = { key: string; label: string; unit: string; title: string; na
 export type Article = {
   norm: string
   norm_label: string
-  // "Art." ou "Súmula Vinculante"
+  // "Art.", "Súmula Vinculante" ou "Súmula"
   unit: string
   urn: string
   article_ref: string
@@ -32,6 +32,6 @@ export type Claim = { text: string; kind?: 'fact' | 'law' | 'analysis' | 'quote'
 export type ChatMode = 'pergunta' | 'situacao'
 export type Chat = { id: string; title: string; updated_at: string }
 export type Message = { id: string; chat_id: string; question: string; mode: ChatMode; status: 'answered' | 'evidence_only' | 'insufficient_basis'; scope: string; nearest_topics: string[]; claims: Claim[]; citations: Citation[]; generator_status: string; generator_error?: number | null; notice: string; retrieval: { coverage: number; counts: Record<string, number> }; created_at?: string }
-export type Reader = { title: string; text: string; meta: string; source_url?: string; excerpt: string }
+export type Reader = { title: string; text: string; meta: string; source_url?: string; source_name?: string; excerpt: string }
 export type AuditEvent = { id: string; actor_id: string; operation: string; outcome: string; created_at: string }
 export type Vote = 'useful' | 'not_useful'

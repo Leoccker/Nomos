@@ -1,4 +1,4 @@
-import { articleLines, effectiveDateNotice, hangs, hasEffectiveDate, itemName, periodLabel, revokedLabel, sourceLabel } from '../../lib/labels'
+import { articleLines, effectiveDateNotice, hangs, hasEffectiveDate, itemName, periodLabel, revokedLabel, sourceLabel, sourceName } from '../../lib/labels'
 import type { Article, ArticleDetail, ArticleVersion } from '../../lib/types'
 
 type Props = { detail: ArticleDetail; previous?: Article; next?: Article; onGo: (ref: string) => void; onAdd: (fragment?: number) => void; onVersion: (id: number) => void }
@@ -13,7 +13,7 @@ export function ArticleView({ detail, previous, next, onGo, onAdd, onVersion }: 
   const revoked = detail.source_status === 'revogado' || detail.legal_status === 'revogado'
   const old = detail.source_status === 'historico'
   const isArticle = detail.unit === 'Art.'
-  const source = isArticle ? 'Planalto' : 'STF'
+  const source = sourceName(detail)
   return <>
     <div className="mb-2.5 text-12 leading-normal font-bold tracking-[.04em] text-navy-2 uppercase">{detail.heading_path}</div>
     <div className="rounded-md border border-border bg-surface px-7 py-6 shadow-[0_3px_10px_rgba(21,38,64,.04)] max-phone:px-4 max-phone:py-[17px]">
@@ -58,12 +58,12 @@ export function ArticleView({ detail, previous, next, onGo, onAdd, onVersion }: 
       <p>URN: <code>{detail.urn}</code></p>
       <p>SHA-256 do conteúdo: <code>{detail.content_sha256}</code></p>
       <p>SHA-256 da fonte: <code>{detail.source_sha256}</code></p>
-      <a href={detail.source_url} target="_blank" rel="noreferrer">Abrir {isArticle ? 'texto no Planalto' : 'lista de súmulas no STF'} ↗</a>
+      <a href={detail.source_url} target="_blank" rel="noreferrer">Abrir {isArticle ? 'texto no Planalto' : `lista de súmulas do ${source}`} ↗</a>
     </details>
     <div className="mx-0.5 my-[15px] text-12 leading-normal text-muted">{detail.versions.length
       ? 'As redações antigas vêm do texto riscado na página do Planalto, e as datas, da vigência de cada emenda. Confira a fonte antes de usar.'
       : isArticle ? '“Texto consolidado” descreve o arquivo consultado; não confirma a vigência do artigo em uma data específica nem traz redações históricas.'
-      : 'O enunciado e a situação são os da página do STF na data da coleta. Os precedentes e os debates da súmula não estão no Nomos: consulte o STF.'}</div>
+      : `O enunciado e a situação são os publicados pelo ${source} na data da coleta. Os precedentes e os debates da súmula não estão no Nomos: consulte o ${source}.`}</div>
   </>
 }
 

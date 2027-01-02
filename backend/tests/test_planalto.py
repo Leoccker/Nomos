@@ -114,7 +114,7 @@ class UpdateTests(unittest.TestCase):
             planalto.main()
         self.assertEqual(stopped.exception.code, 0)
         self.assertEqual([call.args[0] for call in refresh.call_args_list],
-                         [path for path in planalto.manifest_paths() if path.stem != "sv"])
+                         [path for path in planalto.manifest_paths() if path.stem not in ("sv", "stj")])
 
 
 if __name__ == "__main__":
