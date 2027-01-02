@@ -1,0 +1,39 @@
+{
+  "kind": "sumulas",
+  "source_url": "https://portal.stf.jus.br/jurisprudencia/sumariosumulas.asp?base=26",
+  "encoding": "utf-8",
+  "required_text": [
+    "Súmula Vinculante 11"
+  ],
+  "parser_version": "stf-sv-1",
+  "norms": {
+    "sv": {
+      "norm_urn": "urn:lex:br:supremo.tribunal.federal:sumula.vinculante",
+      "name": "Súmulas Vinculantes do Supremo Tribunal Federal",
+      "label": "STF",
+      "unit": "Súmula Vinculante",
+      "title": "Súmulas Vinculantes",
+      "aliases": [
+        "súmula vinculante",
+        "súmulas vinculantes",
+        "sv"
+      ],
+      "omitted_articles": [
+        "30"
+      ],
+      "base_article_range": [
+        1,
+        63
+      ],
+      "suffixed_articles": [],
+      "revoked_articles": [
+        "9"
+      ],
+      "expected_article_count": 62
+    }
+  },
+  "source_file": "sv-c6f862da14ad2e999a111b2c0a7c46d64c4be0a94e3040e89ab0ced0acd49d7e.htm",
+  "source_sha256": "c6f862da14ad2e999a111b2c0a7c46d64c4be0a94e3040e89ab0ced0acd49d7e",
+  "retrieved_on": "2027-01-02",
+  "etag": null
+}

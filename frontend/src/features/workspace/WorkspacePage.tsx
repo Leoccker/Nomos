@@ -6,7 +6,7 @@ import { useEscape, useTitle } from '../../hooks/a11y'
 import { json, mediaType, request, streamQuestion } from '../../lib/api'
 import { goCase, goChat } from '../../hooks/useHash'
 import { lawKey } from '../../lib/citations'
-import { answerLabel, chatTitle, statusLabel } from '../../lib/labels'
+import { answerLabel, chatTitle, itemName, statusLabel } from '../../lib/labels'
 import type { AuditEvent, Case, CaseDocument, CaseSection, Chat, ChatMode, Citation, CaseLaw, DocumentDetail, Reader, Vote } from '../../lib/types'
 import type { Question } from './AskForm'
 import { AuditDialog } from './AuditDialog'
@@ -23,7 +23,7 @@ import { SourceReader } from './SourceReader'
 import { useCaseData } from './useCaseData'
 
 type Props = { token: string; caseId: string | null; section: CaseSection; requestedChat: string | null; onSelectCase: (id: string) => void; onCorpus: () => void; onLogout: () => void }
-type LegislationText = { text: string; source_version_id: number; content_sha256: string; source_url: string }
+type LegislationText = { unit: string; text: string; source_version_id: number; content_sha256: string; source_url: string }
 type VersionText = { text: string | null; version_no: number; processing_status: string; pages: { page_no: number; warning: string | null }[] }
 
 export function WorkspacePage({ token, caseId: requestedId, section, requestedChat, onSelectCase, onCorpus, onLogout }: Props) {
@@ -206,7 +206,7 @@ export function WorkspacePage({ token, caseId: requestedId, section, requestedCh
       const updated = await request<CaseLaw>(token, `/api/v1/cases/${targetCase}/laws/${law.source_version_id}`, { method: 'PATCH', ...json({ note }) })
       if (isActive(targetCase)) {
         setLaws(current => current.map(item => item.source_version_id === updated.source_version_id ? updated : item))
-        setAnnounce(`Nota de ${law.norm_label} · Art. ${law.article_ref} salva`)
+        setAnnounce(`Nota de ${law.norm_label} · ${itemName(law)} salva`)
       }
       return true
     } catch (cause) { setError((cause as Error).message); return false }
@@ -220,7 +220,7 @@ export function WorkspacePage({ token, caseId: requestedId, section, requestedCh
       await request(token, `/api/v1/cases/${targetCase}/laws/${law.source_version_id}`, { method: 'DELETE' })
       if (isActive(targetCase)) {
         setLaws(current => current.filter(item => item.source_version_id !== law.source_version_id))
-        setAnnounce(`${law.norm_label} · Art. ${law.article_ref} removido das leis aplicáveis`)
+        setAnnounce(`${law.norm_label} · ${itemName(law)} removido das leis aplicáveis`)
       }
     } catch (cause) { setError((cause as Error).message) }
   }
@@ -228,14 +228,14 @@ export function WorkspacePage({ token, caseId: requestedId, section, requestedCh
   async function legislationReader(versionId: number | string, title: string, excerpt: string, quoteSha?: string): Promise<Reader> {
     const source = await request<LegislationText>(token, `/api/v1/corpus/versions/${versionId}`)
     return { title, text: source.text, excerpt, source_url: source.source_url,
-      meta: `Versão #${source.source_version_id} · ${quoteSha ? `SHA-256 do trecho ${quoteSha} · ` : ''}SHA-256 do artigo ${source.content_sha256} · texto consolidado; vigência em data específica não verificada` }
+      meta: `Versão #${source.source_version_id} · ${quoteSha ? `SHA-256 do trecho ${quoteSha} · ` : ''}SHA-256 do texto ${source.content_sha256} · ${source.unit === 'Art.' ? 'texto consolidado' : 'enunciado do STF'}; vigência em data específica não verificada` }
   }
 
   function openLaw(law: CaseLaw) {
     const targetCase = caseId
     remember()
     run('reader', async () => {
-      const value = await legislationReader(law.source_version_id, `${law.norm_label} · Art. ${law.article_ref}`, '')
+      const value = await legislationReader(law.source_version_id, `${law.norm_label} · ${itemName(law)}`, '')
       if (isActive(targetCase)) showReader(value)
     })
   }
@@ -244,7 +244,7 @@ export function WorkspacePage({ token, caseId: requestedId, section, requestedCh
     const targetCase = caseId
     remember()
     run('reader', async () => {
-      const value = await legislationReader(law.current_version_id!, `${law.norm_label} · Art. ${law.article_ref} · texto atual`, '')
+      const value = await legislationReader(law.current_version_id!, `${law.norm_label} · ${itemName(law)} · texto atual`, '')
       if (isActive(targetCase)) showReader(value)
     })
   }
