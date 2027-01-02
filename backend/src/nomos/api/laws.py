@@ -64,7 +64,7 @@ def _laws(conn, case_id: UUID, provision_id: int | None = None):
 def _public(case_id: UUID, row) -> dict:
     row = dict(row)
     norm = norm_of(row.pop("norm_urn"))
-    row.update(norm=norm.key, norm_label=norm.label)
+    row.update(norm=norm.key, norm_label=norm.label, unit=norm.unit)
     ciphertext, provision_id = row.pop("note_ciphertext"), row.pop("provision_id")
     row["note"] = decrypt(ciphertext, _note_context(case_id, provision_id)).decode() if ciphertext else ""
     return row

@@ -5,8 +5,10 @@ from pathlib import Path
 import shutil
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from nomos.ingestion.norms import DATA
+from nomos.ingestion import planalto
 from nomos.ingestion.planalto import trim, update
 
 SCRIPT = b'<script id="f5_cspm">'
@@ -105,6 +107,14 @@ class UpdateTests(unittest.TestCase):
 
     def test_unreadable_article_line_is_refused(self):
         self.assert_refused(self.edit("Art. 196.", "Arts. 196."), "parecem artigo")
+
+    def test_sumulas_kept_by_hand_are_never_fetched(self):
+        with (patch.object(planalto, "refresh", return_value=None) as refresh, patch("sys.argv", ["planalto"]),
+              self.assertRaises(SystemExit) as stopped):
+            planalto.main()
+        self.assertEqual(stopped.exception.code, 0)
+        self.assertEqual([call.args[0] for call in refresh.call_args_list],
+                         [path for path in planalto.manifest_paths() if path.stem != "sv"])
 
 
 if __name__ == "__main__":

@@ -37,6 +37,8 @@ A premissa do corpus continua a mesma: cobertura útil, **curada e verificável*
 ## Jurisprudência como prioridade
 
 - Súmulas e decisões do STF, STJ e TST são consultadas pelos advogados com mais frequência do que o texto legal. Com os códigos no corpus, é a próxima expansão, e não uma etapa adiada.
+- **Primeira etapa, em 02/01/2027:** as súmulas vinculantes do STF entraram no corpus, com navegação, busca, citação no chat e uso nos casos. A próxima etapa são as súmulas comuns do STF, do STJ e do TST; as decisões ficam para depois.
+- As súmulas são atualizadas à mão, porque o site do STF recusa acesso automático. Falta um canal autorizado, como um pedido de acesso aos dados, antes de crescer para milhares de itens.
 - Manter as regras já previstas no plano: formato de citação próprio, metadados de tribunal e julgamento, estado `superada` e tratamento do conteúdo como dado não confiável.
 
 ## Fonte de dados e atualização

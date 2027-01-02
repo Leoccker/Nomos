@@ -1,8 +1,10 @@
-export type Norm = { key: string; label: string; title: string; name: string; aliases: string[]; unchecked_since: string | null }
+export type Norm = { key: string; label: string; unit: string; title: string; name: string; aliases: string[]; unchecked_since: string | null }
 
 export type Article = {
   norm: string
   norm_label: string
+  // "Art." ou "Súmula Vinculante"
+  unit: string
   urn: string
   article_ref: string
   heading_path: string
