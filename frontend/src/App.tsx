@@ -19,10 +19,16 @@ export function App() {
   const [, route, first, second, third] = hash.split('/').map(decode)
   if (route === 'casos' && first) lastCase.current = hash
 
-  // Um token guardado pode ter vencido ou sido revogado desde a última visita.
+  // O token guardado pode vencer, ser revogado ou sair em outra aba: confere ao abrir, ao voltar à aba e a cada mudança.
   useEffect(() => {
-    const saved = storedToken()
-    if (saved) sessionEnded(saved).then(ended => { if (ended && storedToken() === saved) { storeToken(''); setToken('') } })
+    function check() {
+      const saved = storedToken()
+      if (!saved) return setToken('')
+      sessionEnded(saved).then(ended => { if (ended && storedToken() === saved) { storeToken(''); setToken('') } })
+    }
+    check()
+    window.addEventListener('focus', check); window.addEventListener('storage', check)
+    return () => { window.removeEventListener('focus', check); window.removeEventListener('storage', check) }
   }, [])
 
   function login(value: string, remember: boolean) { storeToken(value, remember); setToken(value) }
