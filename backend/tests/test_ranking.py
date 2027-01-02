@@ -25,6 +25,12 @@ class RankingTests(unittest.TestCase):
                               config=ranking.RetrievalConfig(rrf_k=10, vector_weight=3, conjunctive=False))
         self.assertIn("target", [item.id for item in result[:5]])
 
+    def test_tied_scores_follow_similarity_before_the_random_id(self):
+        first, second = candidate("z", similarity=0.8), candidate("a", similarity=0.6)
+        result = ranking.fuse([second, first], [first, second])
+        self.assertEqual(result[0].score, result[1].score)
+        self.assertEqual([item.id for item in result], ["z", "a"])
+
     def test_diversity_keeps_two_distinct_chunks_of_long_article(self):
         chunks = [candidate(f"five-{number}") for number in range(5)]
         others = [candidate("six", "6"), candidate("seven", "7"), candidate("eight", "8")]
@@ -105,6 +111,25 @@ class SufficiencyTests(unittest.TestCase):
         items.insert(3, candidate("other", "7", "Sem relação."))
         items.insert(4, candidate("another", "8", "Sem relação."))
         self.assertFalse(self.gate("quórum aprovação emenda", items)["sufficient"])
+
+    def test_case_document_passes_by_measured_similarity_or_by_words(self):
+        def decide(query, similarity, model="gemini-embedding-2", revision="768d", scope="case", extra=()):
+            page = candidate("page", text="Batam o ponto no horário e voltem para terminar a contagem.", similarity=similarity)
+            page.source_type = "case_document"
+            return ranking.sufficiency(query, [page, *extra], model=model, revision=revision, scope=scope,
+                                       config=ranking.RetrievalConfig())
+        self.assertTrue(decide("O gerente mandava trabalhar depois da hora?", 0.58)["sufficient"])
+        self.assertFalse(decide("O gerente mandava trabalhar depois da hora?", 0.57)["sufficient"])
+        self.assertFalse(decide("O gerente mandava trabalhar depois da hora?", float("nan"))["sufficient"])
+        # A bare name or number has low similarity, but its words are in the page.
+        self.assertTrue(decide("contagem", 0.3)["sufficient"])
+        # The threshold belongs to the model it was measured with.
+        self.assertFalse(decide("O gerente mandava trabalhar depois da hora?", 0.99, model="e5", revision="fixed")["sufficient"])
+        # A weak law next to a good page does not come along, nor lends the page its similarity.
+        law = candidate("law", similarity=0.65)
+        self.assertEqual(decide("O gerente mandava trabalhar depois da hora?", 0.6, scope="all",
+                                extra=[law])["approved_sources"], ["case_document"])
+        self.assertFalse(decide("O gerente mandava trabalhar depois da hora?", 0.5, scope="all", extra=[law])["sufficient"])
 
     def test_empty_or_nonfinite_similarity_never_passes_semantic_gate(self):
         for items in ([], [candidate("one", similarity=float("nan"))]):
