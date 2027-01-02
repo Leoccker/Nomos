@@ -125,6 +125,9 @@ def main():
         assert found and {item["fonte_alteracao"] for item in found} == {source}, dated
         assert all(item["valid_from"] <= day < item["valid_to"] for item in found), found
     assert all(item["valid_to"] is None for item in seventh()["citations"])
+    written = seventh(question="O que dizia o art. 7 da CF em 1999 sobre trabalhador rural?")
+    assert written["as_of"] == "1999-12-31" and "31/12/1999" in written["wording_warning"], written
+    assert {item["fonte_alteracao"] for item in written["citations"] if item["article_ref"] == "7"} == {"EC 20/1998"}, written
     missing = expect(*call(f"/api/v1/cases/{normal_case}/chat", method="POST", token=token, payload={
         "question": "O que diz o art. 103-A da CF?", "scope": "public", "as_of": "1999-06-01"}), 200)
     assert not any(item["article_ref"] == "103-A" for item in missing["citations"]), missing

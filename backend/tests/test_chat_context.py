@@ -390,22 +390,52 @@ class CaseContextChatTests(unittest.TestCase):
                 ("Qual era a pena do furto em 1995?", None, theft, warning.format("1995")),
                 ("Qual a pena do furto?", None, theft, None),
                 ("Qual a pena do furto?", date(1995, 6, 1), constitution, None),
-                ("Qual era a pena do furto em 1995?", None, constitution, None)):
+                ("Houve um furto em 1995: qual a pena?", None, theft, warning.format("1995")),
+                ("Houve um furto em 1995: qual a pena?", None, constitution, None)):
             with self.subTest(question=question, day=day, norm=found.norm):
                 result, generator, _ = self.ask(question, search, reply, found=[found], as_of=day, chat_id=None)
                 self.assertEqual((result["status"], result["wording_warning"]), ("answered", expected))
-                self.assertEqual("aviso_data" in self.sent(generator, 1), "1995" in question)
+                self.assertEqual("aviso_data" in self.sent(generator, 1), "Houve" in question)
+        self.assertEqual(result["as_of"], None)
         # Several laws and dates in one warning; an amendment's transition rule is part of the Constitution.
         civil, amendment = ({"source_type": "legislation", "valid_from": None, "norm": norm} for norm in ("cc", "ec141"))
-        self.assertEqual(chat._wording_warning([chat._citation(theft), civil, amendment], chat._asked_date("Entre 1990 e 1995?", None)),
+        self.assertEqual(chat._wording_warning([chat._citation(theft), civil, amendment], chat.past_dates("Entre 1990 e 1995?"), None),
                          "O Nomos não tem a redação das datas citadas na pergunta (CC, CP). "
                          "O texto mostrado é o atual, que pode ser diferente.")
-        self.assertIsNone(chat._wording_warning([amendment], "de 2026"))
+        self.assertIsNone(chat._wording_warning([amendment], chat.past_dates("Em 2025?"), None))
         # Without a written answer, and never for an answer that shows no law.
         self.store.confidential[CASE] = True
         result, _, _ = self.ask("Qual era a pena do furto em 1995?", found=[theft])
         self.assertEqual((result["status"], result["wording_warning"]), ("evidence_only", warning.format("1995")))
-        self.assertIsNone(self.ask("Qual era a pena do furto em 1995?")[0]["wording_warning"])
+        self.assertIsNone(self.ask("Houve um furto em 1995: qual a pena?")[0]["wording_warning"])
+
+    def test_date_written_in_the_question_chooses_the_wording(self):
+        housing = Candidate(id="c6", source_type="legislation", source_version_id="9", content_sha256="d" * 64,
+                            text="Art. 6º São direitos sociais a educação, a saúde e o trabalho.", label="CF/1988, Art. 6",
+                            norm="cf", article_ref="6", score=0.5, valid_from=date(1988, 10, 5), valid_to=date(2000, 2, 15))
+        today = Candidate(**{**vars(housing), "valid_from": date(2015, 9, 16), "valid_to": None})
+        search = {"action": "search", "queries": ["direitos sociais"]}
+        reply = answer("Em 1999, a educação e a saúde eram direitos sociais [1].", (1, "busca-1", "São direitos sociais a educação, a saúde"))
+        result, generator, retrieval = self.ask("Quais eram os direitos sociais em 1999?", search, reply, found=[housing])
+        self.assertEqual(retrieval.call_args.kwargs["as_of"], date(1999, 12, 31))
+        self.assertEqual(self.sent(generator, 1)["data_de_referencia"], "1999-12-31")
+        self.assertEqual((result["status"], result["as_of"]), ("answered", "1999-12-31"))
+        self.assertEqual(result["wording_warning"], "Foi usada a lei vigente em 31/12/1999, porque a pergunta cita 1999. "
+                                                    "Para outra data, preencha “Lei vigente em”.")
+        # The field wins, and an answer without basis still says which date it used.
+        result, _, _ = self.ask("Quais eram os direitos sociais em 1999?", search, reply, found=[housing], as_of=date(1999, 6, 1))
+        self.assertEqual((result["as_of"], result["wording_warning"]), ("1999-06-01", None))
+        result, _, _ = self.ask("Quais eram os direitos sociais em 1999?", answer())
+        self.assertIn("31/12/1999", result["wording_warning"])
+        # The date of a fact does not choose the wording: the answer says that the text is today's, when it has changed since.
+        reply = answer("A educação e a saúde são direitos sociais [1].", (1, "busca-1", "São direitos sociais a educação, a saúde"))
+        for day, said in (("1999", True), ("2016", False)):
+            result, _, _ = self.ask(f"Perdi a casa em {day}. Quais são os direitos sociais?", search, reply, found=[today])
+            self.assertIsNone(result["as_of"])
+            self.assertEqual("(CF/1988) é o atual, e não o de 1999" in (result["wording_warning"] or ""), said)
+        # Nor does a date before the Constitution, or one in a question about the documents only.
+        self.assertIsNone(self.ask("Quais eram os direitos sociais em 1980?", answer())[0]["as_of"])
+        self.assertIsNone(self.ask("Quais eram os direitos sociais em 1999?", answer(), scope="case")[0]["as_of"])
 
     def test_dates_before_the_constitution_are_refused(self):
         with self.assertRaises(ValueError):

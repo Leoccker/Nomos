@@ -68,7 +68,7 @@ export function AskForm({ caseId, mode, busy, confidential, onAsk }: Props) {
       <label htmlFor="as-of">Lei vigente em</label>
       <input id="as-of" type="date" min="1988-10-05" max="2100-12-31" className="rounded-sm border border-border-strong bg-white px-1.5 py-1.5 text-12 text-ink" value={asOf} onChange={event => setAsOf(event.target.value)} aria-describedby="as-of-help" />
       {asOf && <button type="button" className="min-h-6 px-1 font-semibold text-navy-2 underline" onClick={() => setAsOf('')}>Usar hoje</button>}
-      <span id="as-of-help" className="text-muted">{asOf ? 'Redações antigas só da Constituição e do ADCT.' : 'Vazio: hoje.'}</span>
+      <span id="as-of-help" className="text-muted">{asOf ? 'Redações antigas só da Constituição e do ADCT.' : 'Vazio: hoje, ou a data escrita na pergunta.'}</span>
     </div>}
     {!confidential && <p id="thinking-cost" className="mt-2 text-12 leading-normal text-muted">{thinking === 'high'
       ? 'Raciocínio alto analisa com mais cuidado, mas demora mais e consome a cota bem mais rápido.'

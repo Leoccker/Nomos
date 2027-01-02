@@ -1,5 +1,6 @@
 """Query references and conservative evidence coverage."""
 
+from calendar import monthrange
 from datetime import date
 import re
 
@@ -120,9 +121,10 @@ _DATE = re.compile(
     r"\s+(?:reais|dias|horas|meses|anos|sal[áa]rios|metros|m2|m²|km|kg|pessoas|unidades))", re.I)
 
 
-def past_dates(question: str) -> list[str]:
-    """Each date before today written in the question, as it reads after "de": "01/06/1995", "junho de 1995", "1995"."""
-    today, found = date.today(), []
+def past_dates(question: str) -> dict[str, tuple[date, date]]:
+    """Each date before today written in the question, as it reads after "de" ("01/06/1995", "junho de 1995", "1995"), and its
+    first and last day."""
+    today, found = date.today(), {}
     now = (today.year, today.month, today.day)
     for match in _DATE.finditer(_NOT_A_DATE.sub(" ; ", question)):
         day, month, year = (next((value for key, value in match.groupdict().items() if key[0] == part and value), None)
@@ -138,8 +140,37 @@ def past_dates(question: str) -> list[str]:
         # A month or a year counts as past only once it is over.
         known = 1 + bool(month) + bool(day)
         if (year, whole.month, whole.day)[:known] < now[:known]:
-            found.append(f"{whole:%d/%m/%Y}" if day else f"{MONTHS[whole.month - 1]} de {year}" if month else str(year))
-    return list(dict.fromkeys(found))
+            label = f"{whole:%d/%m/%Y}" if day else f"{MONTHS[whole.month - 1]} de {year}" if month else str(year)
+            found[label] = (whole, whole if day else date(year, whole.month, monthrange(year, whole.month)[1]) if month
+                            else date(year, 12, 31))
+    return found
+
+
+_LAW_NAME = (r"\b(?:constitui[çc][ãa]o(?:\s+federal)?|cf(?:/\d+)?|adct|leis?|c[óo]digo(?:\s+(?:penal|civil|de processo "
+             r"(?:penal|civil)|de defesa do consumidor))?|cp|cc|cpc|cpp|clt|cdc|ctn|eca|art(?:igo)?s?)\b")
+_SAID = (r"\b(?:diz|prev|estabelec|exig|permit|proib|inclu|admit|val|vig)[ií]am?\b"
+         r"|\b(?:assegur|ved|autoriz|determin|limit|consider|trat|vigor)avam?\b|\bdispunham?\b")
+# What was the law on the date, and not today's law for something that happened on it: "qual era a pena em 1995?",
+# "o que a CF dizia em 1999?", "redação de 2003", "a Constituição em 1999".
+_OLD_WORDING = re.compile(
+    r"\b(?:qual|quais|o que|como|quant[oa]s?)\s+(?:era|eram|dizia|diziam|valia|valiam|previa|previam|vigorava|vigoravam)\b"
+    rf"|{_LAW_NAME}[^?!;]{{0,80}}?(?:{_SAID})|(?:{_SAID})\s+(?:\w+\s+){{0,2}}{_LAW_NAME}"
+    r"|\b(?:reda[çc][ãa]o|texto|vers[ãa]o)\b|\b(?:vigentes?|em vigor)\s+em\b"
+    rf"|{_LAW_NAME}\s*,?\s+em\s+(?:\d|{_MONTH})", re.I)
+# "Qual era o valor do contrato de 2019?" asks about a paper, and "a redação atual" about today.
+_OTHER_SUBJECT = re.compile(r"\b(?:atua(?:l|is|lmente)|hoje|contratos?|documentos?|peti[çc][ãõa][oe]s?|notifica[çc][ãõ][oe]s?|laudos?|senten[çc]as?|boletos?|"
+                    r"recibos?|escrituras?|testamentos?|acord(?:o|os|ão))\b", re.I)
+
+
+def old_wording_day(question: str) -> date | None:
+    """The day whose law the question asks for, when it writes one past date and is about the law of that time.
+
+    Of a year or a month, its last day. In doubt, none: the answer then says that it shows today's text.
+    """
+    dates = past_dates(question)
+    if len(dates) != 1 or _OTHER_SUBJECT.search(question) or not _OLD_WORDING.search(question):
+        return None
+    return next(iter(dates.values()))[1]
 
 
 def _identity_terms(norm: Norm) -> set[str]:

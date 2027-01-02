@@ -75,6 +75,8 @@ def _supported_numbers(statement: str, references: list[dict[str, str]],
         statement = re.sub(rf"(?i)(?<![\d/-])(?:{as_of.isoformat()}|0?{as_of.day}/0?{as_of.month}/{as_of.year}"
                            rf"|0?{as_of.day}[º°o]?\s+de\s+{MONTHS[as_of.month - 1]}\s+de\s+{as_of.year})(?![\d/-])",
                            " ", statement)
+        # Nor is its year, in an answer that opens as the question did: "Em 1995, ...".
+        statement = re.sub(rf"(?i)^(?:em|no ano de)\s+(?:{MONTHS[as_of.month - 1]}\s+de\s+)?{as_of.year}\b(?![/-])", " ", statement)
     quotes = " ".join(item["quote"] for item in references)
     # An identifier found verbatim anywhere in a cited source is grounded even outside the quote;
     # quantities (deadlines, amounts, rates, dates) must still appear in the quote itself.

@@ -461,6 +461,9 @@ class AnswerGateTests(unittest.TestCase):
             self.assertEqual(len(verified_claims([same], [law], as_of=date(1999, 6, 1))), 1, written)
         other = {**claim, "text": claim["text"].replace("01/06/1999", "11/06/1999")}
         self.assertEqual(verified_claims([other], [law], as_of=date(1999, 6, 1)), [])
+        for opening, accepted in (("Em 1999", 1), ("Em junho de 1999", 1), ("Em 1998", 0), ("Em 1999/2000", 0)):
+            same = {**claim, "text": claim["text"].replace("Em 01/06/1999", opening)}
+            self.assertEqual(len(verified_claims([same], [law], as_of=date(1999, 6, 1))), accepted, opening)
         for day in (None, date(2000, 5, 26)):
             problems = []
             self.assertEqual(verified_claims([claim], [law], problems, day), [])
