@@ -461,6 +461,11 @@ class AnswerGateTests(unittest.TestCase):
             self.assertEqual(len(verified_claims([same], [law], as_of=date(1999, 6, 1))), 1, written)
         other = {**claim, "text": claim["text"].replace("01/06/1999", "11/06/1999")}
         self.assertEqual(verified_claims([other], [law], as_of=date(1999, 6, 1)), [])
+        for written, accepted in (("2 (dois) anos", 1), ("dois anos", 1), ("três anos", 0), ("dois milhões de anos", 0)):
+            law_2 = Candidate(**{**vars(law), "text": "A ação prescreve em 2 anos após a extinção do contrato."})
+            same = {**claim, "text": f"A ação prescreve em {written} após o fim do contrato.",
+                    "references": [{"evidence_id": law.id, "quote": "prescreve em 2 anos após a extinção"}]}
+            self.assertEqual(len(verified_claims([same], [law_2], as_of=date(1999, 6, 1))), accepted, written)
         for opening, accepted in (("A Constituição, em 1999, dizia que", 1), ("Na redação de 1999,", 1),
                                   ("Na regra promulgada em 1999,", 0), ("O texto mudou em 1999 e", 0),
                                   ("Em 1999", 1), ("Em junho de 1999", 1), ("Em 1998", 0), ("Em 1999/2000", 0)):

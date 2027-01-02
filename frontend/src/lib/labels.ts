@@ -1,6 +1,8 @@
 import type { Article, Message, Period } from './types'
 
 export const answerLabel: Record<Message['status'], string> = { answered: 'Fundamentada', evidence_only: 'Somente evidências', insufficient_basis: 'Base insuficiente' }
+// Algum parágrafo escrito pelo modelo não passou na conferência: a resposta não pode parecer completa.
+export const messageLabel = (message: Pick<Message, 'status' | 'retrieval'>) => message.status === 'answered' && message.retrieval?.incomplete ? 'Fundamentada em parte' : answerLabel[message.status]
 export const statusLabel: Record<string, string> = { queued: 'Na fila', processing: 'Processando', ready: 'Pronto', partial: 'Parcial', failed: 'Falhou', cancelled: 'Cancelado' }
 export const scopeLabel: Record<string, string> = { all: 'todas as fontes', public: 'legislação', case: 'documentos do caso' }
 export const claimKindLabel = { fact: 'O que aconteceu', law: 'Base jurídica', analysis: 'Análise inicial', quote: 'Trecho da fonte' }

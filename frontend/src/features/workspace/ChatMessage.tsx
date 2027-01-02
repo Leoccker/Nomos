@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { citationNumbers, lawKey, splitCitations } from '../../lib/citations'
-import { answerLabel, claimKindLabel, periodLabel, scopeLabel } from '../../lib/labels'
+import { claimKindLabel, messageLabel, periodLabel, scopeLabel } from '../../lib/labels'
 import { SourceMenu } from './SourceMenu'
 import type { ChatMode, Citation, Claim, Message, Vote } from '../../lib/types'
 
@@ -86,12 +86,14 @@ export function QuestionBubble({ question, mode, pending }: { question: string; 
 
 export function ChatMessage({ message, vote, savedLaws, onCitation, onAddLaw, onVote }: Props) {
   const down = message.generator_status === 'unavailable'
-  const style = statusStyle[down ? 'insufficient_basis' : message.status]
+  const incomplete = message.status === 'answered' && message.retrieval?.incomplete
+  const style = statusStyle[down || incomplete ? 'insufficient_basis' : message.status]
   const feedbackButton = 'min-h-6 min-w-6 rounded-lg border border-border-strong bg-white px-2 py-[5px] text-12 text-muted disabled:opacity-60'
   return <article className="flex min-w-0 flex-col gap-2">
     <QuestionBubble question={message.question} mode={message.mode} />
     <div className={`min-w-0 border-l-4 py-0.5 pl-3.5 wrap-anywhere ${style.answer}`}>
-      <span className={`flex items-center gap-[7px] text-14 font-bold ${style.label}`}><span aria-hidden="true">{style.icon}</span>{down ? 'Sistema indisponível' : answerLabel[message.status]}</span>
+      <span className={`flex items-center gap-[7px] text-14 font-bold ${style.label}`}><span aria-hidden="true">{style.icon}</span>{down ? 'Sistema indisponível' : messageLabel(message)}</span>
+      {incomplete && <p className="my-2 text-14 leading-[1.6]"><strong>Resposta incompleta:</strong> parte do texto não passou na conferência das fontes e foi retirada. Leia o trecho citado inteiro ou pergunte de novo.</p>}
       {message.wording_warning && <p className="my-2 rounded-md border border-amber-line bg-amber-bg px-2.5 py-2 text-14 leading-[1.6] text-amber"><strong>Atenção:</strong> {message.wording_warning}</p>}
       <Answer message={message} savedLaws={savedLaws} onCitation={onCitation} onAddLaw={onAddLaw} />
       {message.generator_status === 'validated' && <p className={foot}>Texto gerado por IA; confira os trechos usados em cada afirmação.</p>}
