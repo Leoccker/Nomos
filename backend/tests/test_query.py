@@ -20,12 +20,18 @@ class PastDatesTests(unittest.TestCase):
                 ("O que mudou entre 1990 e 1995 no CP?", ["1990", "1995"]),
                 ("O que dizia a Lei 8.078/1990 em 2001?", ["2001"]),
                 ("O contrato de 2026 segue qual lei?", ["2026"]),
+                ("Qual a redação do CP de 01/06/1995?", ["01/06/1995"]),
+                ("Qual a redação do Código Penal de 1º de junho de 1995?", ["01/06/1995"]),
+                ("Qual era a redação do CP de 1995?", ["1995"]),
+                ("Um processo de 2015 ainda está no prazo?", ["2015"]),
+                ("E em 1995-06-01 ou 01-06-95?", ["01/06/1995"]),
                 # Not a past date: today, the future, the name of a law, an article, an amount, a case number.
                 ("Qual a pena do furto?", []), ("Qual o salário mínimo em 2027?", []),
                 ("E em 02/01/2027, janeiro de 2027 ou 2030?", []),
                 ("O que diz a Lei nº 8.078, de 11 de setembro de 1990?", []),
                 ("O Código Civil de 2002 e a Constituição Federal de 1988 tratam disso?", []),
                 ("O CPC de 2015, a Lei 9.099/95, a EC 6/2019 e a CF/1988?", []),
+                ("A Lei 8.078 de 11/09/1990, o CC de 1916 e a Emenda Constitucional 20 de 1998?", []),
                 ("O que dizem os arts. 1990 e 2000 do CC?", []), ("Uma multa de 2000 reais é abusiva?", []),
                 ("O processo 0001234-12.2019.5.02.0011 prescreveu?", []), ("E em 31/02/1995?", []),
             ):

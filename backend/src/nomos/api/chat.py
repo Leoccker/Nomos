@@ -347,9 +347,8 @@ def _contextual(conn, context: RequestContext, case_id: UUID, scope: str, questi
     allow_search = "legislation" in SCOPE_TYPES[scope]
     if allow_search and not as_of and (asked := _asked_date(question, None)):
         built.payload["aviso_data"] = (
-            f"Fora da Constituição e do ADCT, os textos de lei deste contexto são os atuais: a redação {asked} não está "
-            "disponível, e a tela já avisa isso. Responda com o texto atual, sem afirmar o que valia na época, e só escreva "
-            "essa data se citar um documento que a traga.")
+            f"Os textos de lei deste contexto são os atuais: a redação {asked} não está nele. Responda com o texto atual, "
+            "sem afirmar o que valia na época, e só escreva essa data se citar um documento que a traga.")
     laws = [item for item in built.sources.values() if item.source_type == "legislation"]
     _add_transitions(conn, built, laws)
     cancelled = _add_cancelled(conn, built, question) if allow_search else []

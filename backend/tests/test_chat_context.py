@@ -395,6 +395,12 @@ class CaseContextChatTests(unittest.TestCase):
                 result, generator, _ = self.ask(question, search, reply, found=[found], as_of=day, chat_id=None)
                 self.assertEqual((result["status"], result["wording_warning"]), ("answered", expected))
                 self.assertEqual("aviso_data" in self.sent(generator, 1), "1995" in question)
+        # Several laws and dates in one warning; an amendment's transition rule is part of the Constitution.
+        civil, amendment = ({"source_type": "legislation", "valid_from": None, "norm": norm} for norm in ("cc", "ec141"))
+        self.assertEqual(chat._wording_warning([chat._citation(theft), civil, amendment], chat._asked_date("Entre 1990 e 1995?", None)),
+                         "O Nomos não tem a redação das datas citadas na pergunta (CC, CP). "
+                         "O texto mostrado é o atual, que pode ser diferente.")
+        self.assertIsNone(chat._wording_warning([amendment], "de 2026"))
         # Without a written answer, and never for an answer that shows no law.
         self.store.confidential[CASE] = True
         result, _, _ = self.ask("Qual era a pena do furto em 1995?", found=[theft])

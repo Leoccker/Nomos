@@ -92,9 +92,18 @@ def article_reference(query: str) -> tuple[str, str | None] | None:
 MONTHS = ("janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro",
           "novembro", "dezembro")
 _MONTH = "|".join((*MONTHS, "marco"))
-# The year in "Lei nº 8.078, de 11 de setembro de 1990", "CPC de 2015" or "EC 6/2019" names the law, and "arts. 1990 e
-# 2000" are articles: none of them is a date asked about.
+# The year in "Lei nº 8.078, de 11 de setembro de 1990", "CF/88" or "CPC de 2015" names the law, and "arts. 1990 e 2000"
+# are articles: none of them is a date asked about. "CP de 1995" is one: no code is from that year.
+_LAW = (r"\b(?:leis?|decretos?|medida provis[óo]ria|emendas?|constitui[çc][ãa]o|c[óo]digo|estatuto|consolida[çc][ãa]o|"
+        r"s[úu]mulas?|portaria|resolu[çc][ãa]o|processo|recurso|tema|cf|cp|cc|cpc|cpp|clt|cdc|ctn|eca|lep|ec|lc|dl|mp|resp|adi|re)\b"
+        r"(?:[\s-]+(?:complementar|ordin[áa]ria|federal|lei|nacional|constitucional|vinculante|penal|civil|tribut[áa]rio|"
+        r"de processo|de defesa do consumidor|das leis do trabalho|da rep[úu]blica|n[.º°o]*))*")
 _NOT_A_DATE = re.compile(
+    rf"{_LAW}\s+\d[\d.]*(?:\s*/\s*(?:\d{{4}}|\d{{2}})(?![\d/])|,?\s+de\s+(?:\d{{1,2}}/\d{{1,2}}/|"
+    rf"\d{{1,2}}[º°o]?\s+de\s+(?:{_MONTH})\s+de\s+)?\d{{4}}\b)"
+    rf"|(?!processo|recurso|tema|portaria|resolu){_LAW}(?:\s*/\s*(?:\d{{4}}|\d{{2}})(?![\d/])|,?\s+de\s+(?:1916|194[0136]|196[679]|1973|1984|1988|1990|2002|2015)\b)"
+    r"|\bart(?:igo)?s?\b\.?\s*[\d.]+[º°o]?(?:(?:\s*,|\s+[ea])\s+[\d.]+[º°o]?)*", re.I)
+_DATE = re.compile(
     r"\b(?:leis?|decretos?|medida provis[óo]ria|emendas?|constitui[çc][ãa]o|c[óo]digo|estatuto|consolida[çc][ãa]o|s[úu]mulas?|"
     r"portaria|resolu[çc][ãa]o|processo|recurso|tema|cf|cp|cc|cpc|cpp|clt|cdc|ctn|eca|lep|ec|lc|dl|mp|resp|adi|re)\b"
     r"(?:[\s-]+(?:complementar|ordin[áa]ria|federal|lei|nacional|constitucional|vinculante|penal|civil|tribut[áa]rio|"
@@ -103,7 +112,8 @@ _NOT_A_DATE = re.compile(
     r"|\bart(?:igo)?s?\b\.?\s*[\d.]+[º°o]?(?:(?:\s*,|\s+[ea])\s+[\d.]+[º°o]?)*", re.I)
 _DATE = re.compile(
     r"(?<![\w./-])(?P<d>\d{1,2})(?P<sep>[/.-])(?P<m>\d{1,2})(?P=sep)(?P<y>(?:19|20)\d\d)(?![\w/-]|\.\d)"
-    r"|(?<![\w./-])(?P<d2>\d{1,2})/(?P<m2>\d{1,2})/(?P<y2>\d\d)(?![\w/-]|\.\d)"
+    r"|(?<![\w./-])(?P<d2>\d{1,2})(?P<sep2>[/-])(?P<m2>\d{1,2})(?P=sep2)(?P<y2>\d\d)(?![\w/-]|\.\d)"
+    r"|(?<![\w./-])(?P<y6>(?:19|20)\d\d)-(?P<m6>\d\d)-(?P<d6>\d\d)(?![\w/-]|\.\d)"
     r"|(?<![\w./-])(?P<m3>\d{1,2})/(?P<y3>(?:19|20)\d\d)(?![\w/-]|\.\d)"
     rf"|(?:\b(?P<d4>\d{{1,2}})[º°o]?\s+de\s+)?\b(?P<m4>{_MONTH})(?:\s+de\s+|\s*/\s*|\s+)(?P<y4>(?:19|20)\d\d)\b"
     r"|\b(?:em|de|desde|at[ée]|ano|entre|antes|ap[óo]s|[ea])\s+(?P<y5>(?:19|20)\d\d)\b(?![/-]|[.,]\d|"
