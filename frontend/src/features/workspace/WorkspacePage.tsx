@@ -6,7 +6,7 @@ import { useEscape, useTitle } from '../../hooks/a11y'
 import { json, mediaType, request, streamQuestion } from '../../lib/api'
 import { goCase, goChat } from '../../hooks/useHash'
 import { lawKey } from '../../lib/citations'
-import { answerLabel, chatTitle, itemName, periodLabel, sourceLabel, sourceName, statusLabel } from '../../lib/labels'
+import { chatTitle, itemName, messageLabel, periodLabel, sourceLabel, sourceName, statusLabel } from '../../lib/labels'
 import type { AuditEvent, Case, CaseDocument, CaseSection, Chat, ChatMode, Citation, CaseLaw, DocumentDetail, Period, Reader, Vote } from '../../lib/types'
 import type { Question } from './AskForm'
 import { AuditDialog } from './AuditDialog'
@@ -138,7 +138,7 @@ export function WorkspacePage({ token, caseId: requestedId, section, requestedCh
       if (!shown) return
       setConversation(current => ({ chatId: response.chat_id, items: [...(current.items ?? []), { ...response, question: payload.question }] }))
       if (!targetChat) goChat(targetCase, response.chat_id, true)
-      setAnnounce(response.generator_status === 'unavailable' ? 'Sistema indisponível; tente de novo em instantes' : `Resposta recebida: ${answerLabel[response.status]}`)
+      setAnnounce(response.generator_status === 'unavailable' ? 'Sistema indisponível; tente de novo em instantes' : `Resposta recebida: ${messageLabel(response)}`)
     })
     setPending(null)
     // A pergunta só volta para o campo se falhou e o chat dela continua aberto.

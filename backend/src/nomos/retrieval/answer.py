@@ -102,7 +102,17 @@ def _supported_numbers(statement: str, references: list[dict[str, str]],
     if "1988" in label_numbers and re.search(r"(?i)\b(?:CF\s*/\s*1988|Constitui[çc][aã]o(?:\s+Federal|\s+da\s+Rep[úu]blica"
                                              r"(?:\s+Federativa\s+do\s+Brasil)?)?\s+(?:de\s+)?1988)\b", statement):
         permitted.add("1988")
-    return claim_numbers <= permitted and _spelled_numbers(statement) <= _spelled_numbers(quotes)
+    if not claim_numbers <= permitted:
+        return False
+    spelled = _spelled_numbers(statement) - _spelled_numbers(quotes)
+    # "7 (sete) dias" for a quote that says "7 dias": the same number, whichever way the source writes it.
+    if not spelled or spelled & {"milhao", "milhoes"}:
+        return not spelled
+    values = _spelled_values(statement)
+    if _spelled_numbers(_AND_ONE.sub(" ", statement)) & {"um", "uma"}:
+        values.add("1")
+    return ({value.replace(".", "") for value in values}
+            <= {value.replace(".", "") for value in quote_numbers | _spelled_values(quotes)})
 
 
 _NUMBER_WORDS = {
@@ -123,6 +133,10 @@ _NUMBER_VALUES = {
     "seiscentas": 600, "setecentos": 700, "setecentas": 700, "oitocentos": 800, "oitocentas": 800,
     "novecentos": 900, "novecentas": 900,
 }
+
+
+# The "um" of "vinte e um dias" is part of 21, which _spelled_values() already reads.
+_AND_ONE = re.compile(rf"(?i)\b(?:{'|'.join(word for word, number in _NUMBER_VALUES.items() if number >= 20)}|mil)\s+e\s+uma?\b")
 
 
 def _spelled_values(value: str) -> set[str]:
@@ -382,7 +396,8 @@ _CONTEXT_INSTRUCTION = (
     "Diferencie o que os documentos afirmam do que é inferência; alegação não é fato comprovado, e não conclua que "
     "houve crime ou ilegalidade sem base. Se o contexto não sustentar uma resposta, devolva action answer com "
     "resposta e citacoes vazias. Se o contexto trouxer revisao, sua resposta anterior foi descartada na conferência "
-    "pelos problemas listados: devolva a resposta inteira corrigida, seguindo estas regras."
+    "pelos problemas listados, no todo ou em parte: devolva a resposta inteira corrigida, com os parágrafos que já estavam "
+    "certos, seguindo estas regras. Não tire a informação de um parágrafo com problema: reescreva-o apoiado no trecho certo."
 )
 _SEARCH_RULE = (
     " Se precisar de dispositivos ou súmulas que não estão no contexto, devolva action search. A busca só alcança estas normas: "
@@ -455,6 +470,15 @@ def paragraph_claims(reply: dict[str, Any], sources: dict[str, Candidate]) -> li
         kind = "analysis" if len(types) > 1 else "fact" if types == {"case_document"} else "law"
         claims.append({"kind": kind, "text": statement, "references": references})
     return claims
+
+
+def missing_paragraphs(reply: dict[str, Any], claims: list[dict[str, Any]]) -> list[str]:
+    """What the model wrote and the reader will not see; a line too short to be checked is a heading, not a loss."""
+    if reply.get("action") != "answer" or not isinstance(reply.get("resposta"), str):
+        return []
+    kept = {claim["text"] for claim in claims}
+    written = (_MARKER.sub("", paragraph).strip() for paragraph in paragraphs(reply["resposta"]))
+    return [statement for statement in written if len(statement) >= 20 and statement not in kept]
 
 
 def response_status(claims: list[dict[str, str]], evidence: list[Candidate], generator_status: str) -> str:

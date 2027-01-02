@@ -16,7 +16,7 @@ from sqlalchemy import text
 from nomos.api.chat_context import (NO_HISTORY_NOTICE, CaseContext, chunk_for, load_documents, load_history, load_laws,
                                     stored_citation)
 from nomos.ingestion.norms import article_label, norms, transition_rule
-from nomos.retrieval.answer import (EgressPolicy, hosted_answer, paragraph_claims, paragraphs, response_status,
+from nomos.retrieval.answer import (EgressPolicy, hosted_answer, missing_paragraphs, paragraph_claims, paragraphs, response_status,
                                     verified_claims)
 from nomos.retrieval.evidence_menu import UNTRUSTED_INSTRUCTION
 from nomos.retrieval.hybrid import Candidate, retrieve
@@ -84,10 +84,10 @@ def _citation(item: Candidate) -> dict:
             else "vigente_na_data" if item.valid_from else "texto_consolidado_sem_validacao_de_vigencia"}
 
 
-def _notice(as_of: date | None) -> str:
+def _notice(as_of: date | None, written: dict[str, tuple[date, date]]) -> str:
     if as_of is None:
         return "A vigência em data específica não foi validada para o texto consolidado."
-    notice = [f"Consulta à lei vigente em {as_of:%d/%m/%Y}."]
+    notice = [f"Consulta à lei vigente em {as_of:%d/%m/%Y}{f', porque a pergunta cita {next(iter(written))}' if written else ''}."]
     if as_of > date.today():
         notice.append("Mudanças ainda não publicadas não são conhecidas.")
     return " ".join(notice)
@@ -97,10 +97,18 @@ def _asked_date(dates: list[str]) -> str:
     return "" if not dates else f"de {dates[0]}" if len(dates) == 1 else "das datas citadas na pergunta"
 
 
-def _wording_warning(citations: list[dict], written: dict[str, tuple[date, date]], as_of: date | None) -> str | None:
+def _other_date(question: str, as_of: date) -> str | None:
+    """The date whose law the question asks for, when the field chose another one, which wins."""
+    asked = old_wording_day(question) and next(iter(past_dates(question).items()))
+    return asked[0] if asked and not asked[1][0] <= as_of <= asked[1][1] else None
+
+
+def _wording_warning(citations: list[dict], written: dict[str, tuple[date, date]], as_of: date | None,
+                     ignored: str | None = None) -> str | None:
     """Shown above the answer, whatever the model wrote: which date the laws quoted are of, when it may not be the one meant.
 
     written: the past dates in the question, empty when the date was chosen in the field, which as_of then holds.
+    ignored: the date in the question that gave way to the one in the field.
     """
     if not written and as_of is None:
         return None
@@ -109,6 +117,8 @@ def _wording_warning(citations: list[dict], written: dict[str, tuple[date, date]
             and not (norm := norms()[item["norm"]]).transition]
     asked = _asked_date(list(written) or [f"{as_of:%d/%m/%Y}"])
     notes = []
+    if ignored:
+        notes.append(f"A pergunta cita {ignored}, mas foi usada a lei vigente em {as_of:%d/%m/%Y}, a data do campo “Lei vigente em”.")
     if written and as_of:
         if not citations or any(since for _, since in laws):
             notes.append(f"Foi usada a lei vigente em {as_of:%d/%m/%Y}, porque a pergunta cita {next(iter(written))}. "
@@ -360,10 +370,19 @@ def _contextual(conn, context: RequestContext, case_id: UUID, scope: str, questi
     policy = EgressPolicy(confidential=False, approved=True)
     built, context_meta = _case_context(conn, context, case_id, scope, question, chat_id, as_of)
     allow_search = "legislation" in SCOPE_TYPES[scope]
-    if allow_search and not as_of and (asked := _asked_date(list(past_dates(question)))):
-        built.payload["aviso_data"] = (
-            f"Os textos de lei deste contexto são os atuais: a redação {asked} não está nele. Responda com o texto atual, "
-            "sem afirmar o que valia na época, e só escreva essa data se citar um documento que a traga.")
+    if allow_search and (dates := past_dates(question)):
+        asked = _asked_date(list(dates))
+        if not as_of:
+            built.payload["aviso_data"] = (
+                f"Os textos de lei deste contexto são os atuais, e não os {asked}. Responda com o texto atual, sem afirmar o que "
+                "valia na época nem comentar a falta da redação antiga: a tela já explica isso. Só escreva essa data se citar "
+                "um documento que a traga.")
+        elif same := next((label for label, (first, last) in dates.items() if first <= as_of <= last), None):
+            built.payload["aviso_data"] = f"Para se referir à data da consulta, escreva \"em {same}\", como na pergunta."
+        elif _other_date(question, as_of):
+            built.payload["aviso_data"] = (
+                f"O usuário escolheu a lei de {as_of:%d/%m/%Y}, embora a pergunta cite outra data. Responda só pela lei de "
+                f"{as_of:%d/%m/%Y}, dizendo essa data, e não escreva a data da pergunta nem a comente: a tela já explica isso.")
     laws = [item for item in built.sources.values() if item.source_type == "legislation"]
     _add_transitions(conn, built, laws)
     cancelled = _add_cancelled(conn, built, question) if allow_search else []
@@ -390,16 +409,29 @@ def _contextual(conn, context: RequestContext, case_id: UUID, scope: str, questi
     claims = verified_claims(marked, list(built.sources.values()), problems, as_of)
     repaired = False
     dropped = str(reply.get("resposta") or "")
-    if not claims and reply.get("action") == "answer" and dropped.strip() and not UNTRUSTED_INSTRUCTION.search(dropped):
-        # One repair call when every paragraph was dropped: the model sees its answer and why, never a new search.
-        # An answer carrying an injected instruction is not sent back for a second try.
+    missing = missing_paragraphs(reply, claims)
+    if (missing or not claims and reply.get("action") == "answer" and dropped.strip()) and not UNTRUSTED_INSTRUCTION.search(dropped):
+        # One repair call when a paragraph was dropped, since the others may depend on it: the model sees its answer and
+        # why, never a new search. An answer carrying an injected instruction is not sent back for a second try.
+        known = {claim["text"] for claim in marked}
+        problems += [f"parágrafo \"{item[:80]}…\": sem marcador [n] de uma citação" for item in missing if item not in known]
         built.payload["revisao"] = {"resposta_descartada": reply.get("resposta"), "citacoes": reply.get("citacoes"),
                                     "problemas": problems[:6] or ["nenhum parágrafo tem marcador [n] de uma citação"]}
         _require_chat(conn, case_id, chat_id)
-        reply = hosted_answer(question, built.payload, policy, allow_search=False, thinking=thinking)
-        marked = paragraph_claims(reply, built.sources)
-        claims = verified_claims(marked, list(built.sources.values()), as_of=as_of)
-        repaired = True
+        try:
+            second = hosted_answer(question, built.payload, policy, allow_search=False, thinking=thinking)
+        except Exception as error:
+            if not claims:
+                raise
+            logger.warning("repair unavailable, keeping the verified part: %s", type(error).__name__)
+        else:
+            marked_again = paragraph_claims(second, built.sources)
+            better = verified_claims(marked_again, list(built.sources.values()), as_of=as_of)
+            # A second answer with fewer paragraphs lost one for good, even if all it says was verified.
+            still = missing_paragraphs(second, better) or missing[:max(0, len(claims) + len(missing) - len(better))]
+            if len(better) > len(claims):
+                reply, marked, claims, missing = second, marked_again, better, still
+            repaired = True
     citations: dict[str, dict] = {}
     safe_claims = []
     claims = _with_cancelled_notice(_with_transition_notice(claims, built), _named_with_court(cancelled, question), built)
@@ -407,6 +439,7 @@ def _contextual(conn, context: RequestContext, case_id: UUID, scope: str, questi
         resolved = [_resolve(conn, case_id, built, reference["evidence_id"], reference["quote"])
                     for reference in claim["references"]]
         if None in resolved:
+            missing.append(claim["text"])
             continue
         supports = []
         for (key, citation), reference in zip(resolved, claim["references"]):
@@ -420,7 +453,7 @@ def _contextual(conn, context: RequestContext, case_id: UUID, scope: str, questi
     meta = {"counts": {"case_document": context_meta["document_count"],
                        "legislation": context_meta["law_count"] + len(found)},
             "retrieval_policy": "case-context", "context": context_meta, "search_queries": queries,
-            "repaired": repaired}
+            "repaired": repaired, "incomplete": bool(safe_claims and missing)}
     nearest_topics = [] if safe_claims else list(dict.fromkeys(item.label for item in found[:3]))
     if not safe_claims:
         # Counts only, never case text: shows which stage dropped every paragraph.
@@ -491,7 +524,7 @@ def _ask(case_id: UUID, payload: Ask, context: RequestContext) -> dict:
                              for item in _named_with_court(cancelled_sumulas(conn, question), question)] + citations
         nearest_topics = [] if citations else list(dict.fromkeys(item.label for item in found[:3]))
     status = response_status(safe_claims, citations, generator_status)
-    notice = _notice(as_of)
+    notice = _notice(as_of, written)
     if as_of and payload.scope != "case" and status == "insufficient_basis":
         with transaction(context=context, case_id=case_id) as conn:
             notice += _absence(conn, question, as_of)
@@ -505,7 +538,8 @@ def _ask(case_id: UUID, payload: Ask, context: RequestContext) -> dict:
               "claims": safe_claims, "citations": citations, "retrieval": meta,
               "generator_status": generator_status, "generator_error": generator_error,
               "confidential": confidential, "as_of": as_of and as_of.isoformat(),
-              "notice": notice, "wording_warning": _wording_warning(citations, written, as_of)}
+              "notice": notice, "wording_warning": _wording_warning(
+                  citations, written, as_of, payload.as_of and payload.scope != "case" and _other_date(question, as_of) or None)}
     with transaction(context=context, case_id=case_id) as conn:
         require_case(conn, case_id, "editor")
         # A chat deleted during generation stays deleted: the update finds no row, and holds the row otherwise.
