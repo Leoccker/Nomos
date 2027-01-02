@@ -3,7 +3,7 @@ import unittest
 from unittest.mock import patch
 
 from nomos.retrieval.models import Candidate
-from nomos.retrieval.query import article_reference, coverage, named_laws, past_dates
+from nomos.retrieval.query import article_reference, coverage, named_laws, old_wording_day, past_dates
 
 
 class PastDatesTests(unittest.TestCase):
@@ -36,7 +36,25 @@ class PastDatesTests(unittest.TestCase):
                 ("O processo 0001234-12.2019.5.02.0011 prescreveu?", []), ("E em 31/02/1995?", []),
             ):
                 with self.subTest(question=question):
-                    self.assertEqual(past_dates(question), expected)
+                    self.assertEqual(list(past_dates(question)), expected)
+
+    def test_day_of_the_old_wording_asked_for(self):
+        year = date(1999, 12, 31)
+        for question, expected in (
+            ("Quais eram os direitos sociais em 1999?", year), ("O que a Constituição dizia sobre moradia em 1999?", year),
+            ("O que dizia o art. 6º da Constituição em 1999?", year), ("Qual a redação do art. 6º da CF em 1999?", year),
+            ("A moradia estava no art. 6º da Constituição em 1999?", year), ("A Constituição exigia separação em 1999?", year),
+            ("Qual era o prazo em fevereiro de 2000?", date(2000, 2, 29)), ("O que previa a CF em 01/06/1999?", date(1999, 6, 1)),
+            # The date of a fact, of a law or of a paper, today's law, and more than one date: not guessed.
+            ("Fui demitido em 1999. Qual o prazo para entrar com a ação?", None),
+            ("Comprei uma geladeira em 2019 e o CDC dá garantia de quanto tempo?", None),
+            ("Qual era o valor do contrato de 1999?", None), ("O que diz a lei de 1999 sobre isso?", None),
+            ("O que dizia o acórdão de 1999?", None), ("O que dizia a notificacao de 1999?", None),
+            ("O que dizia a Lei 8.078 de 1990?", None), ("Qual a redação atual do art. 6º, alterado em 2000?", None),
+            ("Quais eram os direitos sociais em 1999 e em 2005?", None), ("O que dizia a Constituição?", None),
+        ):
+            with self.subTest(question=question):
+                self.assertEqual(old_wording_day(question), expected)
 
 
 class QueryReferenceTests(unittest.TestCase):
