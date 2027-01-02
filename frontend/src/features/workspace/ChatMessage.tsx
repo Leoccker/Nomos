@@ -92,6 +92,7 @@ export function ChatMessage({ message, vote, savedLaws, onCitation, onAddLaw, on
     <QuestionBubble question={message.question} mode={message.mode} />
     <div className={`min-w-0 border-l-4 py-0.5 pl-3.5 wrap-anywhere ${style.answer}`}>
       <span className={`flex items-center gap-[7px] text-14 font-bold ${style.label}`}><span aria-hidden="true">{style.icon}</span>{down ? 'Sistema indisponível' : answerLabel[message.status]}</span>
+      {message.wording_warning && <p className="my-2 rounded-md border border-amber-line bg-amber-bg px-2.5 py-2 text-14 leading-[1.6] text-amber"><strong>Atenção:</strong> {message.wording_warning}</p>}
       <Answer message={message} savedLaws={savedLaws} onCitation={onCitation} onAddLaw={onAddLaw} />
       {message.generator_status === 'validated' && <p className={foot}>Texto gerado por IA; confira os trechos usados em cada afirmação.</p>}
       <p className={foot}>Escopo: {scopeLabel[message.scope] ?? scopeLabel.case} · {message.notice}</p>

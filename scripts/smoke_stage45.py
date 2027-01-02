@@ -157,11 +157,11 @@ def main():
     assert question["status"] == "evidence_only" and first["label"] == "STF, Súmula Vinculante 9", question
     assert first["quoted_text"].startswith("Súmula Vinculante 9 (cancelada)"), first
     assert expect(*call(f"/api/v1/corpus/versions/{first['source_version_id']}"), 200)["source_status"] == "revogado"
-    # A súmula has no verified period: a dated question still finds it, and the notice says the text is today's.
+    # A súmula has no verified period: a dated question still finds it, and a warning says the text is today's.
     dated = expect(*call(f"/api/v1/cases/{normal_case}/chat", method="POST", token=token, payload={
         "question": "O que diz a Súmula Vinculante 11 sobre algemas?", "scope": "public", "as_of": "2010-01-01"}), 200)
     assert dated["citations"][0]["label"] == "STF, Súmula Vinculante 11", dated
-    assert "STF: redação histórica não disponível" in dated["notice"], dated
+    assert dated["wording_warning"].startswith("O Nomos não tem a redação de 01/01/2010 (STF"), dated
     stream_request = Request(BASE + f"/api/v1/cases/{normal_case}/chat/stream",
                              data=json.dumps({"question": "dignidade da pessoa humana", "scope": "public"}).encode(),
                              headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"},

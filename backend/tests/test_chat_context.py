@@ -377,6 +377,30 @@ class CaseContextChatTests(unittest.TestCase):
         self.assertEqual(result["claims"], [])
         self.assertIsNone(result["as_of"])
 
+    def test_warns_when_the_law_has_no_wording_of_the_date(self):
+        theft = Candidate(id="c155", source_type="legislation", source_version_id="9", content_sha256="d" * 64,
+                          text="Art. 155. Subtrair coisa alheia móvel: reclusão, de um a seis anos, e multa.",
+                          label="CP, Art. 155", norm="cp", article_ref="155", score=0.5)
+        constitution = Candidate(**{**vars(theft), "norm": "cf", "label": "CF/1988, Art. 155", "valid_from": date(1988, 10, 5)})
+        search = {"action": "search", "queries": ["furto"]}
+        reply = answer("O furto simples é punido com reclusão e multa [1].", (1, "busca-1", "Subtrair coisa alheia móvel: reclusão"))
+        warning = "O Nomos não tem a redação de {} (CP). O texto mostrado é o atual, que pode ser diferente."
+        for question, day, found, expected in (
+                ("Qual a pena do furto?", date(1995, 6, 1), theft, warning.format("01/06/1995")),
+                ("Qual era a pena do furto em 1995?", None, theft, warning.format("1995")),
+                ("Qual a pena do furto?", None, theft, None),
+                ("Qual a pena do furto?", date(1995, 6, 1), constitution, None),
+                ("Qual era a pena do furto em 1995?", None, constitution, None)):
+            with self.subTest(question=question, day=day, norm=found.norm):
+                result, generator, _ = self.ask(question, search, reply, found=[found], as_of=day, chat_id=None)
+                self.assertEqual((result["status"], result["wording_warning"]), ("answered", expected))
+                self.assertEqual("aviso_data" in self.sent(generator, 1), "1995" in question)
+        # Without a written answer, and never for an answer that shows no law.
+        self.store.confidential[CASE] = True
+        result, _, _ = self.ask("Qual era a pena do furto em 1995?", found=[theft])
+        self.assertEqual((result["status"], result["wording_warning"]), ("evidence_only", warning.format("1995")))
+        self.assertIsNone(self.ask("Qual era a pena do furto em 1995?")[0]["wording_warning"])
+
     def test_dates_before_the_constitution_are_refused(self):
         with self.assertRaises(ValueError):
             chat.Ask(question="Qual o prazo?", as_of="1988-10-04")

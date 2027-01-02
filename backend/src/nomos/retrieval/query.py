@@ -1,5 +1,6 @@
 """Query references and conservative evidence coverage."""
 
+from datetime import date
 import re
 
 from nomos.ingestion.norms import Norm, norms
@@ -86,6 +87,49 @@ def article_reference(query: str) -> tuple[str, str | None] | None:
     if named_after and (not named_before or _QUALIFIERS.fullmatch(after[:named_after[0][0]])):
         return ref, named_after[0][1]
     return ref, named_before[-1][1] if named_before else None
+
+
+MONTHS = ("janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro",
+          "novembro", "dezembro")
+_MONTH = "|".join((*MONTHS, "marco"))
+# The year in "Lei nº 8.078, de 11 de setembro de 1990", "CPC de 2015" or "EC 6/2019" names the law, and "arts. 1990 e
+# 2000" are articles: none of them is a date asked about.
+_NOT_A_DATE = re.compile(
+    r"\b(?:leis?|decretos?|medida provis[óo]ria|emendas?|constitui[çc][ãa]o|c[óo]digo|estatuto|consolida[çc][ãa]o|s[úu]mulas?|"
+    r"portaria|resolu[çc][ãa]o|processo|recurso|tema|cf|cp|cc|cpc|cpp|clt|cdc|ctn|eca|lep|ec|lc|dl|mp|resp|adi|re)\b"
+    r"(?:[\s-]+(?:complementar|ordin[áa]ria|federal|lei|nacional|constitucional|vinculante|penal|civil|tribut[áa]rio|"
+    r"de processo|de defesa do consumidor|das leis do trabalho|da rep[úu]blica|n[.º°o]*|[\d.]+))*"
+    rf"(?:\s*/\s*|,?\s+de\s+(?:\d{{1,2}}[º°o]?\s+de\s+(?:{_MONTH})\s+de\s+)?)(?:\d{{4}}|\d{{2}})\b"
+    r"|\bart(?:igo)?s?\b\.?\s*[\d.]+[º°o]?(?:(?:\s*,|\s+[ea])\s+[\d.]+[º°o]?)*", re.I)
+_DATE = re.compile(
+    r"(?<![\w./-])(?P<d>\d{1,2})(?P<sep>[/.-])(?P<m>\d{1,2})(?P=sep)(?P<y>(?:19|20)\d\d)(?![\w/-]|\.\d)"
+    r"|(?<![\w./-])(?P<d2>\d{1,2})/(?P<m2>\d{1,2})/(?P<y2>\d\d)(?![\w/-]|\.\d)"
+    r"|(?<![\w./-])(?P<m3>\d{1,2})/(?P<y3>(?:19|20)\d\d)(?![\w/-]|\.\d)"
+    rf"|(?:\b(?P<d4>\d{{1,2}})[º°o]?\s+de\s+)?\b(?P<m4>{_MONTH})(?:\s+de\s+|\s*/\s*|\s+)(?P<y4>(?:19|20)\d\d)\b"
+    r"|\b(?:em|de|desde|at[ée]|ano|entre|antes|ap[óo]s|[ea])\s+(?P<y5>(?:19|20)\d\d)\b(?![/-]|[.,]\d|"
+    r"\s+(?:reais|dias|horas|meses|anos|sal[áa]rios|metros|m2|m²|km|kg|pessoas|unidades))", re.I)
+
+
+def past_dates(question: str) -> list[str]:
+    """Each date before today written in the question, as it reads after "de": "01/06/1995", "junho de 1995", "1995"."""
+    today, found = date.today(), []
+    now = (today.year, today.month, today.day)
+    for match in _DATE.finditer(_NOT_A_DATE.sub(" ; ", question)):
+        day, month, year = (next((value for key, value in match.groupdict().items() if key[0] == part and value), None)
+                            for part in "dmy")
+        year = int(year) if len(year) == 4 else int(year) + (2000 if int(year) <= today.year % 100 else 1900)
+        if month:
+            name = month.casefold().replace("marco", "março")
+            month = int(month) if month.isdigit() else MONTHS.index(name) + 1
+        try:
+            whole = date(year, int(month or 1), int(day or 1))
+        except ValueError:
+            continue
+        # A month or a year counts as past only once it is over.
+        known = 1 + bool(month) + bool(day)
+        if (year, whole.month, whole.day)[:known] < now[:known]:
+            found.append(f"{whole:%d/%m/%Y}" if day else f"{MONTHS[whole.month - 1]} de {year}" if month else str(year))
+    return list(dict.fromkeys(found))
 
 
 def _identity_terms(norm: Norm) -> set[str]:
