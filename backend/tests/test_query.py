@@ -78,7 +78,15 @@ class QueryReferenceTests(unittest.TestCase):
             ("SV 11.5", None),
             ("A Súmula Vinculante 10 e o art. 97 da CF", ("97", "cf")),
             ("Pela súmula vinculante 9, art. 127 da LEP", ("127", "lep")),
-            ("A Súmula 7 do STJ impede o recurso?", None)):
+            ("A Súmula 7 do STJ impede o recurso?", ("7", "stj")),
+            ("Súmula nº 7/STJ", ("7", "stj")),
+            ("STJ, Súmula 7.", ("7", "stj")),
+            ("Aplicam-se as Súmulas 5 e 7 do Superior Tribunal de Justiça", ("5", "stj")),
+            ("A Súmula 83 do STJ e a Súmula Vinculante 10", ("83", "stj")),
+            ("Súmula 7 do Superior Tribunal de Justica", ("7", "stj")),
+            ("Súmula 279 do STF", None),
+            ("Súmula 331 do TST", None),
+            ("A Súmula 7 impede o recurso?", None)):
             self.assertEqual(article_reference(question), expected, question)
 
     def test_named_law_without_an_article(self):

@@ -71,7 +71,7 @@ class UpdaterTests(TestCase):
         self.assertEqual(self.published(refresh=self.offline, before=EVERY_LAW), BY_HAND)
         self.assertEqual(self.published(refresh=self.offline, before=EVERY_LAW - {norms()["cdc"].urn}), ["cdc", *BY_HAND])
         self.assertEqual(self.published(refresh=self.offline, before=set()), EVERY_PAGE)
-        self.assertEqual(self.unchecked, EVERY_LAW - {norms()["sv"].urn})
+        self.assertEqual(self.unchecked, EVERY_LAW - {norms()["sv"].urn, norms()["stj"].urn})
         # On an empty database the notice only sticks if it comes after the laws exist.
         self.assertGreater(self.steps.index("mark"), self.steps.index("publish"))
 

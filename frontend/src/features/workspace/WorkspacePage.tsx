@@ -6,7 +6,7 @@ import { useEscape, useTitle } from '../../hooks/a11y'
 import { json, mediaType, request, streamQuestion } from '../../lib/api'
 import { goCase, goChat } from '../../hooks/useHash'
 import { lawKey } from '../../lib/citations'
-import { answerLabel, chatTitle, itemName, statusLabel } from '../../lib/labels'
+import { answerLabel, chatTitle, itemName, sourceName, statusLabel } from '../../lib/labels'
 import type { AuditEvent, Case, CaseDocument, CaseSection, Chat, ChatMode, Citation, CaseLaw, DocumentDetail, Reader, Vote } from '../../lib/types'
 import type { Question } from './AskForm'
 import { AuditDialog } from './AuditDialog'
@@ -23,7 +23,7 @@ import { SourceReader } from './SourceReader'
 import { useCaseData } from './useCaseData'
 
 type Props = { token: string; caseId: string | null; section: CaseSection; requestedChat: string | null; onSelectCase: (id: string) => void; onCorpus: () => void; onLogout: () => void }
-type LegislationText = { unit: string; text: string; source_version_id: number; content_sha256: string; source_url: string }
+type LegislationText = { unit: string; norm_label: string; text: string; source_version_id: number; content_sha256: string; source_url: string }
 type VersionText = { text: string | null; version_no: number; processing_status: string; pages: { page_no: number; warning: string | null }[] }
 
 export function WorkspacePage({ token, caseId: requestedId, section, requestedChat, onSelectCase, onCorpus, onLogout }: Props) {
@@ -227,8 +227,8 @@ export function WorkspacePage({ token, caseId: requestedId, section, requestedCh
 
   async function legislationReader(versionId: number | string, title: string, excerpt: string, quoteSha?: string): Promise<Reader> {
     const source = await request<LegislationText>(token, `/api/v1/corpus/versions/${versionId}`)
-    return { title, text: source.text, excerpt, source_url: source.source_url,
-      meta: `Versão #${source.source_version_id} · ${quoteSha ? `SHA-256 do trecho ${quoteSha} · ` : ''}SHA-256 do texto ${source.content_sha256} · ${source.unit === 'Art.' ? 'texto consolidado' : 'enunciado do STF'}; vigência em data específica não verificada` }
+    return { title, text: source.text, excerpt, source_url: source.source_url, source_name: sourceName(source),
+      meta: `Versão #${source.source_version_id} · ${quoteSha ? `SHA-256 do trecho ${quoteSha} · ` : ''}SHA-256 do texto ${source.content_sha256} · ${source.unit === 'Art.' ? 'texto consolidado' : `enunciado do ${source.norm_label}`}; vigência em data específica não verificada` }
   }
 
   function openLaw(law: CaseLaw) {

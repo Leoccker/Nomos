@@ -1,4 +1,4 @@
-import { articleLines, effectiveDateNotice, hangs, hasEffectiveDate, itemName, revokedLabel } from '../../lib/labels'
+import { articleLines, effectiveDateNotice, hangs, hasEffectiveDate, itemName, revokedLabel, sourceName } from '../../lib/labels'
 import type { Article, ArticleDetail } from '../../lib/types'
 
 type Props = { detail: ArticleDetail; previous?: Article; next?: Article; onGo: (ref: string) => void; onAdd: (fragment?: number) => void }
@@ -9,7 +9,7 @@ const addButton = 'inline-grid size-7 shrink-0 place-items-center rounded-md bor
 export function ArticleView({ detail, previous, next, onGo, onAdd }: Props) {
   const revoked = detail.source_status === 'revogado'
   const isArticle = detail.unit === 'Art.'
-  const source = isArticle ? 'Planalto' : 'STF'
+  const source = sourceName(detail)
   return <>
     <div className="mb-2.5 text-12 leading-normal font-bold tracking-[.04em] text-navy-2 uppercase">{detail.heading_path}</div>
     <div className="rounded-md border border-border bg-surface px-7 py-6 shadow-[0_3px_10px_rgba(21,38,64,.04)] max-phone:px-4 max-phone:py-[17px]">
@@ -40,11 +40,11 @@ export function ArticleView({ detail, previous, next, onGo, onAdd }: Props) {
       <p>URN: <code>{detail.urn}</code></p>
       <p>SHA-256 do conteúdo: <code>{detail.content_sha256}</code></p>
       <p>SHA-256 da fonte: <code>{detail.source_sha256}</code></p>
-      <a href={detail.source_url} target="_blank" rel="noreferrer">Abrir {isArticle ? 'texto no Planalto' : 'lista de súmulas no STF'} ↗</a>
+      <a href={detail.source_url} target="_blank" rel="noreferrer">Abrir {isArticle ? 'texto no Planalto' : `lista de súmulas do ${source}`} ↗</a>
     </details>
     <div className="mx-0.5 my-[15px] text-12 leading-normal text-muted">{isArticle
       ? '“Texto consolidado” descreve o arquivo consultado; não confirma a vigência do artigo em uma data específica nem traz redações históricas.'
-      : 'O enunciado e a situação são os da página do STF na data da coleta. Os precedentes e os debates da súmula não estão no Nomos: consulte o STF.'}</div>
+      : `O enunciado e a situação são os publicados pelo ${source} na data da coleta. Os precedentes e os debates da súmula não estão no Nomos: consulte o ${source}.`}</div>
   </>
 }
 
