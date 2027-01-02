@@ -10,11 +10,14 @@ export type Article = {
   heading_path: string
   source_version_id: number
   content_sha256: string
-  source_status: 'texto_consolidado' | 'revogado'
+  source_status: 'texto_consolidado' | 'revogado' | 'historico'
   excerpt: string
 }
-export type CaseLaw = Article & { created_at: string; note: string; current_version_id: number | null; text_changed: boolean }
-export type ArticleDetail = Article & { text: string; source_url: string; source_sha256: string; transition: Pick<Article, 'norm' | 'norm_label' | 'article_ref'> | null }
+// Datas ISO; valid_to é o primeiro dia em que a redação já não vale. Sem valid_from, a lei não tem histórico verificado.
+export type Period = { valid_from: string | null; valid_to: string | null; fonte_alteracao?: string | null }
+export type ArticleVersion = Period & { source_version_id: number; legal_status: 'vigente' | 'revogado' | 'sem_vigencia' | null }
+export type CaseLaw = Article & Period & { created_at: string; note: string; current_version_id: number | null; text_changed: boolean }
+export type ArticleDetail = Article & ArticleVersion & { versions: ArticleVersion[]; text: string; source_url: string; source_sha256: string; transition: Pick<Article, 'norm' | 'norm_label' | 'article_ref'> | null }
 
 export type CaseSection = 'documentos' | 'leis' | 'perfil'
 export type CaseProfile = { client_name: string; opposing_party: string; area: string; process_number: string; notes: string }
@@ -22,7 +25,8 @@ export type Case = { id: string; number: number; title: string; is_confidential:
 export type CaseDocument = { id: string; name: string; current_version_id: string | null; processing_status: string | null; version_no: number | null; latest_processing_status: string | null; latest_version_no: number | null }
 export type Version = { id: string; version_no: number; processing_status: string; failure_code: string | null }
 export type DocumentDetail = CaseDocument & { versions: Version[] }
-export type Citation = { id: string; chunk_id: string; source_type: 'legislation' | 'case_document'; source_version_id: string; content_sha256: string; excerpt: string; label: string; norm: string | null; article_ref: string | null; document_id: string | null; document_version_id: string | null; page_no: number | null; source_url: string | null; temporal_status: string }
+// Citações antigas foram guardadas sem o período.
+export type Citation = Partial<Period> & { id: string; chunk_id: string; source_type: 'legislation' | 'case_document'; source_version_id: string; content_sha256: string; excerpt: string; label: string; norm: string | null; article_ref: string | null; document_id: string | null; document_version_id: string | null; page_no: number | null; source_url: string | null; temporal_status: string }
 export type ClaimSupport = { citation_id: string; quote: string }
 export type Claim = { text: string; kind?: 'fact' | 'law' | 'analysis' | 'quote'; citation_id?: string; citation_ids?: string[]; supports?: ClaimSupport[] }
 export type ChatMode = 'pergunta' | 'situacao'

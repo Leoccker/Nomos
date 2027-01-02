@@ -1,6 +1,7 @@
 """Authorized public law + current-case retrieval with lexical/dense RRF."""
 
 from dataclasses import replace
+from datetime import date
 from uuid import UUID, uuid4
 from time import perf_counter
 from nomos.retrieval.public_candidates import collect_public, _public_candidate
@@ -63,7 +64,8 @@ def _ensure_private_vectors(context: RequestContext, case_id: UUID, identity: Em
 
 def retrieve(context: RequestContext, case_id: UUID, question: str,
              scope: str = "all", limit: int = 8, *,
-             config: RetrievalConfig | None = None, trace: RetrievalTrace | None = None) -> tuple[list[Candidate], dict]:
+             config: RetrievalConfig | None = None, trace: RetrievalTrace | None = None,
+             as_of: date | None = None) -> tuple[list[Candidate], dict]:
     if scope not in {"all", "public", "case"}:
         raise ValueError("Unknown retrieval scope")
     config = config or RetrievalConfig.from_env()
@@ -100,7 +102,8 @@ def retrieve(context: RequestContext, case_id: UUID, question: str,
     with transaction(context=context, case_id=case_id) as conn:
         require_case(conn, case_id)
         if scope != "case":
-            public = collect_public(conn, question, index_id=str(index), vector=encoded.vectors[0], config=config)
+            public = collect_public(conn, question, index_id=str(index), vector=encoded.vectors[0], config=config,
+                                    as_of=as_of)
             exact_candidates.extend(public.exact)
             precise_candidates.extend(public.conjunctive)
             lexical_candidates.extend(public.lexical)

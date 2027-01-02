@@ -1,6 +1,7 @@
 """Linking from the constitution page: fragment lines appended to the law note, client names in the case list."""
 import base64
 from contextlib import nullcontext
+from datetime import date
 import os
 from types import SimpleNamespace as Row
 import unittest
@@ -34,13 +35,14 @@ class AppendTests(unittest.TestCase):
 
 
 class AddLawTests(unittest.TestCase):
-    def _add(self, fragment, note="", inserted=1):
+    def _add(self, fragment, note="", inserted=1, saved=3):
         conn = Mock()
         conn.execute.side_effect = [
-            Mock(one_or_none=Mock(return_value=Row(provision_id=7, content_sha256="h", text=TEXT))),
+            Mock(one_or_none=Mock(return_value=Row(provision_id=7, content_sha256="h", text=TEXT,
+                                                 valid_from=date(1998, 12, 16)))),
             Mock(rowcount=inserted),
         ]
-        law = {"note": note, "source_version_id": 3}
+        law = {"note": note, "source_version_id": saved}
         context = RequestContext(user_id=uuid4(), session_id=uuid4())
         with patch.object(laws, "transaction", return_value=nullcontext(conn)), \
                 patch.object(laws, "require_case"), patch.object(laws, "audit") as audit, \
@@ -54,6 +56,10 @@ class AddLawTests(unittest.TestCase):
         self.assertTrue(result["created"])
         self.assertEqual(set_note.call_args.args[3], "II - ninguém será obrigado.")
         self.assertEqual(ops, ["law.add", "law.note"])
+
+    def test_line_of_another_wording_says_which_one(self):
+        result, _, _ = self._add(2, inserted=0, saved=9)
+        self.assertEqual(result["note"], "[redação de 16/12/1998] II - ninguém será obrigado.")
 
     def test_without_fragment_note_is_untouched(self):
         result, set_note, ops = self._add(None, note="antiga", inserted=0)

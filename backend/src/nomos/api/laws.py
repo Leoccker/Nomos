@@ -47,14 +47,14 @@ def _set_note(conn, case_id: UUID, provision_id: int, note: str) -> None:
 def _laws(conn, case_id: UUID, provision_id: int | None = None):
     rows = conn.execute(text("""
         SELECT n.urn AS norm_urn,p.urn,p.article_ref,pv.heading_path,cl.source_version_id,cl.content_sha256,
-            pv.source_status,LEFT(pv.text,320) AS excerpt,cl.created_at,
+            pv.source_status,LEFT(pv.text,320) AS excerpt,cl.created_at,pv.valid_from,pv.valid_to,
             cl.provision_id,cl.note_ciphertext,cur.id AS current_version_id,
             (cur.id IS NULL OR cur.content_sha256 <> cl.content_sha256) AS text_changed
         FROM case_law cl JOIN provision p ON p.id=cl.provision_id
         JOIN provision_version pv ON pv.id=cl.source_version_id
         JOIN norm n ON n.id=p.norm_id
         LEFT JOIN norm_snapshot ns ON ns.norm_id=p.norm_id AND ns.active
-        LEFT JOIN provision_version cur ON cur.provision_id=p.id AND cur.snapshot_id=ns.id
+        LEFT JOIN provision_version cur ON cur.provision_id=p.id AND cur.snapshot_id=ns.id AND cur.valid_to IS NULL
         WHERE cl.case_id=:case AND (CAST(:provision AS bigint) IS NULL OR cl.provision_id=:provision)
         ORDER BY cl.created_at DESC
     """), {"case": case_id, "provision": provision_id}).mappings()
@@ -83,9 +83,9 @@ def add_law(case_id: UUID, body: AddLaw, context: RequestContext = Depends(curre
     with transaction(context=context, case_id=case_id) as conn:
         require_case(conn, case_id, "editor")
         found = conn.execute(text("""
-            SELECT pv.provision_id,pv.content_sha256,pv.text FROM provision_version pv
+            SELECT pv.provision_id,pv.content_sha256,pv.text,pv.valid_from FROM provision_version pv
             JOIN provision p ON p.id=pv.provision_id JOIN norm n ON n.id=p.norm_id
-            WHERE pv.id=:id AND n.urn=ANY(:urns)
+            WHERE pv.id=:id AND n.urn=ANY(:urns) AND pv.text<>''
         """), {"id": body.source_version_id, "urns": urns()}).one_or_none()
         if found is None:
             raise HTTPException(404, "Article version not found")
@@ -101,7 +101,11 @@ def add_law(case_id: UUID, body: AddLaw, context: RequestContext = Depends(curre
         law = _laws(conn, case_id, found.provision_id)[0]
         if body.fragment is not None:
             # shortcut: no row lock, two simultaneous appends to one article can drop one; lock if that shows up.
-            note = _append(law["note"], lines[body.fragment])
+            line = lines[body.fragment]
+            if law["source_version_id"] != body.source_version_id and found.valid_from:
+                # The case keeps the wording it already had, so the note says which one this line is from.
+                line = f"[redação de {found.valid_from:%d/%m/%Y}] {line}"
+            note = _append(law["note"], line)
             if note != law["note"]:
                 if len(note) > 2000:
                     raise HTTPException(422, "Law note would exceed 2000 characters")

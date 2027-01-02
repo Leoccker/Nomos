@@ -10,17 +10,19 @@ from uuid import UUID, uuid4
 import httpx
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import text
 
-from nomos.api.chat_context import CaseContext, chunk_for, load_documents, load_history, load_laws, stored_citation
-from nomos.ingestion.norms import norms, transition_rule
+from nomos.api.chat_context import (NO_HISTORY_NOTICE, CaseContext, chunk_for, load_documents, load_history, load_laws,
+                                    stored_citation)
+from nomos.ingestion.norms import article_label, norms, transition_rule
 from nomos.retrieval.answer import (EgressPolicy, hosted_answer, paragraph_claims, paragraphs, response_status,
                                     verified_claims)
 from nomos.retrieval.evidence_menu import UNTRUSTED_INSTRUCTION
 from nomos.retrieval.hybrid import Candidate, retrieve
 from nomos.retrieval.models import without_context_header
-from nomos.retrieval.public_candidates import transition_rules
+from nomos.retrieval.public_candidates import FIRST_DAY, transition_rules
+from nomos.retrieval.query import article_reference
 from nomos.security.auth import current_context
 from nomos.security.context import RequestContext, audit, require_case, transaction
 from nomos.security.crypto import decrypt, encrypt
@@ -42,6 +44,14 @@ class Ask(BaseModel):
     mode: str = Field(default="pergunta", pattern="^(pergunta|situacao)$")
     thinking: str | None = Field(default=None, pattern="^(low|medium|high)$")
     chat_id: UUID | None = None  # none: the answer starts a new chat
+    as_of: date | None = None  # none: the law of today
+
+    @field_validator("as_of")
+    @classmethod
+    def after_the_constitution(cls, value: date | None) -> date | None:
+        if value and value < FIRST_DAY:
+            raise ValueError("as_of must not be before 1988-10-05")
+        return None if value == date.today() else value
 
 
 class Feedback(BaseModel):
@@ -68,8 +78,42 @@ def _citation(item: Candidate) -> dict:
             "excerpt": item.citable_text(), "quoted_text": item.citable_text(), "label": item.label, "norm": item.norm,
             "article_ref": item.article_ref, "urn": item.urn, "source_url": item.source_url,
             "document_id": item.document_id, "document_version_id": item.document_version_id,
-            "page_no": item.page_no, "temporal_status": "texto_consolidado_sem_validacao_de_vigencia"
-            if item.source_type == "legislation" else "versao_do_documento"}
+            "page_no": item.page_no, "valid_from": item.valid_from and item.valid_from.isoformat(),
+            "valid_to": item.valid_to and item.valid_to.isoformat(), "fonte_alteracao": item.fonte_alteracao,
+            "temporal_status": "versao_do_documento" if item.source_type != "legislation"
+            else "vigente_na_data" if item.valid_from else "texto_consolidado_sem_validacao_de_vigencia"}
+
+
+def _notice(citations: list[dict], as_of: date | None) -> str:
+    if as_of is None:
+        return "A vigência em data específica não foi validada para o texto consolidado."
+    laws = [item for item in citations if item["source_type"] == "legislation"]
+    notice = [f"Consulta à lei vigente em {as_of:%d/%m/%Y}."]
+    if current := sorted({norms()[item["norm"]].label for item in laws if not item["valid_from"]}):
+        notice.append(f"{', '.join(current)}: redação histórica não disponível, o texto mostrado é o atual.")
+    if as_of > date.today():
+        notice.append("Mudanças ainda não publicadas não são conhecidas.")
+    return " ".join(notice)
+
+
+def _absence(conn, question: str, as_of: date) -> str:
+    """Why an article asked by number has no wording on the date: that is an answer, not a lack of basis."""
+    reference = article_reference(question)
+    if reference is None or reference[1] is None:
+        return ""
+    ref, norm = reference
+    rows = conn.execute(text("""SELECT pv.legal_status,pv.valid_from FROM provision p JOIN norm n ON n.id=p.norm_id
+        JOIN norm_snapshot ns ON ns.norm_id=n.id AND ns.active
+        JOIN provision_version pv ON pv.provision_id=p.id AND pv.snapshot_id=ns.id
+        WHERE n.urn=:urn AND p.article_ref=:ref AND (pv.valid_from IS NULL OR pv.valid_to IS NULL OR pv.valid_to>:as_of)
+        ORDER BY pv.valid_from LIMIT 1"""), {"urn": norms()[norm].urn, "ref": ref, "as_of": as_of}).mappings().all()
+    if not rows or rows[0]["valid_from"] is None:
+        return ""
+    label = article_label(norms()[norm], ref)
+    if rows[0]["valid_from"] > as_of:
+        return f" {label}: o artigo ainda não existia nessa data."
+    return {"revogado": f" {label}: o artigo estava revogado nessa data.",
+            "sem_vigencia": f" {label}: a redação dessa data não pôde ser confirmada."}.get(rows[0]["legal_status"], "")
 
 
 def _without_stored_headers(claims: list[dict], citations: list[dict]) -> None:
@@ -95,19 +139,22 @@ def _excerpts(prefix: str, items: list[Candidate], context: CaseContext) -> list
         key = f"{prefix}-{number}"
         context.sources[key] = Candidate(id=key, source_type=item.source_type, source_version_id=item.source_version_id,
                                          content_sha256=item.content_sha256, text=item.citable_text(), label=item.label,
-                                         urn=item.urn, norm=item.norm, article_ref=item.article_ref)
+                                         urn=item.urn, norm=item.norm, article_ref=item.article_ref,
+                                         valid_from=item.valid_from, valid_to=item.valid_to)
         context.frozen[key] = _citation(item)
-        listed.append({"id": key, "rotulo": item.label, "texto": item.citable_text()})
+        listed.append({"id": key, "rotulo": item.label, "texto": item.citable_text(),
+                       **({"aviso": NO_HISTORY_NOTICE} if context.as_of and item.valid_from is None else {})})
     return listed
 
 
 def _add_transitions(conn, built: CaseContext, items: list[Candidate]) -> None:
-    # Only the changed articles go in: a rule already saved, found or cited before still has to come with today's date.
-    if rules := transition_rules(conn, [item for item in items if transition_rule(item.norm, item.article_ref)]):
+    # Only the changed articles go in: a rule already saved, found or cited before still has to come with the date.
+    if rules := transition_rules(conn, [item for item in items
+                                        if transition_rule(item.norm, item.article_ref, built.as_of)], built.as_of):
         # The rule counts its stages from the publication date, which only the amendment's name carries.
         built.payload["regras_de_transicao"] = [{**excerpt, "norma": norms()[rule.norm].name} for excerpt, rule
                                                 in zip(_excerpts("transicao", rules, built), rules, strict=True)]
-        built.payload["hoje"] = date.today().isoformat()
+        built.payload["hoje"] = (built.as_of or date.today()).isoformat()
 
 
 def _overlap(quote: str, passage: str, source: str) -> bool:
@@ -181,35 +228,42 @@ def _fit(context: RequestContext, case_id: UUID, question: str, built: CaseConte
 
 
 def _case_context(conn, context: RequestContext, case_id: UUID, scope: str, question: str,
-                  chat_id: UUID | None) -> tuple[CaseContext, dict]:
+                  chat_id: UUID | None, as_of: date | None = None) -> tuple[CaseContext, dict]:
     """Documents, saved laws and the chat's recent history; whole when they fit NOMOS_CONTEXT_TOKENS, else trimmed.
 
     The budget covers the case; a search round later adds up to ten short law excerpts on top.
     """
     types = SCOPE_TYPES[scope]
-    built = CaseContext(payload={})
+    built = CaseContext(payload={}, as_of=as_of)
+    if as_of:
+        built.payload["data_de_referencia"] = as_of.isoformat()
     documents = load_documents(conn, case_id) if "case_document" in types else []
-    laws = load_laws(conn, case_id) if "legislation" in types else []
+    laws = load_laws(conn, case_id, as_of) if "legislation" in types else []
     built.payload["documentos"] = [{"id": item.id, "nome": item.name, "paginas": item.pages} for item in documents]
     built.payload["leis_salvas"] = [{"id": law.id, "rotulo": law.label, "texto": law.text,
-                                     **({"aviso": "Esta versão salva difere do texto do corpus atual."}
-                                        if changed else {})} for law, changed, _ in laws]
+                                     **({"aviso": notice} if notice else {})} for law, notice, _ in laws]
     built.payload["notas_do_advogado_nao_citaveis"] = [{"lei": law.id, "rotulo": law.label, "nota": note}
                                                        for law, _, note in laws if note]
     built.documents = {item.id: item for item in documents}
     built.sources.update({item.id: item.source for item in documents})
-    built.sources.update({law.id: law for law, _, _ in laws})
+    built.sources.update({law.id: law for law, _, _ in laws if law.text})
     history = load_history(conn, case_id, chat_id, types, limit=HISTORY_TURNS) if chat_id else []
     for _, prior in history:
         for key, citation in prior.items():
-            built.frozen[key] = citation
-            built.sources[key] = Candidate(id=key, source_type=citation["source_type"],
-                                           source_version_id=str(citation["source_version_id"]),
-                                           content_sha256=citation["content_sha256"],
-                                           text=citation["quoted_text"], label=citation["label"],
-                                           urn=citation.get("urn"), norm=citation.get("norm"),
-                                           article_ref=citation.get("article_ref"))
-    built.payload["historico"] = [item for item, _ in reversed(history)]
+            valid_from, valid_to = (value and date.fromisoformat(value)
+                                    for value in (citation.get("valid_from"), citation.get("valid_to")))
+            source = Candidate(id=key, source_type=citation["source_type"],
+                               source_version_id=str(citation["source_version_id"]),
+                               content_sha256=citation["content_sha256"],
+                               text=citation["quoted_text"], label=citation["label"],
+                               urn=citation.get("urn"), norm=citation.get("norm"),
+                               article_ref=citation.get("article_ref"),
+                               valid_from=valid_from, valid_to=valid_to)
+            # Still told in the history, but a wording of another date (or of no known date) is not quoted again.
+            if source.source_type == "case_document" or source.valid_on(as_of or date.today()) and (valid_from or not as_of):
+                built.frozen[key], built.sources[key] = citation, source
+    built.payload["historico"] = [{**item, "citacoes": [cited for cited in item["citacoes"] if cited["id"] in built.sources]}
+                                  for item, _ in reversed(history)]
     pages_total = sum(len(item.pages) for item in documents)
     meta = {"document_count": len(documents), "law_count": len(laws), "history_messages": len(history),
             "pages_total": pages_total, "pages_sent": pages_total, "trimmed": False}
@@ -242,9 +296,9 @@ def _resolve(conn, case_id: UUID, built: CaseContext, source_id: str, quote: str
 
 
 def _contextual(conn, context: RequestContext, case_id: UUID, scope: str, question: str,
-                thinking: str | None = None, chat_id: UUID | None = None) -> tuple:
+                thinking: str | None = None, chat_id: UUID | None = None, as_of: date | None = None) -> tuple:
     policy = EgressPolicy(confidential=False, approved=True)
-    built, context_meta = _case_context(conn, context, case_id, scope, question, chat_id)
+    built, context_meta = _case_context(conn, context, case_id, scope, question, chat_id, as_of)
     allow_search = "legislation" in SCOPE_TYPES[scope]
     laws = [item for item in built.sources.values() if item.source_type == "legislation"]
     _add_transitions(conn, built, laws)
@@ -256,7 +310,7 @@ def _contextual(conn, context: RequestContext, case_id: UUID, scope: str, questi
         queries = [item.strip() for item in reply.get("queries") or [] if isinstance(item, str) and item.strip()][:3]
         merged: dict[str, Candidate] = {}
         for query in queries:
-            for item in _retrieve(context, case_id, query, "public")[0]:
+            for item in _retrieve(context, case_id, query, "public", as_of=as_of)[0]:
                 if item.id not in merged or item.score > merged[item.id].score:
                     merged[item.id] = item
         found = sorted(merged.values(), key=lambda item: -item.score)[:10]
@@ -266,7 +320,7 @@ def _contextual(conn, context: RequestContext, case_id: UUID, scope: str, questi
         reply = hosted_answer(question, built.payload, policy, allow_search=False, thinking=thinking)
     problems: list[str] = []
     marked = paragraph_claims(reply, built.sources)
-    claims = verified_claims(marked, list(built.sources.values()), problems)
+    claims = verified_claims(marked, list(built.sources.values()), problems, as_of)
     repaired = False
     dropped = str(reply.get("resposta") or "")
     if not claims and reply.get("action") == "answer" and dropped.strip() and not UNTRUSTED_INSTRUCTION.search(dropped):
@@ -277,7 +331,7 @@ def _contextual(conn, context: RequestContext, case_id: UUID, scope: str, questi
         _require_chat(conn, case_id, chat_id)
         reply = hosted_answer(question, built.payload, policy, allow_search=False, thinking=thinking)
         marked = paragraph_claims(reply, built.sources)
-        claims = verified_claims(marked, list(built.sources.values()))
+        claims = verified_claims(marked, list(built.sources.values()), as_of=as_of)
         repaired = True
     citations: dict[str, dict] = {}
     safe_claims = []
@@ -338,7 +392,7 @@ def _ask(case_id: UUID, payload: Ask, context: RequestContext) -> dict:
         if not confidential and os.environ.get("NOMOS_HOSTED_EGRESS_APPROVED") == "true":
             try:
                 generated = _contextual(conn, context, case_id, payload.scope, prompt, payload.thinking,
-                                        payload.chat_id)
+                                        payload.chat_id, payload.as_of)
             except HTTPException:
                 raise
             except RuntimeError:
@@ -352,15 +406,18 @@ def _ask(case_id: UUID, payload: Ask, context: RequestContext) -> dict:
         safe_claims, citations, meta, nearest_topics, generator_status = generated
     else:
         # Local path: retrieved excerpts only, behind the sufficiency gate.
-        found, meta = _retrieve(context, case_id, question, payload.scope)
+        found, meta = _retrieve(context, case_id, question, payload.scope, as_of=payload.as_of)
         supported = bool(found) and meta["sufficient"]
         safe_claims = []
         with transaction(context=context, case_id=case_id) as conn:
             shown = [item for item in found[:5] if item.source_type in meta.get("approved_sources", SCOPE_TYPES["all"])]
-            citations = [_citation(item) for item in shown + transition_rules(conn, shown)] if supported else []
+            citations = [_citation(item) for item in shown + transition_rules(conn, shown, payload.as_of)] if supported else []
         nearest_topics = [] if supported else list(dict.fromkeys(item.label for item in found[:3]))
     status = response_status(safe_claims, citations, generator_status)
-    notice = "A vigência em data específica não foi validada para o texto consolidado."
+    notice = _notice(citations, payload.as_of)
+    if payload.as_of and payload.scope != "case" and status == "insufficient_basis":
+        with transaction(context=context, case_id=case_id) as conn:
+            notice += _absence(conn, question, payload.as_of)
     shown = meta.get("context") or {}
     if shown.get("pages_sent", 0) < shown.get("pages_total", 0):
         notice = (f"Caso grande: foram enviadas {shown['pages_sent']} de {shown['pages_total']} páginas, "
@@ -370,7 +427,7 @@ def _ask(case_id: UUID, payload: Ask, context: RequestContext) -> dict:
               "mode": payload.mode, "nearest_topics": nearest_topics,
               "claims": safe_claims, "citations": citations, "retrieval": meta,
               "generator_status": generator_status, "generator_error": generator_error,
-              "confidential": confidential,
+              "confidential": confidential, "as_of": payload.as_of and payload.as_of.isoformat(),
               "notice": notice}
     with transaction(context=context, case_id=case_id) as conn:
         require_case(conn, case_id, "editor")

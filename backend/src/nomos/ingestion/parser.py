@@ -6,7 +6,7 @@ for later historical-version work.
 """
 
 from collections.abc import Collection, Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from hashlib import sha256
 from html.parser import HTMLParser
 import re
@@ -16,6 +16,8 @@ from unicodedata import normalize
 # "Art. 6o-A.", "Art. 5 7. (VETADO)", "Art. 131.O Ministro", "Art. 58.Contribuinte".
 ARTICLE_RE = re.compile(r"^A ?rt\b[\s.]*(\d \d(?=\. \()|\d{1,3}(?:\.\d{3})?|\d{4})(?!\d)([º°o]?(?:-[A-Z]\b){1,2}|[A-NP-Z](?=\.))?"
                         r"\s*[º°o]?(?:[.\-]?\s+(?=\S)|\.(?=\(|[AO] |Contribuinte )|-(?=[A-Z]))", re.I)
+# Struck headers are only read for the history, so they may be looser: "Art. 60.Nos dez primeiros anos" (ADCT).
+STRUCK_ARTICLE_RE = re.compile(rf"{ARTICLE_RE.pattern}|^Art\. ?(\d{{1,3}})(-[A-Z])?\.(?=\w)", re.I)
 # "Art. 1.620. a 1.629. (Revogado", "Art. 144. a Art. 147. (Revogado", "Art. 561. e Art. 562. (Revogado".
 RANGE_RE = re.compile(r"([ae]) (?:Art\. )?(\d{1,3}(?:\.\d{3})?)\.? (?=\(Revogad)", re.I)
 LEVELS = ("PARTE", "LIVRO", "TÍTULO", "SUBTÍTULO", "CAPÍTULO", "SEÇÃO", "SUBSEÇÃO")
@@ -102,6 +104,8 @@ class Article:
     text: str
     content_sha256: str
     source_status: str
+    # Every paragraph of the article, struck wording included, as (whole, current): what history.py reads.
+    paragraphs: tuple[tuple[str, str], ...] = field(default=(), compare=False, repr=False)
 
 
 def article_ref(match: re.Match) -> str:
@@ -201,6 +205,8 @@ def parse_section(paragraphs: list[tuple[str, str]], urn: str, root_name: str, *
     status = "vigente"
     rank = 0
     lines: list[str] = []
+    everything: dict[str, list[tuple[str, str]]] = {}
+    within: list[str] = []  # the articles a paragraph belongs to, until a heading, struck or not
 
     def publish() -> None:
         body = "\n".join(line for line in lines if line).strip()
@@ -225,6 +231,8 @@ def parse_section(paragraphs: list[tuple[str, str]], urn: str, root_name: str, *
     for whole, current in split_revoked(paragraphs):
         if FOOTER_RE.match(whole):
             break
+        if HEADING_RE.match(whole):
+            within = []
         if HEADING_RE.match(current):
             publish()
             refs, lines = [], []
@@ -252,6 +260,7 @@ def parse_section(paragraphs: list[tuple[str, str]], urn: str, root_name: str, *
             if span := RANGE_RE.match(whole[header.end():]):
                 start, end = int(refs[0]), int(span[2].replace(".", ""))
                 refs = [str(number) for number in (range(start, end + 1) if span[1].lower() == "a" else (start, end))]
+            within = refs
             path = " › ".join([root_name, *(headings[level] for level in LEVELS if level in headings)])
             in_force = ARTICLE_RE.match(current)
             rest = without_notes(current[in_force.end():]).strip(" .:") if in_force else ""
@@ -271,9 +280,13 @@ def parse_section(paragraphs: list[tuple[str, str]], urn: str, root_name: str, *
             wrapped = None
             # Outside an article only a rubric matters: it belongs to the next one.
             lines.append(current)
+        if not header and not re.search(r"\w", current) and (old := STRUCK_ARTICLE_RE.match(whole)):
+            within = [old[3] + (old[4] or "").upper()]
+        for ref in within:
+            everything.setdefault(ref, []).append((whole, current))
     publish()
 
-    return [selected[ref][1] for ref in sorted(selected, key=lambda value: (int(value.split("-")[0]), value))]
+    return [replace(selected[ref][1], paragraphs=tuple(everything[ref])) for ref in sorted(selected, key=lambda value: (int(value.split("-")[0]), value))]
 
 
 def validate(raw: bytes, manifest: dict) -> dict[str, list[Article]]:

@@ -26,12 +26,12 @@ export function CorpusPage({ token, norm, selectedRef, onWorkspace, onLogout }: 
   // Trecho escolhido no "+": undefined é o artigo inteiro; null fecha o diálogo.
   const [adding, setAdding] = useState<{ fragment?: number } | null>(null)
   const opener = useRef<HTMLElement | null>(null)
-  const { norms, articles, results, detail, loadingList, loadingDetail, searching, error, setError, reload } = useCorpus(norm, selectedRef, search)
+  const { norms, articles, results, detail, loadingList, loadingDetail, searching, error, setError, reload, openVersion } = useCorpus(norm, selectedRef, search)
   // Nome neutro enquanto a lista carrega ou se a norma do endereço não existe.
   const current = norms.find(item => item.key === norm) ?? { key: norm, label: 'Legislação', unit: 'Art.', title: 'Legislação', name: 'Legislação', aliases: [], unchecked_since: null }
   const isLaw = current.unit === 'Art.'
   useTitle(detail ? `${itemName(detail)} · ${detail.norm_label} · Nomos` : `${current.title} · Nomos`)
-  useEffect(() => { readerRef.current?.scrollTo({ top: 0 }) }, [norm, selectedRef])
+  useEffect(() => { readerRef.current?.scrollTo({ top: 0 }) }, [norm, selectedRef, detail?.source_version_id])
 
   function chooseNorm(next: string) {
     goArticle(next, '1')
@@ -126,7 +126,7 @@ export function CorpusPage({ token, norm, selectedRef, onWorkspace, onLogout }: 
           <p className="sr-only" role="status">{detail && !loadingDetail ? `${itemName(detail)} carregado` : ''}</p>
           <div>
             {loadingDetail ? <Skeleton variant="reader" label="Carregando texto" />
-              : detail ? <ArticleView detail={detail} previous={previous} next={next} onGo={ref => goArticle(norm, ref)} onAdd={openAdd} />
+              : detail ? <ArticleView detail={detail} previous={previous} next={next} onGo={ref => goArticle(norm, ref)} onAdd={openAdd} onVersion={openVersion} />
               : <ArticleEmpty />}
           </div>
         </section>

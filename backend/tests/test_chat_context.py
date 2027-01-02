@@ -80,8 +80,11 @@ class Store:
                                        text=value, content_sha256=sha256(value.encode()).hexdigest()))
         return f"doc-{document}", version
 
-    def add_law(self, case, provision_id, ref, value, note=""):
-        self.laws.append(Row(case=case, provision_id=provision_id, source_version_id=100 + provision_id,
+    def add_law(self, case, provision_id, ref, value, note="", **period):
+        nothing = dict.fromkeys(("valid_from", "valid_to", "fonte_alteracao", "dated_id", "dated_text", "dated_sha256",
+                                 "dated_from", "dated_to", "dated_fonte"))
+        self.laws.append(Row(**{**nothing, "has_history": False, **period}, case=case, provision_id=provision_id,
+                             source_version_id=100 + provision_id,
                              content_sha256="c" * 64, norm_urn=norms()["cf"].urn, urn=f"urn:cf!art{ref}", article_ref=ref,
                              text=value, source_url="https://planalto.gov.br", text_changed=False,
                              note_ciphertext=encrypt(note.encode(), _note_context(case, provision_id)) if note else None))
@@ -135,7 +138,8 @@ class Store:
             return Result(row for row in self.citations if row.case == case and same(row.message_id, "id"))
         if "FROM public_chunk" in sql:
             return Result([Row(id="ec-6", text=EC141, content_sha256="e" * 64, source_version_id=7, urn="urn:ec!art6",
-                               article_ref="6", norm_urn=params["urn"], source_url="https://planalto.gov.br")])
+                               article_ref="6", norm_urn=params["urn"], source_url="https://planalto.gov.br",
+                               valid_from=None, valid_to=None, fonte_alteracao=None)])
         if "FROM private_chunk" in sql:
             return Result(row for row in self.chunks if row.case == case and same(row.version_id, "version"))
         raise AssertionError(sql)
@@ -149,6 +153,19 @@ def answer(text="", *citations):
 def public(id, text, article):
     return Candidate(id=id, source_type="legislation", source_version_id="9", content_sha256="d" * 64,
                      text=text, label=f"CF/1988, Art. {article}", norm="cf", article_ref=article, score=0.5)
+
+
+class AbsenceTests(unittest.TestCase):
+    def test_says_why_the_article_has_no_wording_on_the_date(self):
+        for status, since, reason in (("vigente", date(2004, 12, 31), "ainda não existia"),
+                                      ("revogado", date(1998, 1, 1), "estava revogado"),
+                                      ("sem_vigencia", date(1998, 1, 1), "não pôde ser confirmada"),
+                                      ("vigente", date(1998, 1, 1), ""), (None, None, "")):
+            conn = MagicMock()
+            conn.execute.return_value.mappings.return_value.all.return_value = [
+                {"legal_status": status, "valid_from": since}]
+            said = chat._absence(conn, "O que diz o art. 103-A da CF?", date(1999, 6, 1))
+            self.assertIn(reason, said) if reason else self.assertEqual(said, "")
 
 
 class CaseContextChatTests(unittest.TestCase):
@@ -165,7 +182,7 @@ class CaseContextChatTests(unittest.TestCase):
                            (2, "lei-150", "exigir ou aumentar tributo sem lei que o estabeleça"))
 
     def ask(self, question, *replies, case=CASE, scope="all", found=(), env=None, retrieval_error=None,
-            thinking=None, chat_id="open"):
+            thinking=None, chat_id="open", as_of=None):
         chat_id = self.open.get(case) if chat_id == "open" else chat_id
         generator = Mock(side_effect=list(replies))
         retrieval = Mock(return_value=(list(found), {"sufficient": bool(found), "counts": {}}),
@@ -174,7 +191,8 @@ class CaseContextChatTests(unittest.TestCase):
              patch.object(chat, "transaction", lambda **kwargs: nullcontext(self.store)), \
              patch.object(chat, "require_case"), patch.object(chat, "audit"), \
              patch.object(chat, "hosted_answer", generator), patch.object(chat, "retrieve", retrieval):
-            result = chat._ask(case, chat.Ask(question=question, scope=scope, thinking=thinking, chat_id=chat_id), USER)
+            result = chat._ask(case, chat.Ask(question=question, scope=scope, thinking=thinking, chat_id=chat_id,
+                                             as_of=as_of), USER)
         self.open[case] = UUID(result["chat_id"])
         return result, generator, retrieval
 
@@ -252,6 +270,44 @@ class CaseContextChatTests(unittest.TestCase):
             today.today.return_value = date(2027, 12, 16)
             result, _, _ = self.ask("Qual a jornada?", answer(limit, quoted))
             self.assertEqual(len(result["claims"]), 1)
+
+    def test_dated_question_reads_the_saved_law_of_that_day(self):
+        old = "Art. 7º XXIX - b) até dois anos após a extinção do contrato, para o trabalhador rural;"
+        self.store.add_law(CASE, 7, "7", "Art. 7º XXIX - ação, com prazo prescricional de cinco anos;", has_history=True,
+                           valid_from=date(2000, 5, 26), dated_id=55, dated_text=old, dated_sha256="o" * 64,
+                           dated_from=date(1999, 1, 1), dated_to=date(2000, 5, 26))
+        self.store.add_law(CASE, 8, "103-A", "Art. 103-A. Súmula vinculante do Supremo Tribunal.", has_history=True,
+                           valid_from=date(2004, 12, 31))
+        day = date(1999, 6, 1)
+        result, generator, _ = self.ask("Qual o prazo?", answer(
+            "Em 01/06/1999, o trabalhador rural tinha até dois anos após o fim do contrato [1].\n\n"
+            "O Supremo Tribunal edita súmula vinculante para todos [2].",
+            (1, "lei-7", "até dois anos após a extinção do contrato, para o trabalhador rural"),
+            (2, "lei-8", "Súmula vinculante do Supremo Tribunal")), as_of=day)
+        sent = self.sent(generator)
+        self.assertEqual(sent["data_de_referencia"], "1999-06-01")
+        laws = {item["id"]: item for item in sent["leis_salvas"]}
+        self.assertEqual(laws["lei-7"]["texto"], old)
+        self.assertEqual(laws["lei-8"]["texto"], "")
+        self.assertIn("indisponível", laws["lei-150"]["aviso"])
+        self.assertEqual(len(result["claims"]), 1)  # the article that did not exist cannot be quoted
+        [citation] = result["citations"]
+        self.assertEqual((citation["source_version_id"], citation["valid_to"], citation["temporal_status"]),
+                         ("55", "2000-05-26", "vigente_na_data"))
+        self.assertIn("01/06/1999", result["notice"])
+        self.assertEqual(result["as_of"], "1999-06-01")
+        # Back to today: the old wording is told in the history, and cannot be quoted again.
+        result, generator, _ = self.ask("e hoje?", answer(
+            "O trabalhador rural tem até dois anos após o fim do contrato [1].",
+            (1, f"cit-{citation['id']}", "até dois anos após a extinção do contrato, para o trabalhador rural")))
+        self.assertEqual(self.sent(generator)["historico"][-1]["citacoes"], [])
+        self.assertEqual(result["claims"], [])
+        self.assertIsNone(result["as_of"])
+
+    def test_dates_before_the_constitution_are_refused(self):
+        with self.assertRaises(ValueError):
+            chat.Ask(question="Qual o prazo?", as_of="1988-10-04")
+        self.assertIsNone(chat.Ask(question="Qual o prazo?", as_of=date.today()).as_of)
 
     def test_follow_up_sees_previous_answer_and_can_recite_its_search_excerpt(self):
         found = [public("chunk-145", "CF/1988, Art. 145 — Título VI\n" + ART145, "145")]

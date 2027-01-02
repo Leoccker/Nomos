@@ -7,6 +7,7 @@ docker compose run --build --rm ingest  # `up` does not rebuild the tools image,
 python3 - <<'PY'
 import json
 from pathlib import Path
+from urllib.error import HTTPError
 from urllib.request import urlopen
 
 expected = {}
@@ -35,6 +36,20 @@ assert any(item['article_ref'] == '5' for item in get('/api/v1/corpus/search?q=e
 assert get('/api/v1/corpus/articles/5?norm=cf')['source_version_id'] > 0
 assert not any('lei:1990-09-11;8078' in item['urn'] for item in laws['cf'] + laws['adct'])
 assert get('/api/v1/corpus/articles/1240-A?norm=cc')['norm_label'] == 'CC'
+old, now = (get('/api/v1/corpus/articles/6?norm=cf' + day) for day in ('&as_of=1999-06-01', ''))
+assert 'moradia' not in old['text'] and 'moradia' in now['text']
+assert (old['source_status'], now['source_status']) == ('historico', 'texto_consolidado')
+assert len(now['versions']) > 3 and now['versions'] == old['versions']
+assert get('/api/v1/corpus/articles/57?norm=cdc&as_of=1999-06-01')['valid_from'] is None
+for path in ('articles/6?norm=cf&as_of=1988-10-04', 'search?q=moradia&as_of=1988-10-04'):
+    try:
+        get('/api/v1/corpus/' + path)
+    except HTTPError as error:
+        assert error.code == 422, error
+    else:
+        raise AssertionError(path)
+assert not any(item['article_ref'] == '6' for item in get('/api/v1/corpus/search?q=moradia&norm=cf&as_of=1999-06-01'))
+assert any(item['article_ref'] == '6' for item in get('/api/v1/corpus/search?q=moradia&norm=cf'))
 assert get('/api/v1/corpus/articles/6?norm=ec141')['norm_label'] == 'EC 141/2026'
 print('Corpus API smoke passed')
 PY

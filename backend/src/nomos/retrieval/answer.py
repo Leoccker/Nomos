@@ -1,6 +1,7 @@
 """Conservative answer composition; no unsupported generated prose reaches clients."""
 
 from dataclasses import dataclass
+from datetime import date
 import json
 import os
 import re
@@ -67,8 +68,17 @@ def _without_law_name(statement: str, urn: str | None) -> str:
                   " ", statement)
 
 
+_MONTHS = ("janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro",
+           "novembro", "dezembro")
+
+
 def _supported_numbers(statement: str, references: list[dict[str, str]],
-                       by_id: dict[str, Candidate]) -> bool:
+                       by_id: dict[str, Candidate], as_of: date | None = None) -> bool:
+    if as_of:
+        # The date asked about, however it is written, is not a fact of the sources.
+        statement = re.sub(rf"(?i)(?<![\d/-])(?:{as_of.isoformat()}|0?{as_of.day}/0?{as_of.month}/{as_of.year}"
+                           rf"|0?{as_of.day}[º°o]?\s+de\s+{_MONTHS[as_of.month - 1]}\s+de\s+{as_of.year})(?![\d/-])",
+                           " ", statement)
     quotes = " ".join(item["quote"] for item in references)
     # An identifier found verbatim anywhere in a cited source is grounded even outside the quote;
     # quantities (deadlines, amounts, rates, dates) must still appear in the quote itself.
@@ -362,6 +372,9 @@ _CONTEXT_INSTRUCTION = (
     "ou por extenso; se o trecho escolhido não contém o número, cite o trecho que o contém ou deixe o número de fora. "
     "Se houver regras_de_transicao, elas dizem como um artigo do contexto se aplica por etapas: compare-as com a "
     "data em hoje, diga qual etapa vale agora e cite a regra (transicao-), sem escrever datas que o trecho não traz. "
+    "Se houver data_de_referencia, responda com a lei que valia nessa data: os textos de lei do contexto já são os da "
+    "época. Para citar a data, escreva-a como DD/MM/AAAA. Se um texto de lei trouxer aviso de redação histórica "
+    "indisponível, ele é o texto atual: diga que a redação naquela data não foi verificada. "
     "Súmula marcada como cancelada, superada ou revogada não vale mais: não a use como fundamento. "
     "Diferencie o que os documentos afirmam do que é inferência; alegação não é fato comprovado, e não conclua que "
     "houve crime ou ilegalidade sem base. Se o contexto não sustentar uma resposta, devolva action answer com "
@@ -457,7 +470,7 @@ def _literal_span(quote: str, source: str) -> str | None:
 
 
 def verified_claims(raw: list[dict[str, Any]], evidence: list[Candidate],
-                    problems: list[str] | None = None) -> list[dict[str, Any]]:
+                    problems: list[str] | None = None, as_of: date | None = None) -> list[dict[str, Any]]:
     """Claims that pass every check; with problems, also why each paragraph was dropped (fed back to the model)."""
     by_id = {item.id: item for item in evidence}
 
@@ -513,6 +526,10 @@ def verified_claims(raw: list[dict[str, Any]], evidence: list[Candidate],
             if {"evidence_id": evidence_id, "quote": quote} not in checked:
                 checked.append({"evidence_id": evidence_id, "quote": quote})
             types.add(source.source_type)
+        # The search and the saved laws already follow the date; this is the last gate before the reader.
+        if not all(by_id[item["evidence_id"]].valid_on(as_of or date.today()) for item in checked):
+            drop(statement, "a redação citada não vale na data da consulta")
+            continue
         if not checked:
             drop(statement, "algum trecho citado não é cópia literal da fonte indicada")
             continue
@@ -524,7 +541,7 @@ def verified_claims(raw: list[dict[str, Any]], evidence: list[Candidate],
         if _asserts_unproven_racial_event(statement, checked, by_id):
             drop(statement, "afirma algo que as fontes não sustentam")
             continue
-        if not _supported_numbers(statement, checked, by_id):
+        if not _supported_numbers(statement, checked, by_id, as_of):
             drop(statement, "tem número (data, valor, prazo) que não aparece em nenhum trecho citado por ele; "
                             "cite o trecho que o contém ou tire o número")
             continue

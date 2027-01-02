@@ -1,6 +1,7 @@
 """Citation candidates shared by retrieval and validation."""
 
 from dataclasses import dataclass
+from datetime import date
 from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from nomos.retrieval.evidence_menu import EvidenceMenu, PassageScore
@@ -21,6 +22,9 @@ class Candidate:
     document_id: str | None = None
     document_version_id: str | None = None
     page_no: int | None = None
+    valid_from: date | None = None  # None: a law without verified history
+    valid_to: date | None = None
+    fonte_alteracao: str | None = None
     score: float = 0.0
     similarity: float | None = None
     rerank_score: float | None = None
@@ -30,6 +34,9 @@ class Candidate:
     menu: "EvidenceMenu | None" = None
     passage_scores: "tuple[PassageScore, ...]" = ()
     approved_quote_indices: tuple[int, ...] | None = None
+
+    def valid_on(self, day: date) -> bool:
+        return self.valid_from is None or self.valid_from <= day and (self.valid_to is None or day < self.valid_to)
 
     def citable_text(self) -> str:
         """Chunk text a citation may quote: legislation chunks drop the retrieval-only header."""

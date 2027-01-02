@@ -39,7 +39,7 @@ class Result:
 @contextmanager
 def transaction(**kwargs):
     class Connection:
-        def execute(self, statement, params):
+        def execute(self, statement, params=None):
             return Result()
     yield Connection()
 

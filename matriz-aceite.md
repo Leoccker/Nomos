@@ -22,7 +22,7 @@ A coluna **Estado** vale para 30/11/2026, com o recorte CF/ADCT:
 | RF11 | Pergunta sem cobertura vira `insufficient_basis`, inclusive no caso confidencial; com cobertura confidencial vira `evidence_only` sem geração externa. | 4 / D,K | Implementado (`smoke_stage45.py`); limiar pendente de recalibração |
 | RF12 | Navegar texto integral por hierarquia e pesquisar sem iniciar chat. | 3 / A,I | Implementado para CF/ADCT |
 | RF13 | Clique repetido em fonte abre versão exata e destaca trecho legal, jurisprudencial ou documental. | 4 / C,E,I | Parcial: legislação e documento; jurisprudência ausente |
-| RF14 | Consulta atual/histórica distingue última redação, eficácia e status; ausência histórica é informada. | 2,3 / E | Parcial: só `texto_consolidado`/`revogado` e aviso de vigência não validada; sem `as_of` |
+| RF14 | Consulta atual/histórica distingue última redação, eficácia e status; ausência histórica é informada. | 2,3 / E | Parcial: `as_of` no chat, na busca e na leitura de artigos, com redações por período para CF e ADCT; as outras leis só têm o texto atual e informam a falta de histórico |
 | RF15 | Consultar entradas STF/STJ/súmulas com identificação/fonte/status; `superada` não fundamenta resposta atual. | 2–4 / E | Não iniciado |
 | RF17 | Contestação cível em rota própria, editável e exportável, com claims/fonte; indisponível em caso confidencial. | 5 / C,K | Não iniciado (depende do CPC) |
 | RF18 | Referência ABNT usa metadados da versão citada e assinala lacunas sem fabricar campos. | 6 / C | Não iniciado |

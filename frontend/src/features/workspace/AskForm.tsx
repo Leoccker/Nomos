@@ -3,7 +3,7 @@ import { handleChatKeyDown } from '../../lib/chat-keyboard'
 import type { ChatMode } from '../../lib/types'
 
 export type Thinking = 'low' | 'medium' | 'high'
-export type Question = { question: string; scope: string; mode: ChatMode; thinking?: Thinking }
+export type Question = { question: string; scope: string; mode: ChatMode; thinking?: Thinking; as_of?: string }
 const THINKING_KEY = 'nomos_thinking'
 const LEVELS: Thinking[] = ['low', 'medium', 'high']
 
@@ -18,7 +18,8 @@ export function AskForm({ caseId, mode, busy, confidential, onAsk }: Props) {
   const [question, setQuestion] = useState('')
   const [scope, setScope] = useState('all')
   const [thinking, setThinking] = useState<Thinking | ''>(savedThinking)
-  useEffect(() => setQuestion(''), [caseId])
+  const [asOf, setAsOf] = useState('')
+  useEffect(() => { setQuestion(''); setAsOf('') }, [caseId])
 
   function chooseThinking(value: Thinking | '') {
     setThinking(value)
@@ -31,7 +32,7 @@ export function AskForm({ caseId, mode, busy, confidential, onAsk }: Props) {
     if (busy || asked.length < 3) return
     // A pergunta vai para o chat; se a consulta falhar, volta para o campo, salvo se já houver outro texto.
     setQuestion('')
-    if (!(await onAsk({ question: asked, scope, mode, thinking: thinking || undefined }))) setQuestion(current => current || asked)
+    if (!(await onAsk({ question: asked, scope, mode, thinking: thinking || undefined, as_of: (scope !== 'case' && asOf) || undefined }))) setQuestion(current => current || asked)
   }
 
   return <form className="flex-none border-t border-border bg-surface px-[15px] pt-[13px] pb-[15px]" onSubmit={submit}>
@@ -63,6 +64,12 @@ export function AskForm({ caseId, mode, busy, confidential, onAsk }: Props) {
       </>}
       <button className="flex-none rounded-md bg-navy px-[13px] py-[9px] text-12 font-bold text-white disabled:opacity-60" disabled={busy} type="submit">Enviar</button>
     </div>
+    {scope !== 'case' && <div className="mt-2 flex flex-wrap items-center gap-2 text-12 text-ink">
+      <label htmlFor="as-of">Lei vigente em</label>
+      <input id="as-of" type="date" min="1988-10-05" max="2100-12-31" className="rounded-sm border border-border-strong bg-white px-1.5 py-1.5 text-12 text-ink" value={asOf} onChange={event => setAsOf(event.target.value)} aria-describedby="as-of-help" />
+      {asOf && <button type="button" className="min-h-6 px-1 font-semibold text-navy-2 underline" onClick={() => setAsOf('')}>Usar hoje</button>}
+      <span id="as-of-help" className="text-muted">{asOf ? 'Redações antigas só da Constituição e do ADCT.' : 'Vazio: hoje.'}</span>
+    </div>}
     {!confidential && <p id="thinking-cost" className="mt-2 text-12 leading-normal text-muted">{thinking === 'high'
       ? 'Raciocínio alto analisa com mais cuidado, mas demora mais e consome a cota bem mais rápido.'
       : thinking === 'low' ? 'Raciocínio baixo responde mais rápido e gasta menos, mas pode errar em casos complexos.'

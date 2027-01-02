@@ -1,6 +1,7 @@
 import json
 import os
 import unittest
+from datetime import date
 from unittest.mock import Mock, patch
 
 from nomos.retrieval import answer
@@ -447,6 +448,23 @@ class AnswerGateTests(unittest.TestCase):
         ]
         self.assertEqual(verified_claims(claims, [self.source]),
                          [{"text": "A dignidade da pessoa humana", "evidence_id": "chunk-1"}])
+
+    def test_law_of_another_date_is_dropped_with_the_reason(self):
+        law = Candidate(id="lei-7", source_type="legislation", source_version_id="1", content_sha256="h",
+                        text="Art. 7º a prescrição do trabalhador rural corre após a extinção do contrato.",
+                        label="CF/1988, Art. 7", valid_from=date(1988, 10, 5), valid_to=date(2000, 5, 26))
+        claim = {"kind": "law", "text": "Em 01/06/1999, a prescrição corria só depois do contrato.",
+                 "references": [{"evidence_id": "lei-7", "quote": "corre após a extinção do contrato"}]}
+        self.assertEqual(len(verified_claims([claim], [law], as_of=date(1999, 6, 1))), 1)
+        for written in ("1999-06-01", "1/6/1999", "1º de junho de 1999"):
+            same = {**claim, "text": claim["text"].replace("01/06/1999", written)}
+            self.assertEqual(len(verified_claims([same], [law], as_of=date(1999, 6, 1))), 1, written)
+        other = {**claim, "text": claim["text"].replace("01/06/1999", "11/06/1999")}
+        self.assertEqual(verified_claims([other], [law], as_of=date(1999, 6, 1)), [])
+        for day in (None, date(2000, 5, 26)):
+            problems = []
+            self.assertEqual(verified_claims([claim], [law], problems, day), [])
+            self.assertIn("não vale na data", problems[0])
 
 
 if __name__ == "__main__":

@@ -114,6 +114,27 @@ def main():
     first = law["citations"][0]
     assert (first["norm"], first["article_ref"], first["label"]) == ("cdc", "57", "CDC, Art. 57"), first
     assert expect(*call(f"/api/v1/corpus/versions/{first['source_version_id']}"), 200)["norm_label"] == "CDC"
+    # The same article on two dates: each answer quotes the wording of its day, and never another.
+    def seventh(**extra):
+        return expect(*call(f"/api/v1/cases/{normal_case}/chat", method="POST", token=token, payload={
+            "question": "O que diz o art. 7 da CF sobre trabalhador rural?", "scope": "public", **extra}), 200)
+    for day, source in (("1999-06-01", "EC 20/1998"), ("2010-01-01", "EC 53/2006")):
+        dated = seventh(as_of=day)
+        assert dated["as_of"] == day and dated["status"] == "evidence_only", dated
+        found = [item for item in dated["citations"] if (item["norm"], item["article_ref"]) == ("cf", "7")]
+        assert found and {item["fonte_alteracao"] for item in found} == {source}, dated
+        assert all(item["valid_from"] <= day < item["valid_to"] for item in found), found
+    assert all(item["valid_to"] is None for item in seventh()["citations"])
+    missing = expect(*call(f"/api/v1/cases/{normal_case}/chat", method="POST", token=token, payload={
+        "question": "O que diz o art. 103-A da CF?", "scope": "public", "as_of": "1999-06-01"}), 200)
+    assert not any(item["article_ref"] == "103-A" for item in missing["citations"]), missing
+    assert "ainda não existia nessa data" in missing["notice"], missing
+    expect(*call(f"/api/v1/cases/{normal_case}/chat", method="POST", token=token,
+                 payload={"question": "Qual o prazo?", "as_of": "1988-10-04"}), 422)
+    unsettled = expect(*call("/api/v1/corpus/articles/6?norm=cf&as_of=2015-10-01"), 200)
+    assert (unsettled["legal_status"], unsettled["text"]) == ("sem_vigencia", ""), unsettled
+    expect(*call(f"/api/v1/cases/{normal_case}/laws", method="POST", token=token,
+                 payload={"source_version_id": unsettled["source_version_id"]}), 404)
     sumula = expect(*call(f"/api/v1/cases/{normal_case}/chat", method="POST", token=token,
                           payload={"question": "O que diz a Súmula Vinculante 11 sobre algemas?", "scope": "public"}), 200)
     assert sumula["status"] == "evidence_only", sumula
@@ -132,6 +153,11 @@ def main():
     question = expect(*call(f"/api/v1/cases/{normal_case}/chat", method="POST", token=token,
                             payload={"question": "O que diz a Súmula Vinculante 9?", "scope": "public"}), 200)
     assert question["status"] == "insufficient_basis", question
+    # A súmula has no verified period: a dated question still finds it, and the notice says the text is today's.
+    dated = expect(*call(f"/api/v1/cases/{normal_case}/chat", method="POST", token=token, payload={
+        "question": "O que diz a Súmula Vinculante 11 sobre algemas?", "scope": "public", "as_of": "2010-01-01"}), 200)
+    assert dated["citations"][0]["label"] == "STF, Súmula Vinculante 11", dated
+    assert "STF: redação histórica não disponível" in dated["notice"], dated
     stream_request = Request(BASE + f"/api/v1/cases/{normal_case}/chat/stream",
                              data=json.dumps({"question": "dignidade da pessoa humana", "scope": "public"}).encode(),
                              headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"},
