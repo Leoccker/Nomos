@@ -429,7 +429,7 @@ def _contextual(conn, context: RequestContext, case_id: UUID, scope: str, questi
             better = verified_claims(marked_again, list(built.sources.values()), as_of=as_of)
             # A second answer with fewer paragraphs lost one for good, even if all it says was verified.
             still = missing_paragraphs(second, better) or missing[:max(0, len(claims) + len(missing) - len(better))]
-            if not claims or better and len(still) < len(missing):
+            if len(better) > len(claims):
                 reply, marked, claims, missing = second, marked_again, better, still
             repaired = True
     citations: dict[str, dict] = {}
@@ -539,8 +539,7 @@ def _ask(case_id: UUID, payload: Ask, context: RequestContext) -> dict:
               "generator_status": generator_status, "generator_error": generator_error,
               "confidential": confidential, "as_of": as_of and as_of.isoformat(),
               "notice": notice, "wording_warning": _wording_warning(
-                  citations, written, as_of, payload.as_of and payload.scope != "case" and payload.mode == "pergunta"
-                  and _other_date(question, as_of) or None)}
+                  citations, written, as_of, payload.as_of and payload.scope != "case" and _other_date(question, as_of) or None)}
     with transaction(context=context, case_id=case_id) as conn:
         require_case(conn, case_id, "editor")
         # A chat deleted during generation stays deleted: the update finds no row, and holds the row otherwise.

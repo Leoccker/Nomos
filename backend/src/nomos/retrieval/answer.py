@@ -106,9 +106,13 @@ def _supported_numbers(statement: str, references: list[dict[str, str]],
         return False
     spelled = _spelled_numbers(statement) - _spelled_numbers(quotes)
     # "7 (sete) dias" for a quote that says "7 dias": the same number, whichever way the source writes it.
-    return not spelled or not spelled & {"um", "uma", "milhao", "milhoes"} and (
-        {value.replace(".", "") for value in _spelled_values(statement)}
-        <= {value.replace(".", "") for value in quote_numbers | _spelled_values(quotes)})
+    if not spelled or spelled & {"milhao", "milhoes"}:
+        return not spelled
+    values = _spelled_values(statement)
+    if _spelled_numbers(_AND_ONE.sub(" ", statement)) & {"um", "uma"}:
+        values.add("1")
+    return ({value.replace(".", "") for value in values}
+            <= {value.replace(".", "") for value in quote_numbers | _spelled_values(quotes)})
 
 
 _NUMBER_WORDS = {
@@ -129,6 +133,10 @@ _NUMBER_VALUES = {
     "seiscentas": 600, "setecentos": 700, "setecentas": 700, "oitocentos": 800, "oitocentas": 800,
     "novecentos": 900, "novecentas": 900,
 }
+
+
+# The "um" of "vinte e um dias" is part of 21, which _spelled_values() already reads.
+_AND_ONE = re.compile(rf"(?i)\b(?:{'|'.join(word for word, number in _NUMBER_VALUES.items() if number >= 20)}|mil)\s+e\s+uma?\b")
 
 
 def _spelled_values(value: str) -> set[str]:
