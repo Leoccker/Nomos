@@ -44,8 +44,9 @@ def build_index(conn) -> str:
         n.urn,ns.source_sha256,ns.parser_version FROM provision_version pv
         JOIN provision p ON p.id=pv.provision_id JOIN norm n ON n.id=p.norm_id
         JOIN norm_snapshot ns ON ns.id=pv.snapshot_id AND ns.active
-        WHERE n.urn=ANY(:urns) AND pv.source_status='texto_consolidado'
-        ORDER BY n.urn,p.id"""), {"urns": urns()}).mappings().all()
+        WHERE n.urn=ANY(:urns) AND (pv.legal_status='vigente'
+            OR pv.valid_from IS NULL AND pv.source_status='texto_consolidado')
+        ORDER BY n.urn,p.id,pv.id"""), {"urns": urns()}).mappings().all()
     if missing := set(urns()) - {row.urn for row in rows}:
         raise ValueError(f"Import every law before indexing; missing: {', '.join(sorted(missing))}")
     # The index belongs to this exact set of texts: any new source or parser version makes another index.
@@ -85,7 +86,7 @@ def build_index(conn) -> str:
             {"id": uuid5(NAMESPACE_URL, f"{index_id}:{version_id}:{number}"),
              "index": index_id, "version": version_id, "number": number,
              "text": value, "hash": digest, "vector": vectors[digest]})
-    return (f"Activated index {index_id}: {len(chunks)} chunks from {len(rows)} current articles, "
+    return (f"Activated index {index_id}: {len(chunks)} chunks from {len(rows)} article wordings, "
             f"{len(texts.keys() - known.keys())} newly embedded")
 
 

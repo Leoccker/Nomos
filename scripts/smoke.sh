@@ -35,6 +35,11 @@ assert any(item['article_ref'] == '5' for item in get('/api/v1/corpus/search?q=e
 assert get('/api/v1/corpus/articles/5?norm=cf')['source_version_id'] > 0
 assert not any('lei:1990-09-11;8078' in item['urn'] for item in laws['cf'] + laws['adct'])
 assert get('/api/v1/corpus/articles/1240-A?norm=cc')['norm_label'] == 'CC'
+old, now = (get('/api/v1/corpus/articles/6?norm=cf' + day) for day in ('&as_of=1999-06-01', ''))
+assert 'moradia' not in old['text'] and 'moradia' in now['text']
+assert (old['source_status'], now['source_status']) == ('historico', 'texto_consolidado')
+assert len(now['versions']) > 3 and now['versions'] == old['versions']
+assert get('/api/v1/corpus/articles/57?norm=cdc&as_of=1999-06-01')['valid_from'] is None
 assert get('/api/v1/corpus/articles/6?norm=ec141')['norm_label'] == 'EC 141/2026'
 print('Corpus API smoke passed')
 PY

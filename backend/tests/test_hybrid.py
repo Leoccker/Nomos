@@ -39,7 +39,7 @@ class PublicRetrievalTests(unittest.TestCase):
             statements = []
 
             class Connection:
-                def execute(self, statement, params):
+                def execute(self, statement, params=None):
                     statements.append(str(statement))
                     return Result()
 
@@ -61,10 +61,11 @@ class PublicRetrievalTests(unittest.TestCase):
     def test_runtime_preserves_similarity_and_uses_configured_gate(self):
         row = SimpleNamespace(id="quorum", source_version_id="60", content_sha256="a" * 64,
                               text="A proposta será aprovada por três quintos dos membros.", urn="cf:60",
-                              article_ref="60", norm_urn=norms()['cf'].urn, source_url="official", similarity=0.91)
+                              article_ref="60", norm_urn=norms()['cf'].urn, source_url="official", similarity=0.91,
+                              valid_from=None, valid_to=None, fonte_alteracao=None)
 
         class Connection:
-            def execute(self, statement, params):
+            def execute(self, statement, params=None):
                 sql = str(statement)
                 if "FROM retrieval_index WHERE active" in sql:
                     return Result()
@@ -99,7 +100,7 @@ class PublicRetrievalTests(unittest.TestCase):
         @contextmanager
         def transaction(**kwargs):
             class Connection:
-                def execute(self, statement, params):
+                def execute(self, statement, params=None):
                     return Result([])
             yield Connection()
         with patch("nomos.retrieval.hybrid.transaction", transaction), \
@@ -170,7 +171,7 @@ class ComparisonOrderingTests(unittest.TestCase):
         statements = []
 
         class Connection:
-            def execute(self, statement, params):
+            def execute(self, statement, params=None):
                 statements.append(str(statement))
                 return Result()
 

@@ -6,8 +6,8 @@ import { useEscape, useTitle } from '../../hooks/a11y'
 import { json, mediaType, request, streamQuestion } from '../../lib/api'
 import { goCase, goChat } from '../../hooks/useHash'
 import { lawKey } from '../../lib/citations'
-import { answerLabel, chatTitle, statusLabel } from '../../lib/labels'
-import type { AuditEvent, Case, CaseDocument, CaseSection, Chat, ChatMode, Citation, CaseLaw, DocumentDetail, Reader, Vote } from '../../lib/types'
+import { answerLabel, chatTitle, periodLabel, sourceLabel, statusLabel } from '../../lib/labels'
+import type { AuditEvent, Case, CaseDocument, CaseSection, Chat, ChatMode, Citation, CaseLaw, DocumentDetail, Period, Reader, Vote } from '../../lib/types'
 import type { Question } from './AskForm'
 import { AuditDialog } from './AuditDialog'
 import { CaseHeader } from './CaseHeader'
@@ -23,7 +23,7 @@ import { SourceReader } from './SourceReader'
 import { useCaseData } from './useCaseData'
 
 type Props = { token: string; caseId: string | null; section: CaseSection; requestedChat: string | null; onSelectCase: (id: string) => void; onCorpus: () => void; onLogout: () => void }
-type LegislationText = { text: string; source_version_id: number; content_sha256: string; source_url: string }
+type LegislationText = Period & { text: string; source_version_id: number; content_sha256: string; source_url: string }
 type VersionText = { text: string | null; version_no: number; processing_status: string; pages: { page_no: number; warning: string | null }[] }
 
 export function WorkspacePage({ token, caseId: requestedId, section, requestedChat, onSelectCase, onCorpus, onLogout }: Props) {
@@ -228,7 +228,7 @@ export function WorkspacePage({ token, caseId: requestedId, section, requestedCh
   async function legislationReader(versionId: number | string, title: string, excerpt: string, quoteSha?: string): Promise<Reader> {
     const source = await request<LegislationText>(token, `/api/v1/corpus/versions/${versionId}`)
     return { title, text: source.text, excerpt, source_url: source.source_url,
-      meta: `Versão #${source.source_version_id} · ${quoteSha ? `SHA-256 do trecho ${quoteSha} · ` : ''}SHA-256 do artigo ${source.content_sha256} · texto consolidado; vigência em data específica não verificada` }
+      meta: `Versão #${source.source_version_id} · ${quoteSha ? `SHA-256 do trecho ${quoteSha} · ` : ''}SHA-256 do artigo ${source.content_sha256} · ${source.valid_from ? `vigente de ${periodLabel(source)}, ${sourceLabel(source)}` : 'texto consolidado; vigência em data específica não verificada'}` }
   }
 
   function openLaw(law: CaseLaw) {
@@ -325,7 +325,7 @@ export function WorkspacePage({ token, caseId: requestedId, section, requestedCh
             {reader && <SourceReader reader={reader} onClose={dismissReader} />}
             <div className="mt-[18px] flex gap-2 rounded-md bg-amber-bg p-[11px] text-amber">
               <span className="text-16" aria-hidden="true">ℹ</span>
-              <p className="text-12 leading-[1.55]">O texto consolidado da legislação não confirma vigência em uma data específica. Confira a versão e a origem ao usar uma citação.</p>
+              <p className="text-12 leading-[1.55]">Só a Constituição e o ADCT têm as redações por data. Nas outras leis, o texto consolidado não confirma vigência em uma data específica. Confira a versão e a origem ao usar uma citação.</p>
             </div>
           </>}
       </div>

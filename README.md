@@ -71,6 +71,8 @@ docker compose up -d --build atualizador
 
 O primeiro comando também serve, sem a opção, para trazer ao repositório a versão que o serviço já publicou. Os testes e a avaliação usam a versão do repositório; para medir com ela, pare o `atualizador` e rode `ingest` e `index-public`.
 
+**Emenda constitucional nova.** As datas de vigência das redações antigas vêm de `backend/data/amendments/constitution.json`, conferido à mão. Quando o Planalto publica uma emenda que não está lá, o texto novo entra normalmente, mas os artigos que ela mudou ficam sem redações antigas, e o log mostra `ATENÇÃO`. Para recuperá-las, leia a cláusula de vigência da emenda, acrescente-a ao arquivo e publique. `scripts/conferir_vigencia.py` compara o resultado com o normas.leg.br.
+
 ## Administração
 
 ```sh

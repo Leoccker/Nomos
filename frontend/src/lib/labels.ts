@@ -1,4 +1,4 @@
-import type { Article, Message } from './types'
+import type { Article, Message, Period } from './types'
 
 export const answerLabel: Record<Message['status'], string> = { answered: 'Fundamentada', evidence_only: 'Somente evidências', insufficient_basis: 'Base insuficiente' }
 export const statusLabel: Record<string, string> = { queued: 'Na fila', processing: 'Processando', ready: 'Pronto', partial: 'Parcial', failed: 'Falhou', cancelled: 'Cancelado' }
@@ -13,6 +13,15 @@ export function sectionName(article: Article): string {
 // O Planalto marca com "(Vigência)" a redação que começa a valer em data própria ou por etapas.
 export const hasEffectiveDate = (text: string) => /Vigência\s*\)/.test(text)
 export const effectiveDateNotice = 'Há trechos marcados com “(Vigência)”: a redação pode valer só a partir de certa data ou por etapas. Confira a norma que fez a alteração.'
+
+const brDate = (iso: string) => iso.split('-').reverse().join('/')
+const dayBefore = (iso: string) => new Date(Date.parse(iso) - 86_400_000).toISOString().slice(0, 10)
+
+// "05/10/1988 a 25/05/2000"; vazio quando a lei não tem histórico verificado.
+export const periodLabel = ({ valid_from, valid_to }: Partial<Period>) =>
+  !valid_from ? '' : valid_to ? `${brDate(valid_from)} a ${brDate(dayBefore(valid_to))}` : `${brDate(valid_from)} até hoje`
+export const sourceLabel = ({ valid_from, fonte_alteracao }: Partial<Period>) =>
+  !valid_from ? '' : fonte_alteracao ? `redação da ${fonte_alteracao}` : 'redação original'
 
 // Linhas não vazias do artigo; o índice é o mesmo que o backend usa para o trecho.
 export const articleLines = (text: string) => text.split('\n').filter(line => line.trim())

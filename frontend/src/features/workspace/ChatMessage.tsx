@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { citationNumbers, lawKey, splitCitations } from '../../lib/citations'
-import { answerLabel, claimKindLabel, scopeLabel } from '../../lib/labels'
+import { answerLabel, claimKindLabel, periodLabel, scopeLabel } from '../../lib/labels'
 import { SourceMenu } from './SourceMenu'
 import type { ChatMode, Citation, Claim, Message, Vote } from '../../lib/types'
 
@@ -43,6 +43,7 @@ function SourceList({ title, items, numbers, muted, savedLaws, onCitation, onAdd
       {items.map(citation => <div key={citation.id} className="relative max-w-full">
         <button className={`${sourceCard} ${muted ? consultedCard : citedCard} ${citation.source_type === 'legislation' ? 'pr-8' : ''}`} onClick={() => onCitation(citation)}>
           <strong className="block text-12">[{numbers.get(citation.id)}] {citation.label}</strong>
+          {citation.valid_to && <small className="block text-12 text-amber">Redação de {periodLabel(citation)}</small>}
           <small className="mt-[3px] block text-12 leading-[1.4] text-muted">{citation.excerpt.slice(0, 130)}{citation.excerpt.length > 130 ? '…' : ''}</small>
         </button>
         {citation.source_type === 'legislation' && <SourceMenu label={citation.label} saved={savedLaws.has(lawKey(citation))} onAdd={() => onAddLaw(citation)} />}

@@ -47,14 +47,14 @@ def _set_note(conn, case_id: UUID, provision_id: int, note: str) -> None:
 def _laws(conn, case_id: UUID, provision_id: int | None = None):
     rows = conn.execute(text("""
         SELECT n.urn AS norm_urn,p.urn,p.article_ref,pv.heading_path,cl.source_version_id,cl.content_sha256,
-            pv.source_status,LEFT(pv.text,320) AS excerpt,cl.created_at,
+            pv.source_status,LEFT(pv.text,320) AS excerpt,cl.created_at,pv.valid_from,pv.valid_to,
             cl.provision_id,cl.note_ciphertext,cur.id AS current_version_id,
             (cur.id IS NULL OR cur.content_sha256 <> cl.content_sha256) AS text_changed
         FROM case_law cl JOIN provision p ON p.id=cl.provision_id
         JOIN provision_version pv ON pv.id=cl.source_version_id
         JOIN norm n ON n.id=p.norm_id
         LEFT JOIN norm_snapshot ns ON ns.norm_id=p.norm_id AND ns.active
-        LEFT JOIN provision_version cur ON cur.provision_id=p.id AND cur.snapshot_id=ns.id
+        LEFT JOIN provision_version cur ON cur.provision_id=p.id AND cur.snapshot_id=ns.id AND cur.valid_to IS NULL
         WHERE cl.case_id=:case AND (CAST(:provision AS bigint) IS NULL OR cl.provision_id=:provision)
         ORDER BY cl.created_at DESC
     """), {"case": case_id, "provision": provision_id}).mappings()
@@ -85,7 +85,7 @@ def add_law(case_id: UUID, body: AddLaw, context: RequestContext = Depends(curre
         found = conn.execute(text("""
             SELECT pv.provision_id,pv.content_sha256,pv.text FROM provision_version pv
             JOIN provision p ON p.id=pv.provision_id JOIN norm n ON n.id=p.norm_id
-            WHERE pv.id=:id AND n.urn=ANY(:urns)
+            WHERE pv.id=:id AND n.urn=ANY(:urns) AND pv.text<>''
         """), {"id": body.source_version_id, "urns": urns()}).one_or_none()
         if found is None:
             raise HTTPException(404, "Article version not found")

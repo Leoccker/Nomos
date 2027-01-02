@@ -25,7 +25,7 @@ export function CorpusPage({ token, norm, selectedRef, onWorkspace, onLogout }: 
   // Trecho escolhido no "+": undefined é o artigo inteiro; null fecha o diálogo.
   const [adding, setAdding] = useState<{ fragment?: number } | null>(null)
   const opener = useRef<HTMLElement | null>(null)
-  const { norms, articles, results, detail, loadingList, loadingDetail, searching, error, setError, reload } = useCorpus(norm, selectedRef, search)
+  const { norms, articles, results, detail, loadingList, loadingDetail, searching, error, setError, reload, openVersion } = useCorpus(norm, selectedRef, search)
   // Nome neutro enquanto a lista carrega ou se a norma do endereço não existe.
   const current = norms.find(item => item.key === norm) ?? { key: norm, label: 'Legislação', title: 'Legislação', name: 'Legislação', aliases: [], unchecked_since: null }
   useTitle(detail ? `Art. ${detail.article_ref} · ${detail.norm_label} · Nomos` : `${current.title} · Nomos`)
@@ -123,7 +123,7 @@ export function CorpusPage({ token, norm, selectedRef, onWorkspace, onLogout }: 
           <p className="sr-only" role="status">{detail && !loadingDetail ? `Art. ${detail.article_ref} carregado` : ''}</p>
           <div>
             {loadingDetail ? <Skeleton variant="reader" label="Carregando artigo" />
-              : detail ? <ArticleView detail={detail} previous={previous} next={next} onGo={ref => goArticle(norm, ref)} onAdd={openAdd} />
+              : detail ? <ArticleView detail={detail} previous={previous} next={next} onGo={ref => goArticle(norm, ref)} onAdd={openAdd} onVersion={openVersion} />
               : <ArticleEmpty />}
           </div>
         </section>

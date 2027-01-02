@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import type { Article, CaseLaw } from '../../lib/types'
+import { periodLabel } from '../../lib/labels'
 import { LawPicker } from './LawPicker'
 
 type Props = {
@@ -58,7 +59,7 @@ export function LawsPanel({ laws, onOpen, onRemove, onOpenCurrent, onSaveNote, o
             <small className="line-clamp-2 text-12 leading-[1.5] wrap-anywhere text-muted">{law.excerpt}</small>
             {law.note && <small className="text-12 leading-[1.5] whitespace-pre-wrap wrap-anywhere text-navy-dark">Nota: {law.note}</small>}
           </button>
-          {law.text_changed && <p className="mx-3.5 mb-1 w-fit rounded-lg bg-amber-bg px-2 py-0.5 text-12 text-amber">{law.current_version_id === null ? 'Artigo fora da versão atual do corpus' : 'Texto mudou desde que foi salvo'}</p>}
+          {law.text_changed && <p className="mx-3.5 mb-1 w-fit rounded-lg bg-amber-bg px-2 py-0.5 text-12 text-amber">{law.valid_to ? `Redação antiga, de ${periodLabel(law)}` : law.current_version_id === null ? 'Artigo fora da versão atual do corpus' : 'Texto mudou desde que foi salvo'}</p>}
           {editing === law.urn && <form className="mx-3.5 mb-2 flex flex-col gap-2" onSubmit={event => { event.preventDefault(); save(law) }} onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); closeEditor(law) } }}>
             <label className="text-12 text-navy-dark" htmlFor={`note-${law.urn}`}>Nota sobre este artigo</label>
             <textarea id={`note-${law.urn}`} autoFocus maxLength={2000} rows={3} value={draft} onChange={event => setDraft(event.target.value)} className="rounded-md border border-border-strong bg-white p-2 text-12" />

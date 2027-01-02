@@ -41,10 +41,11 @@ def norms() -> dict[str, Norm]:
             for key, spec in json.loads(path.read_text(encoding="utf-8"))["norms"].items()}
 
 
-def transition_rule(key: str | None, ref: str | None) -> tuple[Norm, str] | None:
+def transition_rule(key: str | None, ref: str | None, as_of: date | None = None) -> tuple[Norm, str] | None:
     """The rule in force for an article whose consolidated text only fully applies later (CF art. 7 and EC 141)."""
+    day = (as_of or date.today()).isoformat()
     return next(((norm, rule["rule"]) for norm in norms().values() if (rule := norm.transition)
-                 and (rule["norm"], rule["article_ref"]) == (key, ref) and date.today().isoformat() < rule["until"]), None)
+                 and (rule["norm"], rule["article_ref"]) == (key, ref) and rule["since"] <= day < rule["until"]), None)
 
 
 def norm_of(urn: str) -> Norm:

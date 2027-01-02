@@ -52,6 +52,10 @@ export function useCorpus(norm: string, selectedRef: string, search: string) {
     return () => controller.abort()
   }, [norm, search, retry])
 
+  // Outra redação do artigo aberto; se ele mudou enquanto ela carregava, fica o novo.
+  const openVersion = (id: number) => readJson<ArticleDetail>(`/api/v1/corpus/versions/${id}`)
+    .then(version => setDetail(current => current?.urn === version.urn ? version : current))
+    .catch((cause: Error) => setError(cause.message))
   const reload = () => { setError(''); setRetry(count => count + 1) }
-  return { norms, articles, results, detail, loadingList, loadingDetail, searching, error, setError, reload }
+  return { norms, articles, results, detail, loadingList, loadingDetail, searching, error, setError, reload, openVersion }
 }
