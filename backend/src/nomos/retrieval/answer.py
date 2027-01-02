@@ -67,10 +67,17 @@ def _without_law_name(statement: str, urn: str | None) -> str:
                   " ", statement)
 
 
+_MONTHS = ("janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro",
+           "novembro", "dezembro")
+
+
 def _supported_numbers(statement: str, references: list[dict[str, str]],
                        by_id: dict[str, Candidate], as_of: date | None = None) -> bool:
     if as_of:
-        statement = statement.replace(f"{as_of:%d/%m/%Y}", " ")  # the date asked about, not a fact of the sources
+        # The date asked about, however it is written, is not a fact of the sources.
+        statement = re.sub(rf"(?i)(?<![\d/-])(?:{as_of.isoformat()}|0?{as_of.day}/0?{as_of.month}/{as_of.year}"
+                           rf"|0?{as_of.day}[º°o]?\s+de\s+{_MONTHS[as_of.month - 1]}\s+de\s+{as_of.year})(?![\d/-])",
+                           " ", statement)
     quotes = " ".join(item["quote"] for item in references)
     # An identifier found verbatim anywhere in a cited source is grounded even outside the quote;
     # quantities (deadlines, amounts, rates, dates) must still appear in the quote itself.

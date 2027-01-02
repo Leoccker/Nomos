@@ -21,7 +21,7 @@ from nomos.retrieval.answer import (EgressPolicy, hosted_answer, paragraph_claim
 from nomos.retrieval.evidence_menu import UNTRUSTED_INSTRUCTION
 from nomos.retrieval.hybrid import Candidate, retrieve
 from nomos.retrieval.models import without_context_header
-from nomos.retrieval.public_candidates import transition_rules
+from nomos.retrieval.public_candidates import FIRST_DAY, transition_rules
 from nomos.retrieval.query import article_reference
 from nomos.security.auth import current_context
 from nomos.security.context import RequestContext, audit, require_case, transaction
@@ -32,7 +32,6 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/v1/cases/{case_id}/chat", tags=["chat"])
 SCOPE_TYPES = {"all": {"legislation", "case_document"}, "public": {"legislation"}, "case": {"case_document"}}
 HISTORY_TURNS = 10
-FIRST_DAY = date(1988, 10, 5)
 TITLE_LENGTH = 120
 TRIMMED_NOTICE = ("O caso excede o limite enviado ao modelo: só parte das páginas dos documentos está aqui, "
                   "escolhidas pela relevância para a pergunta. Não conclua que algo está ausente dos documentos; "

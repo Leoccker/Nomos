@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { loadArticles, loadNorms, readJson } from '../../lib/api'
 import type { Article, ArticleDetail, Norm } from '../../lib/types'
 
@@ -53,9 +53,15 @@ export function useCorpus(norm: string, selectedRef: string, search: string) {
   }, [norm, search, retry])
 
   // Outra redação do artigo aberto; se ele mudou enquanto ela carregava, fica o novo.
-  const openVersion = (id: number) => readJson<ArticleDetail>(`/api/v1/corpus/versions/${id}`)
-    .then(version => setDetail(current => current?.urn === version.urn ? version : current))
-    .catch((cause: Error) => setError(cause.message))
+  const versionRequest = useRef<AbortController>(undefined)
+  function openVersion(id: number) {
+    versionRequest.current?.abort()
+    const controller = versionRequest.current = new AbortController()
+    setError('')
+    readJson<ArticleDetail>(`/api/v1/corpus/versions/${id}`, controller.signal)
+      .then(version => setDetail(current => current?.urn === version.urn ? version : current))
+      .catch((cause: Error) => { if (!isAbort(cause)) setError(cause.message) })
+  }
   const reload = () => { setError(''); setRetry(count => count + 1) }
   return { norms, articles, results, detail, loadingList, loadingDetail, searching, error, setError, reload, openVersion }
 }

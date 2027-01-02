@@ -155,6 +155,19 @@ def public(id, text, article):
                      text=text, label=f"CF/1988, Art. {article}", norm="cf", article_ref=article, score=0.5)
 
 
+class AbsenceTests(unittest.TestCase):
+    def test_says_why_the_article_has_no_wording_on_the_date(self):
+        for status, since, reason in (("vigente", date(2004, 12, 31), "ainda não existia"),
+                                      ("revogado", date(1998, 1, 1), "estava revogado"),
+                                      ("sem_vigencia", date(1998, 1, 1), "não pôde ser confirmada"),
+                                      ("vigente", date(1998, 1, 1), ""), (None, None, "")):
+            conn = MagicMock()
+            conn.execute.return_value.mappings.return_value.all.return_value = [
+                {"legal_status": status, "valid_from": since}]
+            said = chat._absence(conn, "O que diz o art. 103-A da CF?", date(1999, 6, 1))
+            self.assertIn(reason, said) if reason else self.assertEqual(said, "")
+
+
 class CaseContextChatTests(unittest.TestCase):
     def setUp(self):
         self.store = Store()

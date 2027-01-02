@@ -10,7 +10,7 @@ const versionStatus = (version: ArticleVersion) => version.legal_status === 'sem
   : version.legal_status === 'revogado' ? 'revogado' : sourceLabel(version)
 
 export function ArticleView({ detail, previous, next, onGo, onAdd, onVersion }: Props) {
-  const revoked = detail.source_status === 'revogado'
+  const revoked = detail.source_status === 'revogado' || detail.legal_status === 'revogado'
   const old = detail.source_status === 'historico'
   return <>
     <div className="mb-2.5 text-12 leading-normal font-bold tracking-[.04em] text-navy-2 uppercase">{detail.heading_path}</div>
@@ -20,8 +20,9 @@ export function ArticleView({ detail, previous, next, onGo, onAdd, onVersion }: 
         {detail.text && <button className={addButton} title="Adicionar a um caso" aria-label={`Adicionar ${detail.norm_label}, Art. ${detail.article_ref}, a um caso`} onClick={() => onAdd()}><span aria-hidden="true">+</span></button>}
         <span className={`rounded-lg px-2.5 py-1 text-12 font-bold ${revoked ? 'bg-red-bg text-red' : old ? 'bg-amber-bg text-amber' : 'bg-blue-bg text-blue-tag'}`}>{revoked ? 'Revogado' : old ? 'Redação antiga' : 'Texto consolidado'}</span>
       </div>
-      {old && <p className="mb-3 rounded-md bg-amber-bg px-3 py-2 text-12 leading-normal text-amber">{detail.text
-        ? `Esta redação valeu de ${periodLabel(detail)}. Não é o texto atual.`
+      {old && <p className="mb-3 rounded-md bg-amber-bg px-3 py-2 text-12 leading-normal text-amber">{revoked
+        ? `O artigo esteve revogado de ${periodLabel(detail)}. Não é a situação atual.`
+        : detail.text ? `Esta redação valeu de ${periodLabel(detail)}. Não é o texto atual.`
         : `De ${periodLabel(detail)}, a redação deste artigo não pôde ser confirmada. Consulte a fonte no Planalto.`}</p>}
       {hasEffectiveDate(detail.text) && <p className="mb-3 rounded-md bg-amber-bg px-3 py-2 text-12 leading-normal text-amber">{effectiveDateNotice}</p>}
       {detail.transition && <p className="mb-3 rounded-md bg-amber-bg px-3 py-2 text-12 leading-normal text-amber">Este artigo tem regra de transição: a redação abaixo ainda não vale por inteiro. Veja <a className="font-bold underline" href={`#/lei/${detail.transition.norm}/${detail.transition.article_ref}`}>{detail.transition.norm_label}, Art. {detail.transition.article_ref}</a>.</p>}

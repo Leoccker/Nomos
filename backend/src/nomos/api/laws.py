@@ -83,7 +83,7 @@ def add_law(case_id: UUID, body: AddLaw, context: RequestContext = Depends(curre
     with transaction(context=context, case_id=case_id) as conn:
         require_case(conn, case_id, "editor")
         found = conn.execute(text("""
-            SELECT pv.provision_id,pv.content_sha256,pv.text FROM provision_version pv
+            SELECT pv.provision_id,pv.content_sha256,pv.text,pv.valid_from FROM provision_version pv
             JOIN provision p ON p.id=pv.provision_id JOIN norm n ON n.id=p.norm_id
             WHERE pv.id=:id AND n.urn=ANY(:urns) AND pv.text<>''
         """), {"id": body.source_version_id, "urns": urns()}).one_or_none()
@@ -101,7 +101,11 @@ def add_law(case_id: UUID, body: AddLaw, context: RequestContext = Depends(curre
         law = _laws(conn, case_id, found.provision_id)[0]
         if body.fragment is not None:
             # shortcut: no row lock, two simultaneous appends to one article can drop one; lock if that shows up.
-            note = _append(law["note"], lines[body.fragment])
+            line = lines[body.fragment]
+            if law["source_version_id"] != body.source_version_id and found.valid_from:
+                # The case keeps the wording it already had, so the note says which one this line is from.
+                line = f"[redação de {found.valid_from:%d/%m/%Y}] {line}"
+            note = _append(law["note"], line)
             if note != law["note"]:
                 if len(note) > 2000:
                     raise HTTPException(422, "Law note would exceed 2000 characters")

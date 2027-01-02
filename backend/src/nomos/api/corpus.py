@@ -10,7 +10,7 @@ from sqlalchemy import text
 
 from nomos.db import get_engine
 from nomos.ingestion.norms import norm_of, norms, transition_rule, urns
-from nomos.retrieval.public_candidates import IN_FORCE
+from nomos.retrieval.public_candidates import FIRST_DAY, IN_FORCE
 
 router = APIRouter(prefix="/api/v1/corpus", tags=["corpus"])
 
@@ -130,7 +130,7 @@ def list_articles(
 
 
 @router.get("/articles/{article_ref}", response_model=ArticleDetail)
-def get_article(article_ref: str, norm: str = "cf", as_of: date | None = None) -> dict:
+def get_article(article_ref: str, norm: str = "cf", as_of: date | None = Query(default=None, ge=FIRST_DAY)) -> dict:
     """The wording the page shows today or, with a date, the one of that day (with no text when it is not known)."""
     period = ("(pv.valid_from IS NULL OR daterange(pv.valid_from, pv.valid_to) @> CAST(:as_of AS date))" if as_of
               else "pv.valid_to IS NULL")
@@ -144,7 +144,7 @@ def search_articles(
     q: str = Query(min_length=2, max_length=200),
     norm: str = "all",
     limit: int = Query(default=10, ge=1, le=50),
-    as_of: date | None = None,
+    as_of: date | None = Query(default=None, ge=FIRST_DAY),
 ) -> list[dict]:
     with get_engine().connect() as connection:
         rows = connection.execute(

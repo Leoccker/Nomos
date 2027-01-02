@@ -128,8 +128,13 @@ def main():
     missing = expect(*call(f"/api/v1/cases/{normal_case}/chat", method="POST", token=token, payload={
         "question": "O que diz o art. 103-A da CF?", "scope": "public", "as_of": "1999-06-01"}), 200)
     assert not any(item["article_ref"] == "103-A" for item in missing["citations"]), missing
+    assert "ainda não existia nessa data" in missing["notice"], missing
     expect(*call(f"/api/v1/cases/{normal_case}/chat", method="POST", token=token,
                  payload={"question": "Qual o prazo?", "as_of": "1988-10-04"}), 422)
+    unsettled = expect(*call("/api/v1/corpus/articles/6?norm=cf&as_of=2015-10-01"), 200)
+    assert (unsettled["legal_status"], unsettled["text"]) == ("sem_vigencia", ""), unsettled
+    expect(*call(f"/api/v1/cases/{normal_case}/laws", method="POST", token=token,
+                 payload={"source_version_id": unsettled["source_version_id"]}), 404)
     stream_request = Request(BASE + f"/api/v1/cases/{normal_case}/chat/stream",
                              data=json.dumps({"question": "dignidade da pessoa humana", "scope": "public"}).encode(),
                              headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"},

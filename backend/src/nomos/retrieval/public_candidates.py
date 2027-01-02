@@ -35,6 +35,7 @@ class PublicCandidates:
 
 _FIELDS = """SELECT pc.id,pc.text,pc.content_sha256,pv.id AS source_version_id,
         p.urn,p.article_ref,n.urn AS norm_urn,ns.source_url,pv.valid_from,pv.valid_to,pv.fonte_alteracao"""
+FIRST_DAY = date(1988, 10, 5)  # the Constitution: no earlier date can be asked about
 # Laws without history only have today's text, whatever the date; who reads it is told so.
 IN_FORCE = """(CASE WHEN pv.valid_from IS NULL THEN pv.source_status='texto_consolidado'
         ELSE pv.legal_status='vigente' AND daterange(pv.valid_from,pv.valid_to) @> CAST(:as_of AS date) END)"""
