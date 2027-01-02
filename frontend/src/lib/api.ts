@@ -31,11 +31,17 @@ export async function request<T>(token: string, path: string, options: RequestIn
 
 export const json = (value: unknown): RequestInit => ({ headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(value) })
 
-export async function login(email: string, password: string): Promise<string> {
-  const response = await fetch('/api/v1/auth/login', { method: 'POST', ...json({ email, password }) })
+export async function login(email: string, password: string, remember: boolean): Promise<string> {
+  const response = await fetch('/api/v1/auth/login', { method: 'POST', ...json({ email, password, remember }) })
   if (response.status === 429) throw new Error('Muitas tentativas. Aguarde 15 minutos e tente de novo.')
   if (!response.ok) throw new Error('E-mail ou senha inválidos.')
   return (await response.json() as { access_token: string }).access_token
+}
+
+export async function sessionEnded(token: string): Promise<boolean> {
+  // Só o 401 encerra: servidor fora do ar não pode apagar um login lembrado.
+  const response = await fetch('/api/v1/auth/me', { headers: { Authorization: `Bearer ${token}` } }).catch(() => null)
+  return response?.status === 401
 }
 
 export function logout(token: string) {

@@ -50,6 +50,7 @@ docker compose run --rm admin create-user --email pessoa@example.org
 - Originais, texto extraído, mensagens e notas são cifrados com AES-GCM; a chave `NOMOS_DATA_KEY` fica fora da imagem e dos backups.
 - O texto da busca lexical fica em claro no PostgreSQL. Com dados reais, use volumes cifrados para banco, arquivos e backups.
 - Excluir um documento apaga na hora o arquivo, todas as versões, o texto da busca e os vetores. Trechos já citados em respostas continuam no chat até ele ser excluído.
+- O login vale 12 horas e só na aba. Com "Lembrar meu login", o token de sessão fica no navegador por 30 dias; a senha nunca é guardada. Sair, redefinir a senha e excluir a conta encerram a sessão.
 - Excluir a conta pede a senha e apaga na hora todos os casos do usuário, as sessões, o uso do plano, o e-mail e a senha. Fica só um id sem dados pessoais. Os dois ainda existem, cifrados, nos backups até eles vencerem.
 - O volume `deletion_ledger` fica fora do backup do banco. O serviço `reconcile` reaplica as exclusões antes de a API subir, inclusive depois de uma restauração.
 - A Gemini API usada é de plano pago. Uma chave de plano gratuito não deve receber dados reais ([ADR-003](docs/adr/003-geracao-hospedada.md)).

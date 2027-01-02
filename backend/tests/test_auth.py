@@ -30,6 +30,15 @@ class LoginHardeningTests(unittest.TestCase):
         with patch.object(auth, "auth_engine", return_value=_engine(row)):
             return auth.login(auth.LoginRequest(email=email, password=password))
 
+    def test_only_a_remembered_session_lasts_thirty_days(self):
+        for options, seconds in (({}, 12 * 3600), ({"remember": False}, 12 * 3600), ({"remember": True}, 30 * 86400)):
+            engine = _engine(self.user)
+            with patch.object(auth, "auth_engine", return_value=engine):
+                response = auth.login(auth.LoginRequest(email="alvo@example.org", password="senha-correta-123", **options))
+            stored = engine.begin.return_value.__enter__.return_value.execute.call_args.args[1]["expires"]
+            self.assertEqual(response["expires_in"], seconds)
+            self.assertAlmostEqual((stored - auth.datetime.now(auth.timezone.utc)).total_seconds(), seconds, delta=60)
+
     def test_unknown_email_still_pays_argon2(self):
         with patch.object(auth, "password_hasher", MagicMock(wraps=auth.password_hasher)) as hasher:
             with self.assertRaises(HTTPException) as raised:
