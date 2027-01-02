@@ -158,8 +158,8 @@ _OLD_WORDING = re.compile(
     r"|\b(?:reda[çc][ãa]o|texto|vers[ãa]o)\b|\b(?:vigentes?|em vigor)\s+em\b"
     rf"|{_LAW_NAME}\s*,?\s+em\s+(?:\d|{_MONTH})", re.I)
 # "Qual era o valor do contrato de 2019?" asks about a paper, and "a redação atual" about today.
-_OTHER_SUBJECT = re.compile(r"\b(?:atua(?:l|is|lmente)|hoje|contratos?|documentos?|peti[çc][ãõa][oe]s?|notifica[çc][ãõ][oe]s?|laudos?|senten[çc]as?|boletos?|"
-                    r"recibos?|escrituras?|testamentos?|acord(?:o|os|ão))\b", re.I)
+_OTHER_SUBJECT = re.compile(r"\b(?:atua(?:l|is|lmente)|hoje|contratos?|documentos?|peti[çc](?:[ãa]o|[õo]es)|"
+                            r"notifica[çc](?:[ãa]o|[õo]es)|laudos?|senten[çc]as?|boletos?|recibos?|escrituras?|testamentos?|ac[óo]rd(?:os?|[ãa]os?))\b", re.I)
 
 
 def old_wording_day(question: str) -> date | None:

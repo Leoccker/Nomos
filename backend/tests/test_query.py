@@ -49,6 +49,7 @@ class PastDatesTests(unittest.TestCase):
             ("Fui demitido em 1999. Qual o prazo para entrar com a ação?", None),
             ("Comprei uma geladeira em 2019 e o CDC dá garantia de quanto tempo?", None),
             ("Qual era o valor do contrato de 1999?", None), ("O que diz a lei de 1999 sobre isso?", None),
+            ("O que dizia o acórdão de 1999?", None), ("O que dizia a notificacao de 1999?", None),
             ("O que dizia a Lei 8.078 de 1990?", None), ("Qual a redação atual do art. 6º, alterado em 2000?", None),
             ("Quais eram os direitos sociais em 1999 e em 2005?", None), ("O que dizia a Constituição?", None),
         ):

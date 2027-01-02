@@ -113,11 +113,13 @@ def _wording_warning(citations: list[dict], written: dict[str, tuple[date, date]
         if not citations or any(since for _, since in laws):
             notes.append(f"Foi usada a lei vigente em {as_of:%d/%m/%Y}, porque a pergunta cita {next(iter(written))}. "
                          "Para outra data, preencha “Lei vigente em”.")
-    elif newer := sorted({label for label, since in laws if since and any(
-            last >= FIRST_DAY and since > first.isoformat() for first, last in written.values())}):
+    # No earlier Constitution is here, whatever the date in the field: there is nothing to suggest.
+    early = any(last < FIRST_DAY for _, last in written.values())
+    if not as_of and not early and (newer := sorted({label for label, since in laws if since and any(
+            since > first.isoformat() for first, _ in written.values())})):
         notes.append(f"O texto mostrado ({', '.join(newer)}) é o atual, e não o {asked}. "
                      "Para ver a redação de uma data, preencha “Lei vigente em”.")
-    if current := sorted({label for label, since in laws if not since}):
+    if current := sorted({label for label, since in laws if early or not since}):
         notes.append(f"O Nomos não tem a redação {asked} ({', '.join(current)}). "
                      "O texto mostrado é o atual, que pode ser diferente.")
     return " ".join(notes) or None

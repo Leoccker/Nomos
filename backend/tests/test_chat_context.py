@@ -193,7 +193,7 @@ class CaseContextChatTests(unittest.TestCase):
                            (2, "lei-150", "exigir ou aumentar tributo sem lei que o estabeleça"))
 
     def ask(self, question, *replies, case=CASE, scope="all", found=(), env=None, retrieval_error=None,
-            thinking=None, chat_id="open", as_of=None):
+            thinking=None, chat_id="open", as_of=None, mode="pergunta"):
         chat_id = self.open.get(case) if chat_id == "open" else chat_id
         generator = Mock(side_effect=list(replies))
         retrieval = Mock(return_value=(list(found), {"sufficient": bool(found), "counts": {}}),
@@ -203,7 +203,7 @@ class CaseContextChatTests(unittest.TestCase):
              patch.object(chat, "require_case"), patch.object(chat, "audit"), \
              patch.object(chat, "hosted_answer", generator), patch.object(chat, "retrieve", retrieval):
             result = chat._ask(case, chat.Ask(question=question, scope=scope, thinking=thinking, chat_id=chat_id,
-                                             as_of=as_of), USER)
+                                             as_of=as_of, mode=mode), USER)
         self.open[case] = UUID(result["chat_id"])
         return result, generator, retrieval
 
@@ -433,8 +433,15 @@ class CaseContextChatTests(unittest.TestCase):
             result, _, _ = self.ask(f"Perdi a casa em {day}. Quais são os direitos sociais?", search, reply, found=[today])
             self.assertIsNone(result["as_of"])
             self.assertEqual("(CF/1988) é o atual, e não o de 1999" in (result["wording_warning"] or ""), said)
-        # Nor does a date before the Constitution, or one in a question about the documents only.
-        self.assertIsNone(self.ask("Quais eram os direitos sociais em 1980?", answer())[0]["as_of"])
+        # Nor does a date before the Constitution, a described situation, or a question about the documents only.
+        result, _, _ = self.ask("Quais eram os direitos sociais em 1980?", search, reply, found=[today])
+        self.assertEqual((result["as_of"], result["wording_warning"]), (None, "O Nomos não tem a redação de 1980 (CF/1988). "
+                                                                        "O texto mostrado é o atual, que pode ser diferente."))
+        result, _, _ = self.ask("Quais eram os direitos sociais em 1999?", search, reply, found=[today], mode="situacao")
+        self.assertIsNone(result["as_of"])
+        cited = [chat._citation(housing), {"source_type": "legislation", "valid_from": None, "norm": "cp"}]
+        both = chat._wording_warning(cited, chat.past_dates("Em 1999?"), date(1999, 12, 31))
+        self.assertTrue(both.startswith("Foi usada a lei vigente em 31/12/1999") and "a redação de 1999 (CP)" in both, both)
         self.assertIsNone(self.ask("Quais eram os direitos sociais em 1999?", answer(), scope="case")[0]["as_of"])
 
     def test_dates_before_the_constitution_are_refused(self):
