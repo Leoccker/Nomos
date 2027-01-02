@@ -1,4 +1,4 @@
-import { articleLines, effectiveDateNotice, hangs, hasEffectiveDate } from '../../lib/labels'
+import { articleLines, effectiveDateNotice, hangs, hasEffectiveDate, itemName, revokedLabel } from '../../lib/labels'
 import type { Article, ArticleDetail } from '../../lib/types'
 
 type Props = { detail: ArticleDetail; previous?: Article; next?: Article; onGo: (ref: string) => void; onAdd: (fragment?: number) => void }
@@ -8,13 +8,15 @@ const addButton = 'inline-grid size-7 shrink-0 place-items-center rounded-md bor
 
 export function ArticleView({ detail, previous, next, onGo, onAdd }: Props) {
   const revoked = detail.source_status === 'revogado'
+  const isArticle = detail.unit === 'Art.'
+  const source = isArticle ? 'Planalto' : 'STF'
   return <>
     <div className="mb-2.5 text-12 leading-normal font-bold tracking-[.04em] text-navy-2 uppercase">{detail.heading_path}</div>
     <div className="rounded-md border border-border bg-surface px-7 py-6 shadow-[0_3px_10px_rgba(21,38,64,.04)] max-phone:px-4 max-phone:py-[17px]">
       <div className="mb-[13px] flex flex-wrap items-center gap-2.5">
-        <h3 className="text-16">Art. {detail.article_ref}</h3>
-        <button className={addButton} title="Adicionar a um caso" aria-label={`Adicionar ${detail.norm_label}, Art. ${detail.article_ref}, a um caso`} onClick={() => onAdd()}><span aria-hidden="true">+</span></button>
-        <span className={`rounded-lg px-2.5 py-1 text-12 font-bold ${revoked ? 'bg-red-bg text-red' : 'bg-blue-bg text-blue-tag'}`}>{revoked ? 'Revogado' : 'Texto consolidado'}</span>
+        <h3 className="text-16">{itemName(detail)}</h3>
+        <button className={addButton} title="Adicionar a um caso" aria-label={`Adicionar ${detail.norm_label}, ${itemName(detail)}, a um caso`} onClick={() => onAdd()}><span aria-hidden="true">+</span></button>
+        <span className={`rounded-lg px-2.5 py-1 text-12 font-bold ${revoked ? 'bg-red-bg text-red' : 'bg-blue-bg text-blue-tag'}`}>{revoked ? revokedLabel(detail) : isArticle ? 'Texto consolidado' : 'Enunciado publicado'}</span>
       </div>
       {hasEffectiveDate(detail.text) && <p className="mb-3 rounded-md bg-amber-bg px-3 py-2 text-12 leading-normal text-amber">{effectiveDateNotice}</p>}
       {detail.transition && <p className="mb-3 rounded-md bg-amber-bg px-3 py-2 text-12 leading-normal text-amber">Este artigo tem regra de transição: a redação abaixo ainda não vale por inteiro. Veja <a className="font-bold underline" href={`#/lei/${detail.transition.norm}/${detail.transition.article_ref}`}>{detail.transition.norm_label}, Art. {detail.transition.article_ref}</a>.</p>}
@@ -26,21 +28,23 @@ export function ArticleView({ detail, previous, next, onGo, onAdd }: Props) {
           </div>
           : <p key={index} className="mb-[.55em]">{line}</p>)}
       </div>
-      <div className="mt-[22px] flex flex-wrap gap-[15px] border-t border-border pt-3 text-12 text-muted"><span>Fonte: Planalto</span><span>Versão #{detail.source_version_id}</span></div>
+      <div className="mt-[22px] flex flex-wrap gap-[15px] border-t border-border pt-3 text-12 text-muted"><span>Fonte: {source}</span><span>Versão #{detail.source_version_id}</span></div>
     </div>
-    <nav className="mt-3.5 flex justify-between gap-2.5" aria-label="Artigo anterior e seguinte">
-      {previous ? <button className={navButton} onClick={() => onGo(previous.article_ref)}>‹ Art. {previous.article_ref}</button> : <span />}
-      {next ? <button className={navButton} onClick={() => onGo(next.article_ref)}>Art. {next.article_ref} ›</button> : <span />}
+    <nav className="mt-3.5 flex justify-between gap-2.5" aria-label="Anterior e seguinte">
+      {previous ? <button className={navButton} onClick={() => onGo(previous.article_ref)}>‹ {itemName(previous)}</button> : <span />}
+      {next ? <button className={navButton} onClick={() => onGo(next.article_ref)}>{itemName(next)} ›</button> : <span />}
     </nav>
     <details className="mt-3.5 text-12 text-muted [&_code]:wrap-anywhere [&_p]:my-3">
-      <summary className="min-h-6 cursor-pointer font-semibold">Origem e identificação deste artigo</summary>
-      <p>Referência: {detail.norm_label}, Art. {detail.article_ref} · versão #{detail.source_version_id}</p>
+      <summary className="min-h-6 cursor-pointer font-semibold">Origem e identificação</summary>
+      <p>Referência: {detail.norm_label}, {itemName(detail)} · versão #{detail.source_version_id}</p>
       <p>URN: <code>{detail.urn}</code></p>
       <p>SHA-256 do conteúdo: <code>{detail.content_sha256}</code></p>
       <p>SHA-256 da fonte: <code>{detail.source_sha256}</code></p>
-      <a href={detail.source_url} target="_blank" rel="noreferrer">Abrir texto no Planalto ↗</a>
+      <a href={detail.source_url} target="_blank" rel="noreferrer">Abrir {isArticle ? 'texto no Planalto' : 'lista de súmulas no STF'} ↗</a>
     </details>
-    <div className="mx-0.5 my-[15px] text-12 leading-normal text-muted">“Texto consolidado” descreve o arquivo consultado; não confirma a vigência do artigo em uma data específica nem traz redações históricas.</div>
+    <div className="mx-0.5 my-[15px] text-12 leading-normal text-muted">{isArticle
+      ? '“Texto consolidado” descreve o arquivo consultado; não confirma a vigência do artigo em uma data específica nem traz redações históricas.'
+      : 'O enunciado e a situação são os da página do STF na data da coleta. Os precedentes e os debates da súmula não estão no Nomos: consulte o STF.'}</div>
   </>
 }
 

@@ -79,7 +79,8 @@ def _supported_numbers(statement: str, references: list[dict[str, str]],
     claim_numbers = set(re.findall(r"\b\d+(?:[.,]\d+)*\b", statement))
     quote_numbers = set(re.findall(r"\b\d+(?:[.,]\d+)*\b", quotes))
     label_numbers = set(re.findall(r"\b\d+(?:[.,]\d+)*\b", labels))
-    article_numbers = set(re.findall(r"\bart(?:igo)?\.?\s*(\d+(?:[.,]\d+)*)", statement, re.I))
+    article_numbers = set(re.findall(r"\b(?:art(?:igo)?\.?|s[úu]mula(?:\s+vinculante)?(?:\s+n[º°o.]*)?)\s*(\d+(?:[.,]\d+)*)",
+                                     statement, re.I))
     cited_articles = {number.replace(".", "") for number in label_numbers}
     permitted = quote_numbers | _spelled_values(quotes) | {
         number for number in article_numbers if number.replace(".", "") in cited_articles}
@@ -355,13 +356,14 @@ _CONTEXT_INSTRUCTION = (
     "ou por extenso; se o trecho escolhido não contém o número, cite o trecho que o contém ou deixe o número de fora. "
     "Se houver regras_de_transicao, elas dizem como um artigo do contexto se aplica por etapas: compare-as com a "
     "data em hoje, diga qual etapa vale agora e cite a regra (transicao-), sem escrever datas que o trecho não traz. "
+    "Súmula marcada como cancelada, superada ou revogada não vale mais: não a use como fundamento. "
     "Diferencie o que os documentos afirmam do que é inferência; alegação não é fato comprovado, e não conclua que "
     "houve crime ou ilegalidade sem base. Se o contexto não sustentar uma resposta, devolva action answer com "
     "resposta e citacoes vazias. Se o contexto trouxer revisao, sua resposta anterior foi descartada na conferência "
     "pelos problemas listados: devolva a resposta inteira corrigida, seguindo estas regras."
 )
 _SEARCH_RULE = (
-    " Se precisar de dispositivos que não estão no contexto, devolva action search. A busca só alcança estas normas: "
+    " Se precisar de dispositivos ou súmulas que não estão no contexto, devolva action search. A busca só alcança estas normas: "
     "{norms}. Envie até 3 consultas curtas e específicas sobre o tema do caso em queries, citando a norma quando "
     "souber, e deixe resposta e citacoes vazias. "
     "Só há uma rodada de busca."

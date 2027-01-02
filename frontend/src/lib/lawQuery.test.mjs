@@ -9,6 +9,7 @@ const norms = [
   { key: 'cdc', aliases: ['cdc', 'código de defesa do consumidor', '8.078'] },
   { key: 'cp', aliases: ['código penal'] },
   { key: 'cpm', aliases: ['código penal militar'] },
+  { key: 'sv', aliases: ['súmula vinculante', 'súmulas vinculantes', 'sv'] },
 ]
 const parseLawQuery = input => parse(input, norms)
 
@@ -67,4 +68,9 @@ test('real aliases of laws whose names look alike', () => {
     ['art. 40 da lei de execução fiscal', '40', 'l6830'], ['art. 112 da lei de execução penal', '112', 'lep'],
     ['ECA art. 121', '121', 'eca'], ['Lei Maria da Penha, art. 22', '22', 'l11340'], ['estatuto do idoso art. 15', '15', 'l10741']])
     assert.deepEqual(parse(input, published), { ref, norm }, input)
+})
+
+test('súmula vinculante pelo número', () => {
+  for (const input of ['súmula vinculante 11', 'Sumula Vinculante nº 11', 'SV 11']) assert.deepEqual(parseLawQuery(input), { ref: '11', norm: 'sv' }, input)
+  assert.equal(parseLawQuery('súmula 7 do STJ').norm, null)
 })

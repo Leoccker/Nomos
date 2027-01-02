@@ -70,7 +70,13 @@ class QueryReferenceTests(unittest.TestCase):
             ("art. 6o-A da Lei 11.101/2005", ("6-A", "l11101")),
             ("art. 5o da CF", ("5", "cf")),
             ("art. 10-O do CP", ("10-O", "cp")),
-            ("art. 57 do contrato", ("57", None))):
+            ("art. 57 do contrato", ("57", None)),
+            ("O que diz a Súmula Vinculante 11?", ("11", "sv")),
+            ("sumula vinculante nº 11", ("11", "sv")),
+            ("SV 11", ("11", "sv")),
+            ("A Súmula Vinculante 10 e o art. 97 da CF", ("97", "cf")),
+            ("Pela súmula vinculante 9, art. 127 da LEP", ("127", "lep")),
+            ("A Súmula 7 do STJ impede o recurso?", None)):
             self.assertEqual(article_reference(question), expected, question)
 
     def test_named_law_without_an_article(self):
@@ -84,6 +90,7 @@ class QueryReferenceTests(unittest.TestCase):
             ("Devo R$ 911 de aluguel", set()),
             ("A Lei de Execução Penal e a Lei de Execução Fiscal", {"lep", "l6830"}),
             ("Maria da Penha Souza pede pensão", set()),
+            ("Qual súmula vinculante trata de algemas?", {"sv"}),
             ("Qual a pena para feminicídio?", set())):
             self.assertEqual(named_laws(question), expected, question)
 

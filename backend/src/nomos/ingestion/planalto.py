@@ -16,7 +16,7 @@ import sys
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
-from nomos.ingestion.norms import manifest_paths
+from nomos.ingestion.norms import by_hand, manifest_paths
 from nomos.ingestion.parser import ARTICLE_RE, Article, Paragraphs, parse_page, validate
 
 # O Planalto derruba a conexão de clientes sem User-Agent de navegador.
@@ -192,6 +192,8 @@ def main() -> None:
     args = arguments.parse_args()
     refused = False
     for path in manifest_paths():
+        if by_hand(path):
+            continue
         try:
             print(refresh(path, accept_missing=args.aceitar_sumidos) or f"{path.stem}: nada mudou no Planalto.")
         except (ValueError, OSError, HTTPException) as error:

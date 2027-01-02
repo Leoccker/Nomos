@@ -3,7 +3,7 @@ import type { Article, Message } from './types'
 export const answerLabel: Record<Message['status'], string> = { answered: 'Fundamentada', evidence_only: 'Somente evidências', insufficient_basis: 'Base insuficiente' }
 export const statusLabel: Record<string, string> = { queued: 'Na fila', processing: 'Processando', ready: 'Pronto', partial: 'Parcial', failed: 'Falhou', cancelled: 'Cancelado' }
 export const scopeLabel: Record<string, string> = { all: 'todas as fontes', public: 'legislação', case: 'documentos do caso' }
-export const claimKindLabel = { fact: 'O que aconteceu', law: 'Lei', analysis: 'Análise inicial', quote: 'Trecho da fonte' }
+export const claimKindLabel = { fact: 'O que aconteceu', law: 'Base jurídica', analysis: 'Análise inicial', quote: 'Trecho da fonte' }
 
 export function sectionName(article: Article): string {
   // Os códigos repetem "TÍTULO I" em cada livro. Norma sem divisões (ADCT): o caminho é só o nome dela.
@@ -19,6 +19,10 @@ export const articleLines = (text: string) => text.split('\n').filter(line => li
 
 // Incisos, parágrafos e alíneas ganham recuo pendente.
 export const hangs = (line: string) => /^(§|Parágrafo único|[IVXLC]+\s*[-–—]|[a-z]\))/.test(line)
+
+type Item = Pick<Article, 'unit' | 'article_ref'>
+export const itemName = (item: Item) => `${item.unit} ${item.article_ref}`
+export const revokedLabel = (item: Item) => item.unit === 'Art.' ? 'Revogado' : 'Cancelada'
 
 // O mesmo corte que o backend faz na lista de chats.
 export const chatTitle = (question: string) => question.length > 120 ? `${question.slice(0, 119)}…` : question

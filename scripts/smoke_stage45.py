@@ -114,6 +114,20 @@ def main():
     first = law["citations"][0]
     assert (first["norm"], first["article_ref"], first["label"]) == ("cdc", "57", "CDC, Art. 57"), first
     assert expect(*call(f"/api/v1/corpus/versions/{first['source_version_id']}"), 200)["norm_label"] == "CDC"
+    sumula = expect(*call(f"/api/v1/cases/{normal_case}/chat", method="POST", token=token,
+                          payload={"question": "O que diz a Súmula Vinculante 11 sobre algemas?", "scope": "public"}), 200)
+    assert sumula["status"] == "evidence_only", sumula
+    first = sumula["citations"][0]
+    assert first["label"] == "STF, Súmula Vinculante 11" and "uso de algemas" in first["quoted_text"], first
+    saved = expect(*call(f"/api/v1/cases/{normal_case}/laws", method="POST", token=token,
+                         payload={"source_version_id": int(first["source_version_id"])}), 200)
+    assert (saved["unit"], saved["article_ref"]) == ("Súmula Vinculante", "11"), saved
+    expect(*call(f"/api/v1/cases/{normal_case}/laws/{first['source_version_id']}", method="DELETE", token=token), 204)
+    cancelled = expect(*call("/api/v1/corpus/articles/9?norm=sv"), 200)
+    assert cancelled["source_status"] == "revogado" and cancelled["text"].startswith("Súmula Vinculante 9 (cancelada)"), cancelled
+    question = expect(*call(f"/api/v1/cases/{normal_case}/chat", method="POST", token=token,
+                            payload={"question": "O que diz a Súmula Vinculante 9?", "scope": "public"}), 200)
+    assert question["status"] == "insufficient_basis", question
     stream_request = Request(BASE + f"/api/v1/cases/{normal_case}/chat/stream",
                              data=json.dumps({"question": "dignidade da pessoa humana", "scope": "public"}).encode(),
                              headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"},

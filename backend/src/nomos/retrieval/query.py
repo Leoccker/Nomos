@@ -51,14 +51,20 @@ def named_laws(query: str) -> set[str]:
     return keys | {"adct"} if "cf" in keys else keys  # the ADCT is part of the Constitution
 
 
+_SUMULA = re.compile(r"\b(?:súmulas?\s+vinculantes?|sumulas?\s+vinculantes?|sv)\s*(?:n(?:[º°o.]|\s)*)?(\d{1,3})(?![\w.-])")
+
+
 def article_reference(query: str) -> tuple[str, str | None] | None:
     match = re.search(r"\bart(?:igo)?\.?\s*(\d{1,4}(?:\.\d{3})*)[º°o]?((?:-[a-z]){0,2})[º°]?(?![\w.-])", query.casefold())
     if match is None:
-        return None
+        sumula = _SUMULA.search(query.casefold())
+        return (str(int(sumula[1])), "sv") if sumula else None
     ref = (match.group(1).replace(".", "") + match.group(2)).upper()
     lowered = query.casefold()
     after = f" {normalize(lowered[match.end():])} "
-    named_after, named_before = _law_mentions(after), _law_mentions(lowered[:match.start()])
+    # A súmula named next to an article is another source, not the law of that article.
+    named_after, named_before = ([item for item in _law_mentions(part) if norms()[item[1]].unit == "Art."]
+                                 for part in (after, lowered[:match.start()]))
     # "Na Constituição, art. 5 do ADCT" is ADCT; "No CDC, art. 57 prevalece sobre a CF?" is CDC.
     if named_after and (not named_before or _QUALIFIERS.fullmatch(after[:named_after[0][0]])):
         return ref, named_after[0][1]
